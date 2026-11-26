@@ -1,4 +1,5 @@
 /* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요)
+   v2.73 (2026-11-26 직원 개념 통합 A안): 레슨 «선생님·직원» → «선생님». 직원 초대 선택지 삭제·«직원은 직원 관리에서» 바로가기. 직원·사장님은 이 화면에 안 나옴.
    v2.72 (2026-10-25 형 결정 6건 — 실서비스 접목): ① 샐리 연결은 운영팀이 뒤에서(센터는 «연결 요청 보내기»만) ② 샐리 안내 칸은 연결 안 된 센터만 펼침
      ③ 상품↔수업 연결 위치 = 레슨 메뉴(수업 만들기·연결하기)에서 기존 상품을 고른다 — 상품 폼의 수업 체크는 «선택», 연결 없는 상품도 팔리되 «수업 연결 안 된 상품 N개» 경고
         (⛔v2.71 E1 «상품 만들 때 체크 필수·미연결 판매 금지» 결정은 폐기 — 실서비스 상품 설정·구매 화면을 안 건드리기 위해)
@@ -3872,7 +3873,7 @@
     const dayS = ready ? onDay(sel) : [];
     // 기준 선생님 칸 — 선생님 계정에는 아예 렌더하지 않는다(자기 일정 하나뿐).
     const tPickHtml = !needT ? "" : !tOpts.length
-      ? `<div class="banner warn">${icb("alert")}<span>이 센터에 <b>활동 중인 선생님</b>이 없어요. 먼저 «센터 › 선생님·직원»에서 선생님을 초대해 주세요.</span></div>`
+      ? `<div class="banner warn">${icb("alert")}<span>이 센터에 <b>활동 중인 선생님</b>이 없어요. 먼저 «센터 › 선생님»에서 선생님을 초대해 주세요.</span></div>`
       : `<div class="card cc-tpick">
         <div class="field" style="margin-bottom:0"><label for="cc-teacher">기준 선생님</label>
           <select id="cc-teacher" onchange="App.ccTeacher('c', this.value)">
@@ -4427,7 +4428,7 @@
         <button class="stat" style="text-align:left" onclick="location.hash='#/c/confirms'"><div class="k">수강 확인</div><div class="v" style="font-size:15px">${ici("clip")}수강 확인 관리</div></button>
         <button class="stat" style="text-align:left" onclick="location.hash='#/c/products'"><div class="k">판매</div><div class="v" style="font-size:15px">${ici("ticket")}상품 만들기·판매</div></button>
         <button class="stat" style="text-align:left" onclick="location.hash='#/c/settlement'"><div class="k">월말</div><div class="v" style="font-size:15px">${ici("won")}정산 · 급여 계산 보내기</div></button>
-        <button class="stat" style="text-align:left" onclick="location.hash='#/c/teachers'"><div class="k">계정</div><div class="v" style="font-size:15px">${ici("users")}선생님·직원 관리</div></button>
+        <button class="stat" style="text-align:left" onclick="location.hash='#/c/teachers'"><div class="k">계정</div><div class="v" style="font-size:15px">${ici("users")}선생님 관리</div></button>
       </div></div></div>`);
   }
   // v2.9: 실구매가 → 회당 단가 스냅샷 미리보기 문구 (판매·등록 폼과 App.sellPreview가 공유)
@@ -5868,7 +5869,7 @@
       body: () => `<div class="card">
         <div class="field"><label>센터 지정 선생님</label>
           ${polEditBlock("auth", polSummary(polAuthNames(), "명"), "선생님 이름·직군 검색", `재직 선생님 총 ${activeTeachers().length.toLocaleString("ko-KR")}명 — 검색해 지정·해제해 주세요`)}
-          <div class="hint">지정된 선생님은 본인 수업의 개설·수정·폐강이 가능해요. 소속 선생님 추가·퇴사는 <a href="#/c/teachers" style="font-weight:700">선생님·직원 관리 ›</a>에서 해요.</div></div>
+          <div class="hint">지정된 선생님은 본인 수업의 개설·수정·폐강이 가능해요. 소속 선생님 추가·퇴사는 <a href="#/c/teachers" style="font-weight:700">선생님 관리 ›</a>에서 해요.</div></div>
         <div class="muted small">${(() => {
           const authed = activeTeachers().filter((t) => classAuth(t).ok);
           return `현재 개설 권한 보유: <b>${authed.length.toLocaleString("ko-KR")}명</b> / 재직 선생님 ${activeTeachers().length.toLocaleString("ko-KR")}명`;
@@ -5974,7 +5975,7 @@
     return shell("c", "설정", `
       <div class="sec-title" style="margin-top:4px">운영</div>
       <div class="card flat">
-        ${row("#/c/teachers", "선생님·직원 관리", `재직 선생님 ${cAffils("active").filter((a) => a.role === "teacher").length.toLocaleString("ko-KR")}명 · 직원 ${cAffils("active").filter((a) => a.role === "staff").length}명${cAffils("invited").length ? ` · 수락 대기 ${cAffils("invited").length}건` : ""} — 초대(상호 동의)·권한 해제·지난 소속`)}
+        ${row("#/c/teachers", "선생님 관리", `재직 선생님 ${tAffils("active").length.toLocaleString("ko-KR")}명${tAffils("invited").length ? ` · 수락 대기 ${tAffils("invited").length}건` : ""} — 초대(상호 동의)·권한 해제·지난 소속 · 직원은 «직원 관리»에서`)}
         ${row("#/c/products", "상품 (만들기·판매)", `멤버십 상품 ${cProducts().length}개${unlinkedProducts().length ? ` (수업 연결 안 됨 ${unlinkedProducts().length}개)` : ""} · 새 상품 만들기 / 회원에게 판매·등록`)}
         ${(() => { // v2.71 E3: 멤버십 관리 화면과 같은 기준(우리 센터 멤버십 AND 우리 센터 회원) — 요약 줄만 옛 기준이라 2,596≠2,595 로 어긋났다
           const ps = DB.passes.filter((p) => passCenter(p) === DB.center.id && centerMemberSet(DB.center.id).has(p.memberId)); const fz = ps.filter(isFrozen).length;
@@ -6037,6 +6038,11 @@
     && isStaffRole(a.role) && (a.status === "active" || a.status === "invited"));
   const teacherActive = (t) => DB.affils.some((a) => a.centerId === DB.center.id && a.memberId === t.memberId && a.role === "teacher" && a.status === "active");
   const activeTeachers = () => DB.teachers.filter(teacherActive);
+  // v2.73 직원 개념 통합(A안, 11-26 형 결정): 레슨 메뉴는 «선생님»만 다룬다. 직원(사장님 포함)은 센터관리자 «직원 관리» 한 곳에서.
+  const STAFF_MGMT_URL = "https://yjiihwan.github.io/nijim-staff-unify-preview/#/staff";
+  const tAffils = (status) => DB.affils.filter((a) => a.centerId === DB.center.id && a.role === "teacher" && a.status === status);
+  const hasLiveTeacherAffil = (memberId) => DB.affils.some((a) => a.centerId === DB.center.id && a.memberId === memberId
+    && a.role === "teacher" && (a.status === "active" || a.status === "invited"));
   // ══ v2.65 선행 결함 ③ (설계서② 4-1 ③) ══
   // afInvite·tcAccept 가 DB.affils 행만 만들고 DB.teachers 행을 안 만들었다(DB.teachers.push 0건 · 시드 전용).
   // activeTeachers()가 DB.teachers 를 걸러서 «새로 수락된 선생님은 어디에도 나타나지 않았다» —
@@ -6082,11 +6088,11 @@
   }
 
   function vCTeachers() {
-    const act = cAffils("active").slice().sort((a, b) => (a.role === "owner" ? -1 : b.role === "owner" ? 1 : a.role === "staff" ? -1 : b.role === "staff" ? 1 : 0));
-    const inv = cAffils("invited");
+    const act = tAffils("active");
+    const inv = tAffils("invited");
     // v2.67 QA② C-13: 거절하면 «수락 대기»에서 조용히 사라질 뿐이라 센터는 다시 초대할지 알 수 없었다.
-    const declined = cAffils("declined");
-    const left = cAffils("left");
+    const declined = tAffils("declined");
+    const left = tAffils("left");
     const it = (a, html) => { const m = member(a.memberId) || { name: "?", phone: "" };
       return { txt: `${esc(m.name)} ${a.subject || ""} ${m.phone} ${AF_ROLE[a.role][0]}`, date: null, html }; };
     const activeCard = (a) => { const m = member(a.memberId) || { name: "(삭제된 회원)", phone: "" };
@@ -6104,19 +6110,19 @@
       return `<div class="card flat"><div class="row"><span class="grow"><b>${esc(m.name)}</b> ${afRoleBadge(a)} <span class="badge b-gray">거절함${a.declinedAt ? ` · ${afDate(a.declinedAt)}` : ""}</span>
         <div class="muted small mt4">${acctLine(m)}</div>
         <div class="muted small">상대가 초대를 거절했어요. 사정이 바뀌었으면 다시 보낼 수 있어요.</div></span>
-        ${hasLiveStaffAffil(a.memberId) ? `<span class="muted small">이미 소속됨</span>` : `<button class="btn sm ghost" onclick="App.afReinvite('${a.id}')">다시 초대</button>`}</div></div>`; };
+        ${hasLiveTeacherAffil(a.memberId) ? `<span class="muted small">이미 소속됨</span>` : `<button class="btn sm ghost" onclick="App.afReinvite('${a.id}')">다시 초대</button>`}</div></div>`; };
     const leftCard = (a) => { const m = member(a.memberId) || { name: "(삭제된 회원)", phone: "" };
       return `<div class="card"><div class="row"><span class="grow"><b>${esc(m.name)}</b> ${afRoleBadge(a)}${a.subject ? ` <span class="muted small">${esc(a.subject)}</span>` : ""} <span class="badge b-gray">${AF_ENDBY[a.endedBy] || "종료"}</span>
         <div class="muted small mt4">${acctLine(m)} · 재직 ${afDate(a.startedAt)} ~ ${afDate(a.endedAt)}</div>
         <div class="muted small">그동안의 수업·정산·보고 기록은 그대로 남아 있어요 — 정산·보고 화면에서 기간으로 조회돼요.</div></span>
         <button class="btn sm ghost" onclick="App.afReinvite('${a.id}')">다시 초대</button></div></div>`; };
     const wrap = (rows) => `<div class="cards">${rows}</div>`;
-    return shell("c", "선생님·직원 관리", `
+    return shell("c", "선생님", `
       <div class="cw2"><div>
-      <div class="sec-title" style="margin-top:4px">소속 계정</div>
+      <div class="sec-title" style="margin-top:4px">소속 선생님</div>
       ${fltHtml("c-staff", { dated: false, ph: "이름·과목·전화 검색", cats: [
       { k: "active", label: "재직 중", wrap, items: act.map((a) => it(a, activeCard(a))),
-        empty: "아직 소속된 선생님·직원이 없어요. 초대를 보내면 상대가 수락한 뒤 여기에 나와요.",
+        empty: "아직 소속된 선생님이 없어요. 초대를 보내면 상대가 수락한 뒤 여기에 나와요.",
         emptyCta: `<button class="btn primary mt12" onclick="App.focusEl('#af-inv')">선생님 초대하기</button>` },
       { k: "invited", label: "수락 대기", wrap,
         items: inv.map((a) => it(a, invCard(a))).concat(declined.map((a) => it(a, declCard(a)))),
@@ -6125,21 +6131,21 @@
         note: "소속이 끝나도 데이터는 지워지지 않아요 — 수업·정산·보고 기록은 계정·센터 기준으로 남아, 회원·선생님·센터 모두 자기 화면에서 계속 조회할 수 있어요." },
     ] })}
       </div><div>
-      <div class="sec-title">선생님·직원 초대</div>
+      <div class="sec-title">선생님 초대</div>
       <div class="card">
-        <div class="field"><label>계정 (이름·휴대폰번호 검색)</label>${pickerHtml("af-inv", { multi: false, pool: DB.members.filter((m) => !hasLiveStaffAffil(m.id)) })}</div>
-        <div class="field"><label>부여할 역할</label><div class="seg" id="af-role">
-          <button class="on" data-v="teacher" onclick="App.afRoleSeg(this)">선생님</button>
-          <button data-v="staff" onclick="App.afRoleSeg(this)">직원</button></div>
-          <div class="hint">직원은 센터 화면을 함께 쓰되, 사장님보다 메뉴 접근·수정 권한을 적게 부여받는 역할이에요.</div></div>
-        <div class="field" id="af-subj-wrap"><label for="af-subject">담당 과목 (선생님)</label><input type="text" id="af-subject" placeholder="예: PT · 필라테스 · 요가"></div>
-        <button class="btn primary" onclick="App.afInvite()">초대 보내기</button>
+        <div class="field"><label>계정 (이름·휴대폰번호 검색)</label>${pickerHtml("af-inv", { multi: false, pool: DB.members.filter((m) => !hasLiveTeacherAffil(m.id)) })}</div>
+        <div class="field"><label for="af-subject">담당 과목</label><input type="text" id="af-subject" placeholder="예: PT · 필라테스 · 요가"></div>
+        <button class="btn primary" onclick="App.afInvite()">선생님 초대 보내기</button>
         <p class="muted small mt8">권한 부여는 <b>상호 동의</b>예요 — 초대를 보내면 상대 계정 앱에 뜨고, 수락해야 소속돼요.
           이미 다른 센터 소속이어도 초대할 수 있어요(한 계정이 여러 센터에 동시 소속 가능).</p>
       </div>
+      <a class="card" id="af-staff-link" href="${STAFF_MGMT_URL}" target="_blank" rel="noopener" style="display:block;text-decoration:none;color:inherit">
+        <div class="row"><span class="grow"><b>직원은 직원 관리에서</b>
+          <div class="muted small mt4">카운터·매니저 같은 직원 초대와 직원그룹(권한)은 센터관리자 «직원 관리» 한 곳에서 해요. 선생님도 거기 직원 목록에 «선생님» 표시로 함께 보여요.</div></span>
+          <span class="muted">›</span></div></a>
       <div class="sec-title">계정·권한 구조</div>
       <div class="card"><p class="muted small" style="margin:0">니짐내짐 계정(아이디=휴대폰번호, 카카오 간편로그인 병행)은 기본이 «일반유저»고
-        역할은 전부 부여로 생겨요 — <b>회원</b>(멤버십 구매·센터 등록) · <b>사장님</b>(플랫폼 부여) · <b>선생님·직원</b>(사장님 부여+상호 동의).
+        역할은 전부 부여로 생겨요 — <b>회원</b>(멤버십 구매·센터 등록) · <b>사장님</b>(플랫폼 지정) · <b>선생님</b>(이 화면, 초대+상호 동의) · <b>직원</b>(직원 관리, 초대+상호 동의).
         한 계정이 여러 센터의 여러 역할을 동시에 가질 수 있고, 소속이 끝나도 기록은 계정×센터 기준으로 남아요.
         선생님의 수업 개설 권한·회원 범위는 <a href="#/c/policy" style="font-weight:700">설정 ›</a>에서 정해요.</p></div>
       </div></div>`, { back: true });
@@ -6310,10 +6316,10 @@
     afInvite() {
       const mid = pkSelected("af-inv")[0];
       if (!mid) return toast("초대할 계정을 검색해 선택해 주세요.");
-      const role = (document.querySelector("#af-role .on") || { dataset: {} }).dataset.v || "teacher";
-      const subject = role === "teacher" ? clean((document.getElementById("af-subject") || {}).value || "").trim() : "";
-      if (role === "teacher" && !subject) return toast("담당 과목을 입력해 주세요.");
-      if (hasLiveStaffAffil(mid)) return toast("이미 재직 중이거나 초대가 진행 중인 계정이에요.");
+      const role = "teacher"; // v2.73: 레슨 메뉴에서는 선생님만 초대한다(직원 = 직원 관리)
+      const subject = clean((document.getElementById("af-subject") || {}).value || "").trim();
+      if (!subject) return toast("담당 과목을 입력해 주세요.");
+      if (hasLiveTeacherAffil(mid)) return toast("이미 재직 중이거나 초대가 진행 중인 선생님이에요.");
       DB.affils.push({ id: nid("afx"), centerId: DB.center.id, memberId: mid, role,
         subject: subject || undefined, status: "invited", invitedAt: DB.TODAY, source: "invite" });
       const st = fltUI["c-staff"]; if (st) st.cat = "invited"; // 보낸 초대가 바로 보이게
@@ -6363,7 +6369,7 @@
     },
     afReinvite(id) {
       const a = affilById(id);
-      if (hasLiveStaffAffil(a.memberId)) return toast("이미 재직 중이거나 초대가 진행 중인 계정이에요.");
+      if ((a.role === "teacher" ? hasLiveTeacherAffil(a.memberId) : hasLiveStaffAffil(a.memberId))) return toast("이미 재직 중이거나 초대가 진행 중인 계정이에요.");
       // 지난 소속 행은 그대로 두고 새 초대 행을 append — 기간 이력이 행 단위로 쌓인다
       DB.affils.push({ id: nid("afx"), centerId: DB.center.id, memberId: a.memberId, role: a.role,
         subject: a.subject, status: "invited", invitedAt: DB.TODAY, source: "invite" });
@@ -6486,7 +6492,7 @@
       const cands = activeTeachers().filter((t) => t.id !== slotTeacher(s))
         .map((t) => ({ t, same: !!cur0.subject && t.subject === cur0.subject, busy: busyAt(t) }))
         .sort((a, b) => (b.same - a.same) || (a.busy - b.busy) || a.t.name.localeCompare(b.t.name, "ko"));
-      if (!cands.length) { toast("대강을 맡길 수 있는 재직 선생님이 없어요. 설정 › 선생님·직원 관리에서 초대해 주세요."); return; }
+      if (!cands.length) { toast("대강을 맡길 수 있는 재직 선생님이 없어요. 설정 › 선생님 관리에서 초대해 주세요."); return; }
       const optOf = (x) => `<option value="${x.t.id}">${esc(x.t.name)}${x.t.subject ? ` · ${esc(x.t.subject)}` : ""} · ${x.busy ? "이 시간 수업 있음" : "이 시간 비어 있음"}</option>`;
       const sameG = cands.filter((x) => x.same), otherG = cands.filter((x) => !x.same);
       const seats = seatBk(s.id);
@@ -6568,7 +6574,7 @@
       const c = cls(cid);
       if (!c) return;
       const cands = activeTeachers().filter((t) => t.id !== c.teacherId);
-      if (!cands.length) { toast("넘길 수 있는 재직 선생님이 없어요. 설정 › 선생님·직원 관리에서 초대해 주세요."); return; }
+      if (!cands.length) { toast("넘길 수 있는 재직 선생님이 없어요. 설정 › 선생님 관리에서 초대해 주세요."); return; }
       tcUI = { cid, newTid: cands[0].id, fromDate: DB.TODAY, clashMode: "keep", grantAuth: false };
       App.tchRender();
     },
