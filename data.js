@@ -13,17 +13,17 @@ window.DB = {
   me: { member: "m1", teacher: "t1" },
 
   members: [
-    { id: "m1", name: "김지은", phone: "010-1234-5678" },
-    { id: "m2", name: "박서준", phone: "010-2345-6789" },
-    { id: "m3", name: "이하늘", phone: "010-3456-7890" },
-    { id: "m4", name: "최민아", phone: "010-4567-8901" },
-    { id: "m5", name: "정우람", phone: "010-5678-9012" },
-    { id: "m6", name: "한소라", phone: "010-6789-0123" },
-    { id: "m7", name: "오세훈", phone: "010-7890-1234" },
-    { id: "m8", name: "유나래", phone: "010-8901-2345" }, // 수업권 없음 (필터 데모)
+    { id: "m1", name: "김지은", phone: "010-7000-0001" },
+    { id: "m2", name: "박서준", phone: "010-7000-0002" },
+    { id: "m3", name: "이하늘", phone: "010-7000-0003" },
+    { id: "m4", name: "최민아", phone: "010-7000-0004" },
+    { id: "m5", name: "정우람", phone: "010-7000-0005" },
+    { id: "m6", name: "한소라", phone: "010-7000-0006" },
+    { id: "m7", name: "오세훈", phone: "010-7000-0007" },
+    { id: "m8", name: "유나래", phone: "010-7000-0008" }, // 수업권 없음 (필터 데모)
     // 선생님의 호스트 앱 회원 계정 (staff=수강 회원 picker·«바로 확정» 목록에서 제외)
-    { id: "m9", name: "박코치", phone: "010-9012-3456", staff: true },
-    { id: "m10", name: "이필라", phone: "010-0123-4567", staff: true },
+    { id: "m9", name: "박코치", phone: "010-7000-0009", staff: true },
+    { id: "m10", name: "이필라", phone: "010-7000-0010", staff: true },
   ],
   // 시정①: 선생님 계정 = 호스트 앱 회원 계정(memberId) — 수업 개설 권한 판정에 사용 (02 P2-2)
   teachers: [
@@ -848,10 +848,10 @@ window.DB = {
 
   // 스태프 전용 계정 시드 — 사장님·직원·초대 대기·퇴사 이력 데모
   D.members.push(
-    { id: "mOwn1", name: "김대현", phone: "010-2000-0001", staff: true },            // ct1 사장님
-    { id: "mStf1", name: "윤보라", phone: "010-2000-0002", staff: true, kakao: true }, // ct1 직원
-    { id: "mInv1", name: "한도윤", phone: "010-2000-0003", kakao: true },             // ct1이 선생님 초대 중 (아직 일반유저)
-    { id: "mPast1", name: "서지안", phone: "010-2000-0004" },                          // ct1 퇴사 선생님 계정
+    { id: "mOwn1", name: "김대현", phone: "010-7000-0011", staff: true },            // ct1 사장님
+    { id: "mStf1", name: "윤보라", phone: "010-7000-0012", staff: true, kakao: true }, // ct1 직원
+    { id: "mInv1", name: "한도윤", phone: "010-7000-0013", kakao: true },             // ct1이 선생님 초대 중 (아직 일반유저)
+    { id: "mPast1", name: "서지안", phone: "010-7000-0014" },                          // ct1 퇴사 선생님 계정
   );
   // 퇴사 선생님 «프로필»은 남는다 — 과거 수업·정산 화면이 이름을 계속 그린다 (활동 여부는 affils가 진실)
   D.teachers.push({ id: "t90", name: "서지안", subject: "필라테스", memberId: "mPast1" });
@@ -894,7 +894,7 @@ window.DB = {
 //    (bkL1은 s2 잔여 3→2로만 줄인다). 잔여=Σ원장 불변식도 유지(구매 행만 추가).
 (function seedEdgeCases() {
   const D = window.DB, SNAP = { cancelHours: 24, cancelMode: "conditional" };
-  D.members.push({ id: "gmL1", name: "크리스티나박이사벨라", phone: "010-7777-0001" });
+  D.members.push({ id: "gmL1", name: "크리스티나박이사벨라", phone: "010-7000-0015" });
   D.passes.push({ id: "psL1", memberId: "gmL1", productId: "pr3", name: "필라테스 그룹 20회", kind: "group",
     total: 20, unitPrice: 30000, purchasePrice: 600000, listPrice: 600000, expiresAt: "2026-11-20", remaining: 17 });
   D.bookings.push({ id: "bkL1", slotId: "s2", memberId: "gmL1", passId: "psL1", status: "booked", policySnap: SNAP });
