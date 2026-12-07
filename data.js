@@ -453,7 +453,7 @@ window.DB = {
     let name = SUR[rnd(SUR.length)] + GA[rnd(GA.length)] + GB[rnd(GB.length)];
     while (demoNames.has(name)) name = SUR[rnd(SUR.length)] + GA[rnd(GA.length)] + GB[rnd(GB.length)];
     const s7 = String(i).padStart(7, "0");
-    const m = { id: "gm" + i, name, phone: "010-9" + s7.slice(0, 3) + "-" + s7.slice(3) };
+    const m = { id: "gm" + i, name, phone: "010-7000-" + String(1000 + i).padStart(4, "0") }; // 시안 번호는 가짜 규칙(010-7000-…) 1001~3990
     M.push(m);
     const roll = rnd(100);
     if (roll < 28) continue; // 28%는 수업권 미보유 (유효 수업권 필터 검증용)
@@ -490,7 +490,7 @@ window.DB = {
     used.add(name);
     const s4 = String(i).padStart(4, "0");
     const mid = "gtm" + i;
-    M.push({ id: mid, name, phone: "010-8000-" + s4, staff: true });
+    M.push({ id: mid, name, phone: "010-7000-" + String(100 + i).padStart(4, "0"), staff: true }); // 0103~0134
     T.push({ id: "gt" + i, name, subject: SUBJ[rnd(SUBJ.length)], memberId: mid });
     // 일부 선생님 계정도 회원으로서 수업권(pr3) 보유 — 정산·예약 자격 데모용(개설 권한과 무관)
     if (i % 11 === 0) P.push({ id: "gtps" + i, memberId: mid, productId: "pr3", name: "필라테스 그룹 20회", kind: "group",
