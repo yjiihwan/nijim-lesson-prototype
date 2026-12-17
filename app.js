@@ -900,7 +900,7 @@
   // 같은 거절이라도 «누가 읽느냐»에 따라 다음 행동이 다르다 — 회원은 센터 문의, 선생님·센터는 지정 회원 추가.
   const PASS_NONE_MSG = "이 수업에 쓸 수 있는 멤버십이 없어요. (만료·소진 멤버십은 쓸 수 없어요)";
   const LIST_ONLY_MSG_M = "지정 회원만 예약할 수 있는 수업이에요. 센터에 문의해 주세요.";
-  const LIST_ONLY_MSG_T = "지정 회원만 예약할 수 있는 수업이에요. 수업 관리에서 지정 회원에 추가한 뒤 확정해 주세요.";
+  const LIST_ONLY_MSG_T = "지정 회원만 예약할 수 있는 수업이에요. 수업 관리에서 지정 회원에 추가한 뒤 예약해 주세요.";
   // [SERVER] 🔴예약 자격 단일 관문. 프론트 계산은 표시용 — 서버 권위. POST /bookings 트랜잭션 안에서 재실행: slot FOR UPDATE → 정원 → guard → INSERT, (slot_id,member_id) 활성 부분 UNIQUE.
   // 🧮[순수] bookGuard — 🔴예약 자격의 단일 관문 (여기를 통과 못 하면 어떤 경로로도 예약되지 않는다)
   //   입력  c=수업 · mid=회원id · opts{date, role:'m'|'t'|'c', passKey, ...}
@@ -3389,7 +3389,7 @@
       { k: "need", label: "해야 할 일", items: needItems, empty: "지금 할 일이 없어요. 새 제안이나 확인할 수업이 오면 여기에 모여요." },
       { k: "act", label: "다가오는 예약", items: act.map((b) => bkIt(b, true)).concat(companionUpcoming().map((b) => ({ txt: bkTxt(b) + " " + memberName(b.memberId), date: bkDate(b), html: compItem(b) })),
           offUp.map((b) => bkIt(b, false))).sort(asc).sort((x, y) => (y.html.includes(" just\"") ? 1 : 0) - (x.html.includes(" just\"") ? 1 : 0)),
-        empty: sent.length ? `아직 확정된 예약은 없어요 — 선생님 답을 기다리는 요청 ${sent.length}건이 있어요. 선생님이 좋다고 하면 여기에 예약이 생겨요.` : "다가오는 예약이 없어요. 수업을 골라 첫 예약을 잡아 보세요.",
+        empty: sent.length ? `아직 예약된 수업은 없어요 — 선생님 답을 기다리는 요청 ${sent.length}건이 있어요. 선생님이 좋다고 하면 여기에 예약이 생겨요.` : "다가오는 예약이 없어요. 수업을 골라 첫 예약을 잡아 보세요.",
         emptyCta: `${sent.length ? `<button type="button" class="btn primary mt12" onclick="App.fltCat('m-mine','sent')">기다리는 요청 ${sent.length}건 보기 ›</button><br>` : ""}<a class="btn ${sent.length ? "ghost mt8" : "primary mt12"}" href="#/m/book">예약 가능한 수업 보기</a>` },
       { k: "sent", label: "보낸 요청", items: sent.map((a) => negoIt(a, sentItem(a))).sort(asc),
         empty: "선생님에게 보낸 요청이 없어요.",
@@ -3569,7 +3569,7 @@
       }).join("") : `<p class="muted">오늘 수업이 없어요.</p>`}</div>
       <a class="btn primary mt8" href="#/t/create">${ici("plus")}수업 만들기</a>
       ${tCenterEntryHtml()}
-      <p class="muted small mt8" style="text-align:center">회원을 지정해 바로 확정하거나, 자리만 열어두고 신청을 받을 수 있어요.<br>수업 수정·그만하기은 «일정» 탭의 «내 수업»에서 해요.</p>`);
+      <p class="muted small mt8" style="text-align:center">회원을 지정해 바로 예약하거나, 자리만 열어두고 신청을 받을 수 있어요.<br>수업 수정·그만하기은 «일정» 탭의 «내 수업»에서 해요.</p>`);
   }
   let tSchedDay = null; // 주간 일정 선택 요일 — 화면 이탈 시 초기화(render)
   // v2.26 (형 확정 08-19): «내 수업 관리»를 일정 탭 하위 뷰로 흡수 — 수정·폐강은 여기서 수업을 눌러서 한다.
@@ -4078,7 +4078,7 @@
     return shell(r, "수업 만들기", `
       ${ccStepsHtml(2)}
       <div class="cc-sum" id="cc-sum">${ccSumHtml(r)}</div>
-      <p class="muted" style="margin-bottom:12px">이제 <b>수업 내용</b>을 정해요. <b>회원을 지정해 바로 확정</b>하거나, <b>자리만 열어두고 신청</b>을 받을 수 있어요.</p>
+      <p class="muted" style="margin-bottom:12px">이제 <b>수업 내용</b>을 정해요. <b>회원을 지정해 바로 예약</b>하거나, <b>자리만 열어두고 신청</b>을 받을 수 있어요.</p>
       ${r === "t" && !auth.ok ? `<div class="banner warn">${icb("lock")}<span>새 수업을 만들 권한이 없어서 <b>이미 있는 내 수업</b>만 고를 수 있어요.</span></div>` : ""}
       <div class="card">
         <div class="field"><label>수업 종류</label>
@@ -4111,7 +4111,7 @@
       <div class="sec-title">회원을 어떻게 채울까요?</div>
       <div class="card">
         <div class="fill-opts" role="radiogroup" aria-label="회원을 어떻게 채울까요?" id="cc-fill">
-          ${fillOpt("assign", "회원 지정해서 바로 확정", "회원을 골라 예약을 확정해요. 확정하면 회원에게 바로 알림이 가요.")}
+          ${fillOpt("assign", "회원 지정해서 바로 예약", "회원을 골라 바로 예약해요. 예약하면 회원에게 바로 알림이 가요.")}
           ${fillOpt("open", "자리 열어두고 신청 받기", "자리만 열어둬요. 회원이 «수업 예약»에서 신청하면 자리가 채워져요.")}
         </div>
         <div class="divider"></div>
@@ -4121,7 +4121,7 @@
           <div class="hint" id="qk-cap-hint">${qkHintHtml(lim)}</div>
           <div class="hint">회원 목록은 니짐내짐(호스트 앱) 회원 명단과 연동돼요. 표시 범위는 센터 설정에서 바꿔요.${scoped ? ` 센터가 설정한 내 «지정 가능 회원 범위»(${tScopeLabel(DB.me.teacher)})가 함께 적용돼요.` : ""}</div></div>
         ${(isNew ? U.sched === "fixed" : c && c.schedule === "fixed") ? `<div class="hint">회원을 지정하면 <b>이 날 한 번만</b> 수업이 생겨요. 매주 계속 열려면 위에서 «자리 열어두고 신청 받기»를 골라 주세요.</div>` : ""}
-        <button class="btn primary" onclick="App.ccSubmit('${r}')">${isNew ? "수업 만들고 바로 확정" : "바로 예약됨"}</button>` : `
+        <button class="btn primary" onclick="App.ccSubmit('${r}')">${isNew ? "수업 만들고 바로 예약" : "바로 예약됨"}</button>` : `
         ${c && r === "t" && !auth.ok ? `<div class="field"><label>예약 가능 회원</label><div class="hint">${eligLabel(c)} — 이 수업의 설정 그대로 자리를 열어요. 자격 변경은 개설 권한이 있어야 해요.</div></div>` : `
         <div class="field"><label>예약 가능 회원</label><div class="seg" id="nc-elig">
           <button class="${U.elig === "pass" ? "on" : ""}" data-v="pass" onclick="App.ccSeg('${r}',this,'elig')">멤버십 보유자</button>
@@ -4132,7 +4132,7 @@
         ${repOk ? "" : `<button class="btn primary" onclick="App.ccSubmit('${r}')">${isNew ? "수업 만들고 자리 열기" : "자리 열고 신청 받기"}</button>`}`}
       </div>
       ${U.fill === "assign"
-        ? `<div class="banner">${icb("bell")}<span>확정하면 회원에게 바로 알림이 가요. 회원 몰래 만드는 예약은 불가능해요. 멤버십 자격도 함께 검증하고, 선택한 회원 <b>전원</b>이 가능할 때만 확정돼요. 같은 선생님 시간이 겹치면 확인 후 진행할 수 있어요.</span></div>`
+        ? `<div class="banner">${icb("bell")}<span>예약하면 회원에게 바로 알림이 가요. 회원 몰래 만드는 예약은 불가능해요. 멤버십 자격도 함께 검증하고, 선택한 회원 <b>전원</b>이 가능할 때만 확정돼요. 같은 선생님 시간이 겹치면 확인 후 진행할 수 있어요.</span></div>`
         : `<div class="banner">${icb("calCheck")}<span>자리를 열어두면 «예약 가능 회원» 조건에 맞는 회원이 «수업 예약»에서 신청할 수 있어요. 신청이 들어오면 좌석이 바로 채워지고, 정원이 차면 마감돼요.</span></div>`}
       ${repOk ? `
       <div class="sec-title">매주 같은 시간</div>
@@ -4284,7 +4284,7 @@
       }
     }
     if (errs.length) {
-      modal(`<h3>예약할 수 없어요</h3><p>선택 인원 전원이 가능해야 확정돼요 — 부분 확정은 하지 않아요.</p>
+      modal(`<h3>예약할 수 없어요</h3><p>선택 인원 전원이 가능해야 예약돼요 — 일부만 예약하지 않아요.</p>
         <p class="mt8">${errs.join("<br>")}</p>
         <div class="btn-row"><button class="btn primary" onclick="App.closeModal()">확인</button></div>`);
       return;
@@ -4296,7 +4296,7 @@
         DB.bookings.push({ id: nid("bk"), slotId: sl.id, memberId: mid, passId: passOf[mid].id, status: "booked", policySnap: snapPolicy() });
         // v2.65 §5-15: «회원 몰래 만드는 예약은 불가능해요»가 참이 되려면 실제 알림 레코드가 있어야 한다
         alertPush(mid, "booking_confirmed", `${esc(c.title)} 예약됐어요`,
-          `센터가 <b>${dlabel(sl.date)} ${t12(sl.time)}</b> 수업 예약을 확정했어요 · 담당 ${slotTeacherName(sl)} 선생님`,
+          `센터가 <b>${dlabel(sl.date)} ${t12(sl.time)}</b> 수업을 예약했어요 · 담당 ${slotTeacherName(sl)} 선생님`,
           { slotId: sl.id, classId: c.id });
       }
       const who = mids.length === 1 ? `${memberName(mids[0])} 회원` : `${memberName(mids[0])} 외 ${mids.length - 1}명`;
@@ -4473,7 +4473,7 @@
       ${monthNav(sel, "te")}
       <div class="card"><div class="muted small">${y}년 ${m}월 · 수강 확인 완료분</div>
         <div class="big mt4">${won(amount + nsAmt + adjAmt)}</div>
-        <div class="muted small mt4">확정 ${elig.length}회 × 회당 단가 (멤버십 구매가 기준)${nsAmt ? ` + 결석(노쇼) 보상` : ""}${adjAmt ? ` · 조정 ${adjAmt > 0 ? "+" : ""}${won(adjAmt)}` : ""}</div>
+        <div class="muted small mt4">확인된 수업 ${elig.length}회 × 회당 단가 (멤버십 구매가 기준)${nsAmt ? ` + 결석(노쇼) 보상` : ""}${adjAmt ? ` · 조정 ${adjAmt > 0 ? "+" : ""}${won(adjAmt)}` : ""}</div>
         <div class="divider"></div>
         <div class="row" style="justify-content:space-between"><span class="muted">앱·QR 확인</span><b>${elig.length - auto}회</b></div>
         <div class="row mt8" style="justify-content:space-between"><span class="muted">자동 확인</span><b>${auto}회 ${auto ? '<span class="badge b-warn">자동 확인됨</span>' : ""}</b></div>
@@ -5941,7 +5941,7 @@
       body: () => {
         const P = DB.policy;
         return `<div class="card flat">
-        <div class="toggle-row"><span><div class="tl">정원 마감 시 예약 대기</div><div class="td">자리가 나면 순번대로 확정</div></span>${polSw("waitlist", P.waitlist)}</div>
+        <div class="toggle-row"><span><div class="tl">정원 마감 시 예약 대기</div><div class="td">자리가 나면 순번대로 예약됨</div></span>${polSw("waitlist", P.waitlist)}</div>
         <div class="toggle-row"><span><div class="tl">대기 자동 확인</div><div class="td">끄면 자리가 나도 센터가 직접 올려줘야 해요</div></span>${polSw("waitlistAuto", P.waitlistPromote === "auto")}</div>
         <div class="toggle-row"><span><div class="tl">«회원 지정» 표시 범위</div><div class="td">«수업 만들기»에서 회원을 고를 때 보여줄 목록이에요</div></span>
           ${polSelect("App.setQuickScope(this.value)", QUICK_SCOPE, P.quickScope)}</div>
@@ -6009,7 +6009,7 @@
           <div class="pk-total">재직 선생님 총 ${activeTeachers().length.toLocaleString("ko-KR")}명 — 행을 누르면 범위를 설정해요</div>
           <div class="pk-results tall"><div id="pol-scope-list">${polScopeRows()}</div></div>
         </div>
-        <div class="muted small mt8">범위를 설정하지 않으면 <b>전체 회원</b>이 기본이에요. 이 범위는 선생님이 수업을 만들 때 고르는 <b>«지정 회원» 목록</b>과 <b>«회원 지정해서 바로 확정» 회원 목록</b>에 적용돼요. 전체 회원으로 두거나, 멤버십 단위로 좁히거나, 멤버십 안에서 회원을 개별로 고를 수 있어요. 이미 만들어진 수업의 지정 회원은 바뀌지 않아요.</div>
+        <div class="muted small mt8">범위를 설정하지 않으면 <b>전체 회원</b>이 기본이에요. 이 범위는 선생님이 수업을 만들 때 고르는 <b>«지정 회원» 목록</b>과 <b>«회원 지정해서 바로 예약» 회원 목록</b>에 적용돼요. 전체 회원으로 두거나, 멤버십 단위로 좁히거나, 멤버십 안에서 회원을 개별로 고를 수 있어요. 이미 만들어진 수업의 지정 회원은 바뀌지 않아요.</div>
       </div>`,
     },
     settlement: {
@@ -6140,7 +6140,7 @@
           </div>` : ""}
           <div class="muted small mt4">현재 범위: <b>${tScopeLabel(tid)}</b></div>
         </div>
-        <div class="muted small">범위를 설정하지 않으면 <b>전체 회원</b>이 기본이에요. 이 범위는 선생님이 수업을 만들 때 고르는 <b>«지정 회원» 목록</b>과 <b>«회원 지정해서 바로 확정» 회원 목록</b>에 적용돼요. 이미 만들어진 수업의 지정 회원은 바뀌지 않아요.</div>
+        <div class="muted small">범위를 설정하지 않으면 <b>전체 회원</b>이 기본이에요. 이 범위는 선생님이 수업을 만들 때 고르는 <b>«지정 회원» 목록</b>과 <b>«회원 지정해서 바로 예약» 회원 목록</b>에 적용돼요. 이미 만들어진 수업의 지정 회원은 바뀌지 않아요.</div>
       </div>
       <button class="btn ghost" onclick="location.hash='#/c/policy/scope'">‹ 회원 범위 목록으로 돌아가기</button>`, { back: true });
   }
@@ -7203,7 +7203,7 @@
     // 상태머신·저장소는 선생님발 «일정 변경 제안»과 같다(DB.negos · kind "change"). 방향만 initiator로 갈린다.
     mchAsk(bkId) {
       const b = DB.bookings.find((x) => x.id === bkId);
-      if (!b || b.status !== "booked" || b.memberId !== DB.me.member) { toast("확정된 예약만 시간 변경을 요청할 수 있어요."); return; }
+      if (!b || b.status !== "booked" || b.memberId !== DB.me.member) { toast("예약된 수업만 시간 변경을 요청할 수 있어요."); return; }
       const s = slot(b.slotId); const c = cls(s.classId);
       if (!isPrivateClass(c)) { toast(CHANGE_GROUP_HINT); return; }
       if (isPast(s)) { toast("이미 지난 수업이라 시간을 바꿀 수 없어요."); return; }
@@ -7219,7 +7219,7 @@
         <div class="field mt12"><label>희망 일시</label>
           ${row(0)}${row(1)}${row(2)}
           <button type="button" class="mch-add" id="mc-add" onclick="App.mchSlotAdd()">+ 희망 시간 추가 (최대 3개)</button>
-          <div class="hint">여러 개 적어 두면 선생님이 되는 시간을 골라 확정해요.</div></div>
+          <div class="hint">여러 개 적어 두면 선생님이 되는 시간을 골라 예약해요.</div></div>
         <div id="mc-ov"></div>
         <div class="field"><label>사유 (선택 · 선생님에게 전달)</label>
           <textarea id="mc-note" rows="2" placeholder="예: 그날 회사 일정이 생겼어요" style="width:100%;border:1px solid var(--border-strong);border-radius:12px;padding:12px" aria-label="취소 사유 (선택)"></textarea></div>
@@ -7259,7 +7259,7 @@
     },
     mchSend(bkId) {
       const b = DB.bookings.find((x) => x.id === bkId);
-      if (!b || b.status !== "booked" || b.memberId !== DB.me.member) { closeModal(); toast("확정된 예약만 시간 변경을 요청할 수 있어요."); return; }
+      if (!b || b.status !== "booked" || b.memberId !== DB.me.member) { closeModal(); toast("예약된 수업만 시간 변경을 요청할 수 있어요."); return; }
       const s = slot(b.slotId); const c = cls(s.classId);
       if (!isPrivateClass(c)) { closeModal(); toast(CHANGE_GROUP_HINT); return; }
       if (pendingChangeFor(bkId)) { closeModal(); toast("이 예약에는 답을 기다리는 변경 요청이 이미 있어요."); return; }
@@ -7382,7 +7382,7 @@
         DB.bookings.push({ id: nid("bk"), slotId: es.slot.id, memberId: a.memberId, usedBy: a.memberId, passId: p.id, status: "booked", policySnap: snapPolicy(), fromNego: a.id });
         a.status = "accepted"; a.slotId = es.slot.id;
         closeModal(true); render();
-        toast(`좋다고 했어요. ${memberName(a.memberId)} 회원에게 확정 알림이 갔어요.${es.reused ? " 같은 시간에 이미 있던 수업에 합류시켰어요." : ""}`);
+        toast(`좋다고 했어요. ${memberName(a.memberId)} 회원에게 예약 알림이 갔어요.${es.reused ? " 같은 시간에 이미 있던 수업에 합류시켰어요." : ""}`);
       };
       // v2.33 D-2(c): 수락 시점 재검사 — 회원이 그 사이 다른 예약을 잡았을 수 있다. 모달은 하나로 합친다.
       const hits = overlapSlots(c.teacherId, a.date, a.time, c.duration, []);
@@ -7425,7 +7425,7 @@
         <button class="fill-opt mt8" onclick="App.closeModal(); location.hash='#/t/propose'">
           <span class="fo-dot"></span><span class="grow"><b>시간 제안</b><span class="fo-d">비어 있는 시간대에 회원을 지정해 시간을 제안해요 — 수업은 이미 있는 수업 중에서 골라요.</span></span></button>
         ${mine.length ? `<button class="fill-opt mt8" onclick="App.proposeChangePick()">
-          <span class="fo-dot"></span><span class="grow"><b>기존 예약 변경</b><span class="fo-d">이미 확정된 1:1 예약의 시간을 옮기자고 제안해요.</span></span></button>`
+          <span class="fo-dot"></span><span class="grow"><b>기존 예약 변경</b><span class="fo-d">이미 예약된 1:1 수업의 시간을 옮기자고 제안해요.</span></span></button>`
         : `<div class="fill-opt mt8" style="opacity:.55"><span class="fo-dot"></span><span class="grow"><b>기존 예약 변경</b>
           <span class="fo-d">${CHANGE_GROUP_MSG}</span></span></div>`}`);
     },
@@ -7434,7 +7434,7 @@
         && cls(slotOf(b.slotId).classId).teacherId === DB.me.teacher
         && isPrivateClass(cls(slotOf(b.slotId).classId)) && !isPast(slot(b.slotId)))
         .sort((x, y) => slotAt(slot(x.slotId)) - slotAt(slot(y.slotId)));
-      modal(`<h3>어떤 예약을 옮길까요?</h3><p>확정된 1:1 예약만 시간을 옮기자고 제안할 수 있어요.</p>
+      modal(`<h3>어떤 예약을 옮길까요?</h3><p>예약된 1:1 수업만 시간을 옮기자고 제안할 수 있어요.</p>
         <div class="card flat mt8">${mine.map((b) => {
           const sl = slot(b.slotId);
           return `<div class="slot tapable" role="button" tabindex="0" onclick="App.propChangeAsk('${b.id}')"><span class="time">${t12(sl.time)}</span>
@@ -7468,7 +7468,7 @@
     // ① 확정 예약 «일정 변경 제안» — 새 시간+사유 입력 모달
     propChangeAsk(bkId) {
       const b = DB.bookings.find((x) => x.id === bkId);
-      if (!b || b.status !== "booked") { toast("확정 상태의 예약만 변경 제안할 수 있어요."); return; }
+      if (!b || b.status !== "booked") { toast("예약된 수업만 변경 제안할 수 있어요."); return; }
       // v2.25 ①: 그룹수업 거부 — UI를 숨기는 것과 별개로 액션 레벨에서도 막는다.
       if (!isPrivateClass(cls(slotOf(b.slotId).classId))) { toast(CHANGE_GROUP_MSG); return; }
       if (pendingChangeFor(bkId)) { toast("이 예약에는 답을 기다리는 변경 제안이 이미 있어요."); return; }
@@ -7483,7 +7483,7 @@
     },
     propChangeSend(bkId) {
       const b = DB.bookings.find((x) => x.id === bkId);
-      if (!b || b.status !== "booked") { closeModal(); toast("확정 상태의 예약만 변경 제안할 수 있어요."); return; }
+      if (!b || b.status !== "booked") { closeModal(); toast("예약된 수업만 변경 제안할 수 있어요."); return; }
       const s = slot(b.slotId); const c = cls(s.classId);
       if (!isPrivateClass(c)) { closeModal(); toast(CHANGE_GROUP_MSG); return; }
       if (pendingChangeFor(bkId)) { closeModal(); toast("이 예약에는 답을 기다리는 변경 제안이 이미 있어요."); return; }
