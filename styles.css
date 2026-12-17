@@ -167,7 +167,7 @@ button.banner:active { transform: scale(.98); }
 /* 폼 */
 .field { margin-bottom: 14px; }
 .field label { display: block; font-size: 13px; font-weight: 700; margin-bottom: 6px; }
-.field input[type=text], .field input[type=number], .field input[type=date], .field input[type=time], .field select, .field textarea { width: 100%; border: 1px solid var(--border-strong); border-radius: 12px; padding: 12px; background: var(--surface); font-size: 15px; transition: border-color .15s ease, box-shadow .15s ease; }
+.field input[type=text], .field input[type=tel], .field input[type=email], .field input[type=number], .field input[type=date], .field input[type=time], .field select, .field textarea { width: 100%; border: 1px solid var(--border-strong); border-radius: 12px; padding: 12px; background: var(--surface); font-size: 15px; transition: border-color .15s ease, box-shadow .15s ease; }
 .field :is(input, select, textarea):focus { border-color: var(--cta); box-shadow: 0 0 0 3px rgba(255,0,101,.12); outline: none; }
 /* iOS Safari: date/time 네이티브 인풋이 고유폭으로 width:100%를 넘겨 우측이 잘리는 버그 방지 */
 .field input[type=date], .field input[type=time] { -webkit-appearance: none; appearance: none; display: block; min-width: 0; max-width: 100%; min-height: 46px; text-align: left; }
@@ -1034,3 +1034,48 @@ select { min-height: 44px; }
 .dp-d.on { background: var(--cta); color: var(--text-on-brand); }
 .dp-d.past, .dp-d:disabled { color: var(--text-disabled); background: none; cursor: default; text-decoration: line-through; text-decoration-color: rgba(160,160,168,.6); }
 @media (prefers-reduced-motion: reduce) { .sp-day:active, .sp-chip:active { transform: none; } }
+
+/* v2.76 H1: «기록» 안 «기간 ▾»·«검색» — 기본 선택 상자 대신 같은 칩 문법 */
+.flt-tools2 { display: flex; gap: 8px; flex-wrap: wrap; }
+.flt-pbtn, .flt-sbtn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 13px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); font: inherit; font-size: 13px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+.flt-pbtn .car { font-size: 10px; }
+.flt-pbtn.on, .flt-sbtn.on { border-color: var(--cta); color: var(--cta); background: var(--surface-rose); }
+.flt-sbtn .ic-inline svg { width: 15px; height: 15px; }
+.flt-pmenu { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.flt-popt { min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border-strong); background: var(--surface); font: inherit; font-size: 13px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
+.flt-popt.on { border-color: var(--cta); color: var(--cta); background: var(--surface-rose); font-weight: 700; }
+.flt-tools .flt-q { flex: 1; }
+/* v2.76: 회원 «예약하기» 입구 — 고른 멤버십 카드·고르기 화면·시뮬레이션 링크·가족 예약 묶음 */
+.pass-sel { margin-bottom: 12px; }
+.pass-sel .ps-name { display: block; font-size: 15px; margin: 2px 0; }
+.pass-choice { width: 100%; text-align: left; }
+.demo-links { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; font-weight: 600; flex-basis: 100%; }
+.demo-links a { color: var(--text-muted); text-decoration: underline; }
+.fam-head { width: 100%; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.fam-list { padding-left: 10px; }
+.rc-more { display: flex; width: 100%; align-items: center; gap: 8px; min-height: 44px; padding: 6px 2px; border: 0; background: none; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); text-align: left; cursor: pointer; }
+.rc-more .chev { color: var(--text-disabled); }
+.link-row { display: block; font-size: 13px; font-weight: 600; color: var(--link, var(--cta)); text-decoration: none; padding: 6px 0; }
+/* v2.76 M11: 회원 고르기 — 쓸 수 있는 사람만 + 다른 사람 찾기 · 지정 회원 요약 줄 */
+.pk-tools2 { display: flex; flex-direction: column; gap: 6px; padding: 0 10px 8px; }
+.pk-tools2 .flt-pbtn { align-self: flex-start; }
+.pk-find { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.pk-find .ic-inline svg { width: 15px; height: 15px; }
+.pk-sum { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 14px; margin-bottom: 8px; }
+.danger-zone { padding-top: 14px; border-top: 1px solid var(--border); }
+.pp-info { display: inline-block; border: 0; background: none; padding: 2px 0; font: inherit; font-size: 12px; font-weight: 600; color: var(--text-muted); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+
+/* v2.76 브라우저 기본 모양 0곳 — 남아 있던 선택 상자·체크칸·라디오를 앱 입력칸·버튼과 같은 모양으로(동작은 그대로) */
+#app select, .modal select { -webkit-appearance: none; appearance: none; border: 1px solid var(--border-strong); border-radius: 12px; background-color: var(--surface);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%236b6b73' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 12px center; background-size: 12px 8px; padding: 10px 34px 10px 12px; min-height: 44px; color: var(--text); font-size: 15px; cursor: pointer; max-width: 100%; }
+#app select:disabled, .modal select:disabled { background-color: var(--surface-sunken); color: var(--text-disabled); cursor: default; }
+#app input[type=checkbox], .modal input[type=checkbox], #app input[type=radio], .modal input[type=radio] { -webkit-appearance: none; appearance: none; width: 22px; height: 22px; flex-shrink: 0; margin: 0;
+  border: 1.5px solid var(--border-strong); background: var(--surface) no-repeat center / 13px 10px; cursor: pointer; transition: background-color .12s ease, border-color .12s ease; vertical-align: middle; }
+#app input[type=checkbox], .modal input[type=checkbox] { border-radius: 7px; }
+#app input[type=radio], .modal input[type=radio] { border-radius: 50%; }
+#app input[type=checkbox]:checked, .modal input[type=checkbox]:checked { background-color: var(--cta); border-color: var(--cta);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='13' height='10' viewBox='0 0 13 10'%3E%3Cpath d='M1.5 5l3.5 3.5 6.5-7' fill='none' stroke='%23fff' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+#app input[type=radio]:checked, .modal input[type=radio]:checked { border-color: var(--cta); background: radial-gradient(circle, var(--cta) 0 5px, var(--surface) 5.5px); }
+#app input[type=checkbox]:disabled, .modal input[type=checkbox]:disabled, #app input[type=radio]:disabled, .modal input[type=radio]:disabled { background-color: var(--surface-sunken); border-color: var(--border); cursor: default; }
+#app input[type=checkbox]:disabled:checked, .modal input[type=checkbox]:disabled:checked { background-color: var(--cta-disabled); border-color: var(--cta-disabled); }
