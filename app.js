@@ -1,4 +1,7 @@
 /* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요)
+   v2.75 (2026-12-17 UX 고치기 2/4 · M1): 날짜·시간 고르기를 공통 «빈 시간 고르기»(spHtml) 하나로 — 회원 PT 요청·변경 요청(3개까지)·선생님 시간 제안 3곳·
+     수업 만들기 «시간 직접 고르기»·이 수업만 옮기기·요일·시간 바꾸기. 30분 칩+주간 날짜 칩, 지난 날짜·시간 회색·못 누름, 선생님 수업 있는 칸 표시.
+     날짜만 받는 칸(반복 종료일·기간 직접 지정·담당 교체 적용 시작일·일시정지 종료)은 화면 안에 펼치는 달력(dpHtml). 휴대폰 기본 날짜·시간 칸 0곳.
    v2.74 (2026-12-17 UX 전수조사 고치기 1/4): 말 통일 T1~T17(날짜 «12/19 (토) 오후 6:20», 다른 해만 연도) · «이 회차 쉬기»/«수업 그만하기» 두 개로
      통일(창 문장 «예약한 N명에게 알림 · 횟수 그대로», 회원 홈 «확인이 필요한 일»·다가오는 예약에 needAck 알림 + «확인했어요») · 새 수업 «매주 같은 시간»=
      «자리 열어두고 신청 받기»+반복 자동 켜짐, 스위치는 만들기 버튼 위 · 세 홈 «해야 할 일 / 진행 중 · 기다리는 일» 규칙, 센터 «보고 안 된 수업»(#/c/unreported) ·
@@ -2041,12 +2044,12 @@
       <div class="field mt12"><label>요일</label>
         <div class="chips" id="se-wdays">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<button class="chip${seUI.wdays.includes(d) ? " on" : ""}" data-v="${d}" aria-pressed="${seUI.wdays.includes(d)}" onclick="App.seWday(${d})">${DOW[d]}</button>`).join("")}</div>
         <div class="hint">고른 요일마다 아래 시간에 수업이 열려요.</div></div>
-      <div class="field"><label for="se-time">시간</label><input type="time" id="se-time" value="${seUI.time}" onchange="App.seTouch()"></div>
+      <div class="field"><label>시간</label>${spHtml("setime", { noDate: true, date: "", time: seUI.time, timeIn: "se-time", onChange: "seTouch()" })}</div>
       <div class="field"><label>언제부터 적용할까요?</label>
         <div class="seg" id="se-when">
           <button class="${seUI.when === "next" ? "on" : ""}" onclick="App.seWhen('next')">다음 주부터 ${dlabel(nextWeekStart())}</button>
           <button class="${seUI.when === "date" ? "on" : ""}" onclick="App.seWhen('date')">날짜 지정</button></div>
-        ${seUI.when === "date" ? `<input type="date" class="mt8" id="se-when-date" value="${seUI.date}" min="${addDays(DB.TODAY, 1)}" onchange="App.seTouch()">` : ""}
+        ${seUI.when === "date" ? `<div class="mt8">${dpHtml("se-when", { value: seUI.date, min: addDays(DB.TODAY, 1), inputId: "se-when-date", onChange: "seTouch()", label: "적용 시작일" })}</div>` : ""}
         <div class="hint">이번 주 예약자가 당일 통보를 받지 않게 <b>다음 주부터</b>가 기본이에요.</div></div>
       <div class="sec-title">이렇게 바뀌어요</div>
       <div class="card flat se-prev">
@@ -3164,9 +3167,9 @@
         <div class="card"><b>${esc(tName(c.teacherId))} 선생님께 예약 요청</b>
           <p class="muted small mt4">이 수업은 고정 시간표가 없어요. 희망 일시를 보내면 <b>선생님이 좋다고 해야</b> 예약돼요.</p></div>
         ${g.ok ? `<div class="card">
-          <div class="field"><label for="arr-date">희망 날짜</label><input type="date" id="arr-date" value="${ARR_D0}" min="${DB.TODAY}" oninput="App.arrSync('${c.id}')">
+          <div class="field"><label>희망 날짜·시간</label>
+            ${spHtml("arr", { date: ARR_D0, time: ARR_T0, teacherId: c.teacherId, duration: c.duration, dateIn: "arr-date", timeIn: "arr-time", onChange: `arrSync('${c.id}')` })}
             <div class="hint" id="arr-day">${arrDayHtml(c, ARR_D0)}</div></div>
-          <div class="field"><label for="arr-time">희망 시간</label><input type="time" id="arr-time" value="${ARR_T0}" oninput="App.arrSync('${c.id}')"></div>
           <div class="field"><label for="arr-note">메모 (선택)</label><input type="text" id="arr-note" placeholder="예: 오전이면 좋아요"></div>
           <div class="divider"></div>
           ${(() => { const key = `c:${c.id}`; const cds = eligiblePasses(c, DB.me.member); const up = chosenPass(key, cds);
@@ -3708,9 +3711,10 @@
         <div class="field"><label>회원</label>
           ${pickerHtml("pp-member", { pool: members })}
           <div class="hint">멤버십 자격은 제안을 보낼 때와 회원이 좋다고 할 때 다시 확인해요.</div></div>
-        <div class="field"><label for="pp-class">수업</label><select id="pp-class">${classes.map((c) => `<option value="${c.id}">${esc(c.title)}</option>`).join("")}</select></div>
-        <div class="field"><label for="pp-date">날짜</label><input type="date" id="pp-date" value="${addDays(DB.TODAY, 5)}" min="${DB.TODAY}"></div>
-        <div class="field"><label for="pp-time">시간</label><input type="time" id="pp-time" value="15:00"></div>
+        <div class="field"><label for="pp-class">수업</label><select id="pp-class" onchange="App.spDur('pp', this.value)">${classes.map((c) => `<option value="${c.id}">${esc(c.title)}</option>`).join("")}</select></div>
+        <div class="field"><label>날짜·시간</label>
+          ${spHtml("pp", { date: addDays(DB.TODAY, 5), time: "15:00", teacherId: DB.me.teacher, duration: (classes[0] || {}).duration, dateIn: "pp-date", timeIn: "pp-time" })}
+          <div class="hint">«비어 있음» 칸이 내 빈 시간이에요. «수업 있음» 칸도 고를 수는 있지만 보낼 때 한 번 더 물어봐요.</div></div>
         <div class="field"><label for="pp-note">메모 (선택 · 회원에게 전달)</label><input type="text" id="pp-note" placeholder="예: 이 시간이 비어 있어요. 어떠세요?"></div>
         <button class="btn primary" onclick="App.proposeSlot()">제안 보내기</button>
       </div>
@@ -3924,6 +3928,158 @@
     const free = rows.find((r) => !r.past && !overlapSlots(ccTeacherId(role), date, r.t, ccDuration(role), []).length);
     return (free || rows.find((r) => !r.past) || rows[0] || { t: "09:00" }).t;
   }
+  // ═══ v2.75 M1 (12-16 형 «추천대로» · SUMMARY §1 «시간 고르기»): 공통 «빈 시간 고르기» ═══
+  // 센터 수업 만들기 1단계 타임라인의 규칙(30분 칸·지난 시간 못 고름·선생님 수업 있는 칸 표시)을 칩 한 판으로 옮겼다.
+  // 회원 PT 요청·회원 변경 요청·선생님 시간 제안(3곳)·수업 만들기 «시간으로 바로 고르기»·반복 시간 바꾸기가 전부 이걸 쓴다.
+  // ⛔휴대폰 기본 날짜·시간 창(input date/time)을 다시 쓰지 마라 — 아이폰에서 바퀴 한 칸마다 창이 닫히고(오후 11:00이 남음),
+  //   달력이 아래 칸을 덮고, 지난 날짜가 그냥 골라졌다(12-16 아이폰 실측). 이 부품은 창을 띄우지 않고 화면 안에 펼친다.
+  // 값은 부품 안의 hidden input(예전 id 그대로)에 들어간다 — 읽는 쪽 코드는 예전처럼 getElementById(id).value.
+  // 오전/오후 나누기는 «보기»만 바꾼다. 고른 값은 칩을 누를 때만 바뀐다(나누기를 바꿔도 값은 그대로).
+  const SP = {};
+  const SP_TABS = [["dawn", "새벽", 0], ["am", "오전", 6 * 60], ["pm", "오후", 12 * 60], ["eve", "저녁", 18 * 60]];
+  const spTabOf = (t) => { const m = hm2m(t); return m < 360 ? "dawn" : m < 720 ? "am" : m < 1080 ? "pm" : "eve"; };
+  const spWkStart = (d) => addDays(d, -new Date(d + "T12:00:00+09:00").getDay()); // 일요일 시작(일정 탭 주간 스트립과 같음)
+  // 한 칸의 상태 — 지난 시간은 못 누름, 선생님 수업이 있으면 «수업 있음»(누르면 경고만, 막지 않음: 08-19 형 확정 «경고 후 강행»)
+  function spCell(S, d, t) {
+    const past = !!d && ccPastAt(d, t);
+    const busy = !past && !!d && !!S.teacherId && overlapSlots(S.teacherId, d, t, S.duration || DEFAULT_DURATION_MIN, S.exclude || []).length > 0;
+    return { past, busy };
+  }
+  const spPicks = (S) => (S.multi ? S.picks : (S.date && S.time ? [{ date: S.date, time: S.time }] : []));
+  const spIsOn = (S, d, t) => spPicks(S).some((p) => p.time === t && (S.noDate || p.date === d));
+  // o: { date, time, min, max, teacherId, duration, exclude, dateIn, timeIn, noDate, multi(최대 개수), ins(multi용 [[dId,tId]..]),
+  //      onChange(값 바뀐 뒤 부를 App 메서드 이름·인자 문자열), onPick(칩 누를 때 대신 부를 식 — {t} 자리), label }
+  function spHtml(key, o) {
+    if (o) {
+      const prev = SP[key] || {};
+      const S = Object.assign({}, o);
+      S.min = o.min === undefined ? DB.TODAY : o.min;
+      S.view = (o.multi ? (o.date || S.min || DB.TODAY) : (o.date || S.min || DB.TODAY));
+      if (S.min && S.view < S.min) S.view = S.min;
+      S.picks = o.multi ? (o.picks || []).slice() : [];
+      S.tab = o.time && !o.multi ? spTabOf(o.time) : (prev.key === key && prev.keepTab ? prev.tab : null);
+      S.keepTab = prev.key === key && prev.keepTab;
+      S.key = key;
+      SP[key] = S;
+    }
+    const S = SP[key];
+    if (!S) return "";
+    const d = S.noDate ? S.date : S.view;
+    if (!S.tab) {
+      const want = S.multi ? null : S.time;
+      if (want) S.tab = spTabOf(want);
+      else {
+        const firstFree = SP_TABS.slice(1).concat([SP_TABS[0]]).find(([k, , from]) =>
+          Array.from({ length: 12 }, (_, i) => m2hm(from + i * 30)).some((t) => { const c = spCell(S, d, t); return !c.past && !c.busy; }));
+        S.tab = firstFree ? firstFree[0] : "am";
+      }
+    }
+    const tab = SP_TABS.find((x) => x[0] === S.tab) || SP_TABS[1];
+    const freeIn = ([, , from]) => Array.from({ length: 12 }, (_, i) => m2hm(from + i * 30)).filter((t) => { const c = spCell(S, d, t); return !c.past && !c.busy; }).length;
+    const ws = spWkStart(S.view || DB.TODAY);
+    const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+    const vd = new Date((S.view || DB.TODAY) + "T12:00:00+09:00");
+    const prevOk = !S.min || addDays(ws, -1) >= S.min;
+    const nextOk = !S.max || addDays(ws, 7) <= S.max;
+    const dateHtml = S.noDate ? "" : `<div class="sp-head">
+        <button type="button" class="mb-nav" onclick="App.spWeek('${key}',-1)" aria-label="이전 주"${prevOk ? "" : " disabled"}>‹</button>
+        <b class="sp-month">${vd.getFullYear()}년 ${vd.getMonth() + 1}월</b>
+        <button type="button" class="mb-nav" onclick="App.spWeek('${key}',1)" aria-label="다음 주"${nextOk ? "" : " disabled"}>›</button></div>
+      <div class="sp-days" role="group" aria-label="날짜">${days.map((x) => {
+        const dt = new Date(x + "T12:00:00+09:00");
+        const off = (S.min && x < S.min) || (S.max && x > S.max);
+        const has = spPicks(S).some((p) => p.date === x);
+        return `<button type="button" class="sp-day${x === S.view ? " on" : ""}${x === DB.TODAY ? " today" : ""}${off ? " past" : ""}${has ? " has" : ""}" data-d="${x}"${off ? " disabled" : ""}
+          onclick="App.spDay('${key}','${x}')" aria-label="${dlabel(x)}${off ? " · 고를 수 없는 날" : ""}" aria-pressed="${x === S.view}"><span class="dw">${DOW[dt.getDay()]}</span><span class="dn">${dt.getDate()}</span><i class="sp-dot"></i></button>`;
+      }).join("")}</div>`;
+    const tabsHtml = `<div class="sp-tabs" role="tablist" aria-label="시간대">${SP_TABS.map((x) => {
+      const n = freeIn(x);
+      return `<button type="button" role="tab" class="sp-tab${x[0] === tab[0] ? " on" : ""}" data-tab="${x[0]}" aria-selected="${x[0] === tab[0]}" onclick="App.spTab('${key}','${x[0]}')">${x[1]}<i>${d ? (n ? `빈 ${n}` : "빈칸 없음") : ""}</i></button>`;
+    }).join("")}</div>`;
+    const chips = Array.from({ length: 12 }, (_, i) => m2hm(tab[2] + i * 30)).map((t) => {
+      const c = spCell(S, d, t);
+      const on = spIsOn(S, d, t);
+      const act = S.onPick ? S.onPick.replace(/\{t\}/g, t) : `App.spTime('${key}','${t}')`;
+      return `<button type="button" class="sp-chip${c.past ? " past" : c.busy ? " busy" : " free"}${on ? " on" : ""}" data-t="${t}"${c.past ? " disabled" : ""}
+        onclick="${act}" aria-pressed="${on}" aria-label="${t12(t)}${c.past ? " · 지난 시간" : c.busy ? " · 선생님 수업 있음" : " · 비어 있음"}"><b>${t12(t)}</b><i>${c.past ? "지남" : c.busy ? "수업 있음" : on ? "고름" : "비어 있음"}</i></button>`;
+    }).join("");
+    const picks = spPicks(S);
+    const sumHtml = S.multi
+      ? `<div class="sp-sum" aria-live="polite">${picks.length ? picks.map((p, i) => `<span class="sp-pick"><b>${dlabel(p.date)} ${t12(p.time)}</b><button type="button" onclick="App.spDel('${key}',${i})" aria-label="${dlabel(p.date)} ${t12(p.time)} 빼기">&times;</button></span>`).join("")
+          : `<span class="muted small">원하는 시간을 눌러 주세요 — 최대 ${S.multi}개</span>`}</div>`
+      : S.onPick ? "" : `<div class="sp-sum" aria-live="polite">${picks.length ? `<i>고른 시간</i><b>${S.noDate ? t12(S.time) : `${dlabel(S.date)} ${t12(S.time)}`}</b>` : `<span class="muted small">${S.noDate || S.date ? `${S.date && !S.noDate ? `${dlabel(S.date)} — ` : ""}시간을 눌러 골라 주세요` : "날짜를 누르고 시간을 골라 주세요"}</span>`}</div>`;
+    const hid = S.multi
+      ? (S.ins || []).map(([di, ti], i) => `<input type="hidden" id="${di}" value="${picks[i] ? picks[i].date : ""}"><input type="hidden" id="${ti}" value="${picks[i] ? picks[i].time : ""}">`).join("")
+      : `${S.dateIn ? `<input type="hidden" id="${S.dateIn}" value="${S.date || ""}">` : ""}${S.timeIn ? `<input type="hidden" id="${S.timeIn}" value="${S.time || ""}">` : ""}`;
+    return `<div class="sp" id="sp-${key}" data-sp="${key}">${dateHtml}${tabsHtml}
+      <div class="sp-grid" role="group" aria-label="${tab[1]} 시간">${chips}</div>
+      <div class="sp-legend"><span><i class="free"></i>비어 있음</span>${S.teacherId ? `<span><i class="busy"></i>선생님 수업 있음</span>` : ""}<span><i class="past"></i>지난 시간</span></div>
+      ${sumHtml}${hid}</div>`;
+  }
+  // 바깥(시험·다른 코드)에서 hidden 값을 바꿨으면 그 값을 따른다 — 그리기 전에 한 번 회수.
+  function spPull(S) {
+    if (S.multi) return;
+    const di = S.dateIn && document.getElementById(S.dateIn), ti = S.timeIn && document.getElementById(S.timeIn);
+    if (di && di.value && di.value !== S.date) { S.date = di.value; S.view = di.value; }
+    if (ti && ti.value !== (S.time || "")) S.time = ti.value;
+  }
+  function spRefresh(key) {
+    const S = SP[key]; const el = document.getElementById("sp-" + key);
+    if (!S || !el) return;
+    S.keepTab = true;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = spHtml(key).trim();
+    el.replaceWith(tmp.firstChild);
+  }
+  function spFire(S) {
+    if (!S.onChange) return;
+    const m = String(S.onChange).match(/^(\w+)\((.*)\)$/);
+    if (m && typeof App[m[1]] === "function") App[m[1]](...(m[2] ? m[2].split(",").map((x) => x.trim().replace(/^'(.*)'$/, "$1")) : []));
+  }
+  // ── 날짜만 고르기 (종료일·기간·적용 시작일·정지 종료) — 누르면 아래로 달력이 펼쳐진다(위에 덮지 않음) ──
+  const DP = {};
+  function dpHtml(key, o) {
+    if (o) {
+      const prev = DP[key] || {};
+      DP[key] = Object.assign({}, o, { key, open: prev.key === key && prev.keepOpen ? prev.open : false,
+        month: prev.key === key && prev.keepOpen && prev.month ? prev.month : String(o.value || o.min || DB.TODAY).slice(0, 7) });
+    }
+    const S = DP[key];
+    if (!S) return "";
+    const first = S.month + "-01";
+    const lead = new Date(first + "T12:00:00+09:00").getDay();
+    const cells = [];
+    for (let i = 0; i < 42; i++) {
+      const x = addDays(first, i - lead);
+      if (i >= 35 && x.slice(0, 7) !== S.month) break;
+      cells.push(x);
+    }
+    const off = (x) => (S.min && x < S.min) || (S.max && x > S.max);
+    const pm = addDays(first, -1).slice(0, 7), nm = addDays(first, 40).slice(0, 7);
+    const prevOk = !S.min || pm >= S.min.slice(0, 7), nextOk = !S.max || nm <= S.max.slice(0, 7);
+    const [yy, mm] = S.month.split("-").map(Number);
+    return `<div class="dp${S.open ? " open" : ""}" id="dp-${key}">
+      <button type="button" class="dp-field" onclick="App.dpToggle('${key}')" aria-expanded="${!!S.open}"${S.label ? ` aria-label="${S.label} ${S.value ? dlabel(S.value) : "고르기"}"` : ""}>
+        ${ici("cal")}<b>${S.value ? dlabel(S.value) : `<span class="muted">${S.ph || "날짜 고르기"}</span>`}</b><span class="dp-car">${S.open ? "닫기" : "바꾸기"}</span></button>
+      ${S.open ? `<div class="dp-cal" role="group" aria-label="달력">
+        <div class="sp-head"><button type="button" class="mb-nav" onclick="App.dpMonth('${key}',-1)" aria-label="이전 달"${prevOk ? "" : " disabled"}>‹</button>
+          <b class="sp-month">${yy}년 ${mm}월</b>
+          <button type="button" class="mb-nav" onclick="App.dpMonth('${key}',1)" aria-label="다음 달"${nextOk ? "" : " disabled"}>›</button></div>
+        <div class="dp-grid">${DOW.map((w) => `<span class="dp-w">${w}</span>`).join("")}${cells.map((x) => {
+          const out = x.slice(0, 7) !== S.month;
+          const no = off(x);
+          return `<button type="button" class="dp-d${x === S.value ? " on" : ""}${x === DB.TODAY ? " today" : ""}${out ? " out" : ""}${no ? " past" : ""}" data-d="${x}"${no ? " disabled" : ""} onclick="App.dpPick('${key}','${x}')" aria-label="${dlabel(x)}${no ? " · 고를 수 없는 날" : ""}">${Number(x.slice(8))}</button>`;
+        }).join("")}</div></div>` : ""}
+      ${S.inputId ? `<input type="hidden" id="${S.inputId}" value="${S.value || ""}">` : ""}</div>`;
+  }
+  function dpRefresh(key) {
+    const S = DP[key]; const el = document.getElementById("dp-" + key);
+    if (!S || !el) return;
+    S.keepOpen = true;
+    const tmp = document.createElement("div");
+    tmp.innerHTML = dpHtml(key).trim();
+    el.replaceWith(tmp.firstChild);
+  }
   // «기존 회차에 붙이기»로 고를 수 있는 회차 — 내 수업의 앞으로 남은 자리 있는 회차
   function ccJoinable(role) {
     const out = [];
@@ -4030,8 +4186,8 @@
           </div>`}
       ${ready ? `<div class="card">
         <div class="field" style="margin-bottom:0"><label>시간 직접 고르기</label>
-          <div class="cc-direct"><input type="time" id="cc-time" value="${picked || U.time}" step="1800" aria-label="시작 시간" onchange="App.ccPickInput('${r}')"></div>
-          <div class="hint">시간을 넣으면 바로 골라져요 — 타임라인에 없는 시각도 돼요. 그다음 아래 «다음»을 누르세요.</div></div>
+          ${spHtml("cc" + r, { noDate: true, date: sel, time: picked || "", teacherId: tid, duration: ccDuration(r), onPick: `App.ccPick('${r}','{t}')` })}
+          <div class="hint">${dlabel(sel)} 30분 단위예요 — 누르면 바로 골라지고 위 타임라인에도 표시돼요. 그다음 아래 «다음»을 누르세요.</div></div>
       </div>` : ""}
       ${joinN ? `<button class="btn ghost" onclick="App.ccUseSlotAsk('${r}')">기존 수업에 붙이기 (${joinN}개)</button>
         <p class="muted small mt4" style="text-align:center">이미 잡아 둔 수업에 회원만 더 넣을 때 — 날짜·시간은 그 수업 일정을 따라요.${chosenT ? ` ${esc(chosenT.name)} 선생님 수업만 보여요.` : ""}</p>` : ""}
@@ -4149,7 +4305,7 @@
           <button class="${U.endMode === "until" ? "on" : ""}" data-v="until" onclick="App.ccSeg('${r}',this,'endMode')">중단할 때까지</button>
           <button class="${U.endMode === "date" ? "on" : ""}" data-v="date" onclick="App.ccSeg('${r}',this,'endMode')">종료일 지정</button></div>
           <div class="hint">«중단할 때까지»는 끝을 정하지 않고 계속 이어가요 — «수업» 탭에서 언제든 끌 수 있어요.</div></div>
-        ${U.endMode === "date" ? `<div class="field"><label for="rp-end">종료일</label><input type="date" id="rp-end" value="${U.endDate}" min="${U.date}"><div class="hint">이 날짜까지만 수업을 만들어요.</div></div>` : ""}
+        ${U.endMode === "date" ? `<div class="field"><label>종료일</label>${dpHtml("rp-end", { value: U.endDate, min: U.date, inputId: "rp-end", label: "종료일" })}<div class="hint">이 날짜까지만 수업을 만들어요.</div></div>` : ""}
         <div class="divider"></div>
         ${holiPickHtml(holiHit, U.holiSkip, `App.ccHoli('${r}',`)}
         <div class="banner">${icb("cal")}<span>미리 만들어 둔 수업은 <b>🔁 반복</b> 배지로 표시돼요. 공휴일·휴무는 그 수업만 «이 회차 쉬기»로 빼고, 시간을 바꿀 땐 «이 수업만 / 앞으로 전부»를 고를 수 있어요.</span></div>` : ""}
@@ -5049,7 +5205,7 @@
         <input type="search" placeholder="${fltEsc(opts.ph || "검색")}" value="${fltEsc(st.q)}" oninput="App.fltQ('${key}', this.value)" autocomplete="off" aria-label="${fltEsc(opts.ph || "검색")}">
         ${opts.dated === false ? "" : `<select onchange="App.fltPeriod('${key}', this.value)" aria-label="기간 선택">${FLT_PERIODS.map(([k, l]) => `<option value="${k}"${st.period === k ? " selected" : ""}>${l}</option>`).join("")}</select>`}
       </div>
-      ${st.period === "custom" ? `<div class="flt-range"><input type="date" value="${fltEsc(st.from)}" onchange="App.fltDate('${key}','from',this.value)" aria-label="시작일"><span>~</span><input type="date" value="${fltEsc(st.to)}" onchange="App.fltDate('${key}','to',this.value)" aria-label="종료일"></div>
+      ${st.period === "custom" ? `<div class="flt-range">${dpHtml(`flt-${key}-from`, { value: st.from, onChange: `fltDate('${key}','from','{v}')`, label: "시작일", ph: "시작일" })}<span>~</span>${dpHtml(`flt-${key}-to`, { value: st.to, onChange: `fltDate('${key}','to','{v}')`, label: "종료일", ph: "종료일" })}</div>
       <p class="flt-rev" id="flt-rev-${key}">${fltReversed(st) ? FLT_REVERSED : ""}</p>` : ""}
     </div>
     <div id="flt-out-${key}">${fltOutHtml(key)}</div>`;
@@ -6712,7 +6868,7 @@
         <div class="field"><label>현재 담당</label><input type="text" value="${esc((teacher(c.teacherId) || {}).name || "")} 선생님" disabled></div>
         <div class="field"><label>새 담당</label><select onchange="App.tchSet('newTid', this.value)">${cands.map((t) => `<option value="${t.id}"${t.id === tcUI.newTid ? " selected" : ""}>${esc(t.name)}${t.subject ? ` · ${esc(t.subject)}` : ""}</option>`).join("")}</select>
           <div class="hint">재직 중인 선생님만 보여요.</div></div>
-        <div class="field"><label>적용 시작일</label><input type="date" value="${tcUI.fromDate}" onchange="App.tchSet('fromDate', this.value)">
+        <div class="field"><label>적용 시작일</label>${dpHtml("tc-from", { value: tcUI.fromDate, onChange: "tchSet('fromDate','{v}')", label: "적용 시작일" })}
           <div class="hint">이 날부터 새 담당이에요. 과거 날짜로 잡으면 «사후 교체»가 되고, 그 구간에서 이미 급여 계산(샐리)으로 보낸 정산은 조정 두 줄(전임 −/신임 +)로 반영돼요.</div></div>
         <div class="field"><label for="tc-reason">사유 (필수)</label><select id="tc-reason">${Object.entries(TCH_REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
         <div class="field"><label for="tc-memo">메모</label><input type="text" id="tc-memo" placeholder="예: ${esc((teacher(c.teacherId) || {}).name || "")} 선생님 퇴사에 따른 인수인계"></div>
@@ -6832,9 +6988,9 @@
       modal(`<h3>멤버십을 일시정지할까요?</h3>
         <p><b>${esc(p.name)}</b> · ${esc(memberName(p.memberId))}<br>
           잔여 <b>${p.remaining}회</b> · 유효기간 <b>${p.expiresAt ? dlabel(p.expiresAt) : "기간 제한 없음"}</b></p>
-        <div class="field"><label>정지 시작</label><input type="date" value="${DB.TODAY}" disabled>
+        <div class="field"><label>정지 시작</label><div class="dp-static">${ici("cal")}<b>${dlabel(DB.TODAY)}</b><span class="muted small">오늘</span></div>
           <div class="hint">정지는 «오늘부터» 시작해요. 과거로 소급하면 그 사이 예약·수강 확인과 어긋나요.</div></div>
-        <div class="field"><label for="fz-to">정지 종료 (예정)</label><input type="date" id="fz-to" value="${to}" min="${addDays(DB.TODAY, min)}" max="${addDays(DB.TODAY, left)}">
+        <div class="field"><label>정지 종료 (예정)</label>${dpHtml("fz-to", { value: to, min: addDays(DB.TODAY, min), max: addDays(DB.TODAY, left), inputId: "fz-to", label: "정지 종료" })}
           <div class="hint">최소 ${min}일 단위 · 올해 남은 정지 가능 일수 <b>${left}일</b> (연 최대 ${(DB.policy.freezeMaxDays ?? FREEZE_MAX_DEFAULT)}일 · 센터 설정)</div></div>
         <div class="field"><label for="fz-reason">사유</label><select id="fz-reason">${Object.entries(FREEZE_REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
         <div class="field"><label for="fz-memo">메모</label><input type="text" id="fz-memo" placeholder="예: 무릎 재활 기간"></div>
@@ -7166,8 +7322,9 @@
     // M-2/B4: 일정 요청 — 회차·예약을 만들지 않고 선생님 인박스로
     requestArrange(classId) {
       const c = cls(classId);
-      const d = document.getElementById("arr-date").value || ARR_D0;
-      const t = document.getElementById("arr-time").value || ARR_T0;
+      const d = (document.getElementById("arr-date") || { value: "" }).value;
+      const t = (document.getElementById("arr-time") || { value: "" }).value;
+      if (!d || !t) { toast("희망 날짜와 시간을 골라 주세요."); return; }
       const g = bookGuard(c, DB.me.member, { date: d }); // v2.59: 유효 기준일 = 희망 수업일
       if (!g.ok) { toast(g.msg); return; }
       if (new Date(`${d}T${t}:00+09:00`) <= NOW) { toast("지난 일시로는 요청할 수 없어요."); return; }
@@ -7210,16 +7367,11 @@
       if (pendingChangeFor(bkId)) { toast("이 예약에는 답을 기다리는 변경 요청이 이미 있어요."); return; }
       mchCtx = { c, slotId: s.id };
       // v2.57: 기본은 1쌍만 — 2·3번째는 «+ 희망 시간 추가»로 펼치고 ×로 접는다(입력값도 함께 비움).
-      const row = (i) => `<div class="row" id="mc-r${i}" style="gap:8px${i ? ";margin-top:8px;display:none" : ""}">
-        <input type="date" id="mc-d${i}" ${i ? "" : `value="${s.date}"`} min="${DB.TODAY}" style="flex:1" oninput="App.mchSync()">
-        <input type="time" id="mc-t${i}" ${i ? "" : `value="${s.time}"`} style="flex:1" oninput="App.mchSync()">
-        ${i ? `<button type="button" class="mch-x" onclick="App.mchSlotDel(${i})" aria-label="이 희망 시간 지우기">&times;</button>` : ""}</div>`;
       modal(`<h3>시간 변경 요청</h3><p><b>${esc(c.title)}</b> · 지금 일정 ${dlabel(s.date)} ${t12(s.time)}<br>
         희망하는 시간을 알려 주시면 ${esc(tName(c.teacherId))} 선생님이 확인하고 답해요.</p>
-        <div class="field mt12"><label>희망 일시</label>
-          ${row(0)}${row(1)}${row(2)}
-          <button type="button" class="mch-add" id="mc-add" onclick="App.mchSlotAdd()">+ 희망 시간 추가 (최대 3개)</button>
-          <div class="hint">여러 개 적어 두면 선생님이 되는 시간을 골라 예약해요.</div></div>
+        <div class="field mt12"><label>희망 일시 (최대 3개)</label>
+          ${spHtml("mc", { date: s.date < DB.TODAY ? DB.TODAY : s.date, multi: 3, ins: [0, 1, 2].map((i) => ["mc-d" + i, "mc-t" + i]), teacherId: c.teacherId, duration: c.duration, exclude: [s.id], onChange: "mchSync()" })}
+          <div class="hint">여러 개 골라 두면 선생님이 되는 시간을 골라 예약해요. 다시 누르면 빠져요.</div></div>
         <div id="mc-ov"></div>
         <div class="field"><label>사유 (선택 · 선생님에게 전달)</label>
           <textarea id="mc-note" rows="2" placeholder="예: 그날 회사 일정이 생겼어요" style="width:100%;border:1px solid var(--border-strong);border-radius:12px;padding:12px" aria-label="취소 사유 (선택)"></textarea></div>
@@ -7234,28 +7386,6 @@
       const c = mchCtx.c;
       const hit = mchRead().some((o) => overlapSlots(c.teacherId, o.date, o.time, c.duration, [mchCtx.slotId]).length);
       box.innerHTML = hit ? `<div class="banner warn">${icb("info")}<span>${ARR_OV_MSG}</span></div>` : "";
-    },
-    // v2.57: 접힘 슬롯 펼치기/지우기 — UI만. 제출 검증(mchRead: 값 있는 쌍만)은 그대로다.
-    mchSlotAdd() {
-      const hid = [1, 2].find((i) => (document.getElementById("mc-r" + i) || {}).style?.display === "none");
-      if (hid == null) return;
-      document.getElementById("mc-r" + hid).style.display = "";
-      if (hid === 2) document.getElementById("mc-add").style.display = "none";
-      document.getElementById("mc-d" + hid).focus();
-    },
-    // × — 지운 슬롯 뒤에 열린 슬롯이 있으면 값을 앞으로 당겨 채우고 마지막을 접는다(순서 유지).
-    mchSlotDel(i) {
-      const el = (p, j) => document.getElementById(p + j);
-      const kept = [1, 2].filter((j) => j !== i && el("mc-r", j).style.display !== "none")
-        .map((j) => ({ d: el("mc-d", j).value, t: el("mc-t", j).value }));
-      [1, 2].forEach((j, k) => {
-        const on = k < kept.length;
-        el("mc-r", j).style.display = on ? "" : "none";
-        el("mc-d", j).value = on ? kept[k].d : "";
-        el("mc-t", j).value = on ? kept[k].t : "";
-      });
-      document.getElementById("mc-add").style.display = "";
-      App.mchSync();
     },
     mchSend(bkId) {
       const b = DB.bookings.find((x) => x.id === bkId);
@@ -7403,7 +7533,7 @@
       if (!a || a.status !== "pending") return;
       modal(`<h3>다른 시간을 제안할게요</h3><p>${esc(memberName(a.memberId))} 회원이 희망한 <b>${dlabel(a.date)} ${t12(a.time)}</b> 대신 가능한 시간을 골라 주세요. 회원이 좋다고 하면 그 시간으로 예약돼요.</p>
         <div class="field mt12"><label>제안할 일시</label>
-          <div class="row" style="gap:8px"><input type="date" id="ar-alt-date" min="${DB.TODAY}" style="flex:1"><input type="time" id="ar-alt-time" style="flex:1"></div></div>
+          ${(() => { const ac = cls(a.classId) || {}; return spHtml("aralt", { date: a.date < DB.TODAY ? DB.TODAY : a.date, time: "", teacherId: ac.teacherId || DB.me.teacher, duration: ac.duration, dateIn: "ar-alt-date", timeIn: "ar-alt-time" }); })()}</div>
         <div class="field"><label>메모 (선택 · 회원에게 전달)</label>
           <textarea id="ar-reason" rows="2" placeholder="예: 그 시간엔 다른 수업이 있어요. 이 시간은 어떠세요?" style="width:100%;border:1px solid var(--border-strong);border-radius:12px;padding:12px" aria-label="안 되는 이유"></textarea></div>
         <div class="hint">다른 시간을 보내면 원래 요청은 «안 돼요»로 끝나고, 새 시간이 «시간 제안»으로 회원에게 가요.</div>
@@ -7474,8 +7604,8 @@
       if (pendingChangeFor(bkId)) { toast("이 예약에는 답을 기다리는 변경 제안이 이미 있어요."); return; }
       const s = slot(b.slotId);
       modal(`<h3>시간 제안</h3><p><b>${esc(memberName(b.memberId))}</b> 회원 · ${slotDesc(s)}</p>
-        <div class="field mt12"><label for="pc-date">새 날짜</label><input type="date" id="pc-date" value="${s.date}" min="${DB.TODAY}"></div>
-        <div class="field"><label for="pc-time">새 시간</label><input type="time" id="pc-time" value="${s.time}"></div>
+        <div class="field mt12"><label>새 날짜·시간</label>
+          ${(() => { const pcC = cls(s.classId) || {}; return spHtml("pc", { date: s.date < DB.TODAY ? DB.TODAY : s.date, time: "", teacherId: pcC.teacherId, duration: pcC.duration, exclude: [s.id], dateIn: "pc-date", timeIn: "pc-time" }); })()}</div>
         <div class="field"><label for="pc-reason">사유 (회원에게 전달)</label><textarea id="pc-reason" rows="2" placeholder="예: 그날 센터 행사가 있어 시간을 옮기고 싶어요" style="width:100%;border:1px solid var(--border-strong);border-radius:12px;padding:12px" aria-label="변경 사유"></textarea></div>
         <p class="muted small">회원이 <b>«좋아요»를 누르면 예약이 새 시간으로 바뀌어요.</b></p>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
@@ -7966,12 +8096,49 @@
       go();
     },
     ccShowAll(role) { ccState(role).showAllRows = true; render(); },
-    ccPickInput(role) {
-      const el = document.getElementById("cc-time");
-      const t = el && el.value;
-      if (!t) { toast("시간을 입력해 주세요."); return; }
-      App.ccPick(role, t);
-    },
+    // ── v2.75 M1 «빈 시간 고르기»·날짜 고르기 — 부품 안만 다시 그린다(열린 창·다른 입력값은 그대로) ──
+    spDay(key, d) { const S = SP[key]; if (!S) return; spPull(S);
+      if ((S.min && d < S.min) || (S.max && d > S.max)) { toast("지난 날짜는 고를 수 없어요."); return; }
+      S.view = d;
+      if (!S.multi && !S.noDate) {
+        S.date = d;
+        // 고른 시간이 그 날엔 이미 지났으면 비운다 — 다른 시각으로 몰래 바꾸지 않는다.
+        if (S.time && ccPastAt(d, S.time)) { S.time = ""; toast("그 날은 고른 시간이 이미 지났어요 — 시간을 다시 골라 주세요."); }
+        S.tab = S.time ? spTabOf(S.time) : null;
+      } else S.tab = null;
+      spRefresh(key); if (!S.multi && !S.noDate) spFire(S); },
+    spWeek(key, n) { const S = SP[key]; if (!S) return; spPull(S);
+      let v = addDays(spWkStart(S.view || DB.TODAY), 7 * n);
+      if (S.min && addDays(v, 6) < S.min) return;
+      if (S.min && v < S.min) v = S.min;
+      // 주를 넘기면 그 주의 같은 요일을 보여 준다 — 고른 값(날짜·시간)은 칩을 누르기 전엔 그대로다.
+      const dow = new Date((S.view || DB.TODAY) + "T12:00:00+09:00").getDay();
+      const same = addDays(spWkStart(v), dow);
+      S.view = S.min && same < S.min ? S.min : S.max && same > S.max ? S.max : same;
+      S.tab = null; spRefresh(key); },
+    spTab(key, tab) { const S = SP[key]; if (!S) return; spPull(S); S.tab = tab; spRefresh(key); },
+    spTime(key, t) { const S = SP[key]; if (!S) return; spPull(S);
+      const d = S.noDate ? S.date : S.view;
+      if (d && ccPastAt(d, t)) { toast("지난 시간은 고를 수 없어요."); return; }
+      if (S.multi) {
+        const i = S.picks.findIndex((p) => p.date === d && p.time === t);
+        if (i >= 0) S.picks.splice(i, 1);
+        else if (S.picks.length >= S.multi) { toast(`희망 시간은 ${S.multi}개까지 고를 수 있어요 — 하나를 빼고 다시 골라 주세요.`); return; }
+        else S.picks.push({ date: d, time: t });
+        S.picks.sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+      } else { if (!S.noDate) S.date = d; S.time = t; }
+      S.tab = spTabOf(t); spRefresh(key); spFire(S); },
+    spDur(key, classId) { const S = SP[key]; const c = cls(classId); if (!S || !c) return; spPull(S); S.duration = c.duration; spRefresh(key); },
+    spDel(key, i) { const S = SP[key]; if (!S || !S.multi) return; S.picks.splice(i, 1); spRefresh(key); spFire(S); },
+    dpToggle(key) { const S = DP[key]; if (!S) return; S.open = !S.open;
+      // 한 번에 달력 하나만 — 기간(시작~끝)처럼 나란한 칸에서 두 달력이 겹쳐 펼쳐지지 않게
+      if (S.open) Object.keys(DP).forEach((k) => { if (k !== key && DP[k].open) { DP[k].open = false; dpRefresh(k); } }); if (S.open) S.month = String(S.value || S.min || DB.TODAY).slice(0, 7); dpRefresh(key); },
+    dpMonth(key, n) { const S = DP[key]; if (!S) return; S.month = addDays(S.month + "-01", n > 0 ? 40 : -1).slice(0, 7); dpRefresh(key); },
+    dpPick(key, d) { const S = DP[key]; if (!S) return;
+      if ((S.min && d < S.min) || (S.max && d > S.max)) { toast("고를 수 없는 날이에요."); return; }
+      S.value = d; S.open = false; dpRefresh(key);
+      if (S.onChange) { const fn = String(S.onChange).replace(/\{v\}/g, d); const m = fn.match(/^(\w+)\((.*)\)$/);
+        if (m && typeof App[m[1]] === "function") App[m[1]](...(m[2] ? m[2].split(",").map((x) => x.trim().replace(/^'(.*)'$/, "$1")) : [])); } },
     ccNext(role) { const U = ccState(role);
       if (!ccWhenReady(role)) { toast("기준 선생님을 먼저 골라 주세요."); return; }
       if (!U.picked) { toast("시간을 먼저 골라 주세요."); return; } U.step = "form"; render(); },
@@ -8280,8 +8447,8 @@
       const n = openBk(sl.id).length;
       modal(`<h3>이 수업만 옮기기</h3>
         <p class="muted small">${esc(clsTitle(sl.classId))} · ${dlabel(sl.date)} ${t12(sl.time)}${holiTag(sl.date)}</p>
-        <div class="field mt12"><label for="se-one-date">날짜</label><input type="date" id="se-one-date" value="${sl.date}" min="${DB.TODAY}"></div>
-        <div class="field"><label for="se-one-time">시간</label><input type="time" id="se-one-time" value="${sl.time}"></div>
+        <div class="field mt12"><label>새 날짜·시간</label>
+          ${(() => { const oc = cls(sl.classId) || {}; return spHtml("seone", { date: sl.date < DB.TODAY ? DB.TODAY : sl.date, time: ccPastAt(sl.date, sl.time) ? "" : sl.time, teacherId: oc.teacherId, duration: oc.duration, exclude: [sl.id], dateIn: "se-one-date", timeIn: "se-one-time" }); })()}</div>
         <p class="muted small">이 한 수업만 옮기고 원래 날짜는 건너뛴 것으로 둬요. 나머지 반복은 그대로예요.${n ? ` <b>예약 ${n}건은 새 일시로 함께 옮겨져요</b> (회원에게 알림이 가요).` : ""}</p>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
         <button class="btn primary" onclick="App.slotMoveOne('${slotId}','${role || ""}')">이 수업만 옮기기</button></div>`);
