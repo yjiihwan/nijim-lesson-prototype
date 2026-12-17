@@ -2000,7 +2000,7 @@
       openBk(s.id).forEach((b) => {
         b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = kind;
         alertPush(b.memberId, kind, `${esc(c.title)} 수업 일정이 바뀌었어요`,
-          `<b>${esc(oldLabel)}</b> → <b>${esc(newLabel)}</b>로 바뀌었어요.<br><b>${dlabel(s.date)} ${t12(s.time)}</b> 예약은 취소됐어요. <b>차감은 없어요.</b><br>새 일정으로 다시 예약해 주세요.`,
+          `<b>${esc(oldLabel)}</b> → <b>${esc(newLabel)}</b>로 바뀌었어요.<br><b>${dlabel(s.date)} ${t12(s.time)}</b> 예약은 취소됐어요. <b>차감은 없어요.</b><br>바뀐 시간으로 다시 예약해 주세요.`,
           { slotId: s.id, classId: c.id });
       });
       s.status = "canceled"; s.cancelReason = plan.mode === "time" ? "시간 변경" : "요일 변경";
@@ -2491,7 +2491,7 @@
         <div class="btn-row">
         <button class="btn sm primary" onclick="App.propAccept('${p.id}')">좋아요</button>
         <button class="btn sm ghost" onclick="App.propDeclineAsk('${p.id}')">안 돼요</button></div>
-        <div class="muted small mt4">${p.kind === "change" ? `좋아요를 누르면 예약이 ${dlabel(p.date)} ${t12(p.time)}으로 바뀌어요 · 안 돼요면 원래 시간 그대로` : `좋아요를 누르면 ${dlabel(p.date)} ${t12(p.time)}에 예약돼요`}</div>`
+        <div class="muted small mt4">${p.kind === "change" ? `좋아요를 누르면 예약이 ${dlabel(p.date)} ${t12(p.time)}으로 바뀌어요` : `좋아요를 누르면 ${dlabel(p.date)} ${t12(p.time)}에 예약돼요`}</div>`
       : st === "pending" ? `<div class="mt4"><span class="badge ${sb}">회원 ${sl}</span></div>
         <div class="btn-row"><button class="btn sm ghost" onclick="App.propCancelAsk('${p.id}')">제안 철회</button></div>`
       : `<div class="mt4">${side === "m" ? `<span class="badge ${mPropBadge(p).badge}">${mPropBadge(p).label}</span> <span class="muted small">${M_PROP_SUB[st] || ""}</span>` : `<span class="badge ${sb}">${sl}</span>${st === "expired" ? ` <span class="muted small">제안한 시간이 지나 자동으로 종료됐어요</span>` : ""}`}${st === "declined" && p.declineReason ? ` <span class="muted small">사유: ${esc(p.declineReason)}</span>` : ""}</div>`}
@@ -3522,7 +3522,7 @@
     const unseen = new Set(myUnseenAlerts().map((a) => a.id));
     list.forEach((a) => (a.seen = true)); // 열면 읽음 처리 — «답변 필요»가 아니라 정보성이라 목록엔 계속 남는다
     return shell("m", "알림", `
-      <p class="muted" style="margin-bottom:12px">수업 일정이 바뀌면 여기로 알려드려요. <b>따로 답하실 건 없어요.</b> 취소된 예약은 횟수 차감이 없으니 새 일정으로 다시 예약해 주세요.</p>
+      <p class="muted" style="margin-bottom:12px">수업 일정이 바뀌면 여기로 알려드려요. <b>따로 답하실 건 없어요.</b> 취소된 예약은 횟수 차감이 없으니 바뀐 시간으로 다시 예약해 주세요.</p>
       ${list.length ? `<div class="card flat"><ul class="alert-list">${list.map((a) => `
         <li class="${unseen.has(a.id) ? "new" : ""}"><span class="al-ic">${IC[ALERT_IC[a.kind] || "bell"]}</span>
           <span class="grow"><b>${esc(a.title)}</b>
@@ -6619,7 +6619,7 @@
         <div class="field"><label for="sb-memo">메모</label><input type="text" id="sb-memo" placeholder="예: ${slotTeacherName(s)} 선생님 병가"></div>
         <div class="banner">${icb("info")}<span><b>이 수업 수업료는 대강 선생님에게 정산돼요.</b> 금액 기준은 수업 설정값 그대로예요 — 사람만 바뀌고 금액은 안 바뀌어요.<br>
           ${seats.length ? priv
-            ? `예약한 회원 ${seats.length}명에게 <b>동의를 요청</b>해요 — 개인수업(1:1)은 수락해야 확정돼요. 수업 시작 전까지 답이 없으면 이 수업은 자동 취소돼요.`
+            ? `예약한 회원 ${seats.length}명에게 <b>동의를 요청</b>해요 — 개인수업(1:1)은 회원이 «좋아요»를 눌러야 예약돼요. 수업 시작 전까지 답이 없으면 이 수업은 자동 취소돼요.`
             : `예약한 회원 ${seats.length}명에게 담당 변경 <b>알림</b>이 가요 (그룹수업은 통보로 충분해요).`
             : "이 수업엔 예약자가 없어요."}</span></div>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">취소</button>
@@ -6731,7 +6731,7 @@
         <div class="sec-title sm">회원 안내</div>
         <div class="card flat"><div class="muted small">
           ${im.members.length ? (im.private
-            ? `개인수업(1:1) 회원 <b>${im.members.length}명</b>에게 <b>동의를 요청</b>해요 — 수락해야 그 회원 예약이 넘어가요. 적용일까지 답이 없으면 그 회원의 예약은 취소돼요(멤버십 횟수는 그대로 남아요).`
+            ? `개인수업(1:1) 회원 <b>${im.members.length}명</b>에게 <b>동의를 요청</b>해요 — 회원이 «좋아요»를 눌러야 그 회원 예약이 넘어가요. 적용일까지 답이 없으면 그 회원의 예약은 취소돼요(멤버십 횟수는 그대로 남아요).`
             : `그룹 수업 회원 <b>${im.members.length}명</b>에게 담당 변경을 <b>알려요</b> (통보로 충분해요).`) : "앞으로 예약된 회원이 없어요."}
           ${im.reports.length ? `<br>미처리 보고 <b>${im.reports.length}건</b>은 전임 선생님에게 고정해요 (퇴사했으면 센터로 이관).` : ""}
         </div></div>
@@ -6781,7 +6781,7 @@
         if (!res.ok) { toast(res.msg); return; }
       }
       n.status = "accepted"; n.closedAt = stampOf(); n.closedBy = "accepted";
-      audit("teacher_change_accepted", `${n.subKind === "sub" ? "대강" : "담당 교체"} 동의 수락 — ${esc(memberName(n.memberId))}`,
+      audit("teacher_change_accepted", `${n.subKind === "sub" ? "대강" : "담당 교체"} 회원 동의 — ${esc(memberName(n.memberId))}`,
         { negoId: n.id, classId: n.classId, slotId: n.slotId, memberId: n.memberId });
       render();
       toast(n.subKind === "sub" ? `좋다고 했어요. 이 수업은 ${(teacher(n.teacherId) || {}).name} 선생님이 진행해요.`
@@ -7465,7 +7465,7 @@
         <div class="field mt12"><label for="pc-date">새 날짜</label><input type="date" id="pc-date" value="${s.date}" min="${DB.TODAY}"></div>
         <div class="field"><label for="pc-time">새 시간</label><input type="time" id="pc-time" value="${s.time}"></div>
         <div class="field"><label for="pc-reason">사유 (회원에게 전달)</label><textarea id="pc-reason" rows="2" placeholder="예: 그날 센터 행사가 있어 시간을 옮기고 싶어요" style="width:100%;border:1px solid var(--border-strong);border-radius:12px;padding:12px" aria-label="변경 사유"></textarea></div>
-        <p class="muted small">회원이 <b>수락하면 예약이 새 일시로 바뀌고</b>, 안 된다고 하면 기존 일정이 그대로 유지돼요.</p>
+        <p class="muted small">회원이 <b>«좋아요»를 누르면 예약이 새 시간으로 바뀌어요.</b></p>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
         <button class="btn primary" onclick="App.propChangeSend('${bkId}')">변경 제안 보내기</button></div>`);
     },
@@ -7535,7 +7535,7 @@
       if (!p || negoState(p) !== "pending") return;
       p.status = "canceled"; p.canceledBy = "teacher";
       // v2.65 §5-15: 인박스에선 «철회함» 배지로 보이지만 «알림»으로도 남겨 놓쳤을 때를 막는다
-      alertPush(p.memberId, "prop_canceled", "받은 일정 제안이 철회됐어요",
+      alertPush(p.memberId, "prop_canceled", "받은 시간 제안이 철회됐어요",
         `${esc((cls(p.classId) || {}).title || "")} · <b>${dlabel(p.date)} ${t12(p.time)}</b> 제안이 선생님에 의해 철회됐어요. 예약은 만들어지지 않았고 <b>횟수 차감도 없어요.</b>`,
         { classId: p.classId });
       closeModal(); render();
