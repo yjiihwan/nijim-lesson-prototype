@@ -185,7 +185,7 @@ window.DB = {
     { id: "rp5", slotId: "s10", bookingId: "bkA21", passId: "ps6", memberId: "m3", member: "이하늘", status: "pending", method: null, label: "회원 확인 기다림", at: "8/17 10:05 보고", deducted: false, lineId: null },
     { id: "rp2", slotId: null, bookingId: null, passId: "ps4", memberId: "m2", member: "박서준", desc: "8/13 (목) 19:00 PT", status: "confirmed", method: "qr", label: "확인 완료", at: "8/13 20:12 확인", deducted: true, lineId: "sl3" },
     { id: "rp3", slotId: null, bookingId: null, passId: "ps6", memberId: "m3", member: "이하늘", desc: "8/12 (수) 18:00 PT", status: "auto", method: "auto", label: "자동 확인", at: "8/13 18:00", deducted: true, lineId: "sl4" },
-    { id: "rp4", slotId: null, bookingId: null, passId: "ps8", memberId: "m4", member: "최민아", desc: "8/11 (화) 06:30 크로스핏", status: "disputed", method: null, label: "이의", at: "8/12 09:30 접수", deducted: true, lineId: "sl12" },
+    { id: "rp4", slotId: null, bookingId: null, passId: "ps8", memberId: "m4", member: "최민아", teacherId: "t1", desc: "8/11 (화) 06:30 크로스핏", status: "disputed", method: null, label: "이의", at: "8/12 09:30 접수", deducted: true, lineId: "sl12" },
     // 노쇼 데모 시드 (형 확정 08-17) — noshow=이의 시 센터 중재 분기, teacherId·date·unitPrice=보상 정산·기한 계산용
     { id: "rp6", slotId: null, bookingId: null, passId: "ps10", memberId: "m6", member: "한소라", desc: "8/5 (수) 10:00 필라테스 기구 초급", teacherId: "t2", date: "2026-08-05", lessonTime: "10:00", classTitle: "필라테스 기구 초급", unitPrice: 35000, noshow: true, status: "noshow_final", method: "auto", autoFinal: true, label: "결석(노쇼) 처리 · 이의 없이 자동 확인", at: "8/5 11:05 보고 · 8/12 이의 없이 자동 확인", deducted: true, lineId: null },
     { id: "rp7", slotId: null, bookingId: null, passId: "ps11", memberId: "m7", member: "오세훈", desc: "8/12 (수) 10:00 필라테스 기구 초급", teacherId: "t2", date: "2026-08-12", lessonTime: "10:00", classTitle: "필라테스 기구 초급", unitPrice: 30000, noshow: true, status: "noshow_wait", method: null, label: "결석(노쇼) 보고 · 이의기간", at: "8/12 11:10 보고", deducted: false, lineId: null },
@@ -276,6 +276,9 @@ window.DB = {
   // 지금까지는 토스트 문구뿐이라 회원 화면엔 아무것도 안 남았다. kind: recur_weekday | recur_time | recur_skip
   // ⛔동의·수락 필드를 만들지 마라 — 통보 전용이다(형 확정).
   alerts: [],
+  // v2.77 (형 12-16 «A안ㄱ»): 센터 관리자에게 가는 알림 — 지금은 «선생님이 이 회차 쉬기» 한 종류(kind: teacher_off).
+  // { id, centerId, kind, title, body, slotId, classId, teacherId, reason, at, ack } · 센터 홈 «해야 할 일»에 «확인했어요»까지 남는다.
+  cAlerts: [],
   // v2.64 §4: 8주 롤링 실행 로그 (실행 시각·처리 규칙 수·생성 회차 수·실패 규칙 id). 최근 20건만 유지.
   rollLog: [],
   // 롤링 기준일 — 실서비스는 «오늘». 프로토타입은 데모 버튼으로 한 주씩 밀어 롤링을 눈으로 확인한다.
@@ -344,11 +347,11 @@ window.DB = {
     ["m3", "이하늘", "ps6", "2026-08-03", "18:00", "PT", "8/3 (월) 18:00 PT", "app", false],
     ["m2", "박서준", "ps4", "2026-08-13", "19:00", "PT", "8/13 (목) 19:00 PT", "qr", false], // sl3 = rp2
     ["m3", "이하늘", "ps6", "2026-08-12", "18:00", "PT", "8/12 (수) 18:00 PT", "auto", true],  // sl4 = rp3
-    ["m1", "김지은", "ps1", "2026-08-02", "", "PT", "8/2 (일) PT", "app", false],
-    ["m1", "김지은", "ps1", "2026-08-06", "", "PT", "8/6 (목) PT", "app", false],
+    ["m1", "김지은", "ps1", "2026-08-02", "11:00", "PT", "8/2 (일) PT", "app", false],
+    ["m1", "김지은", "ps1", "2026-08-06", "11:00", "PT", "8/6 (목) PT", "app", false],
     ["m2", "박서준", "ps4", "2026-08-07", "19:00", "PT", "8/7 (금) 19:00 PT", "auto", true],
     ["m3", "이하늘", "ps6", "2026-08-08", "18:00", "PT", "8/8 (토) 18:00 PT", "app", false],
-    ["m1", "김지은", "ps1", "2026-08-13", "", "PT", "8/13 (목) PT", "qr", false],
+    ["m1", "김지은", "ps1", "2026-08-13", "11:00", "PT", "8/13 (목) PT", "qr", false],
     ["m2", "박서준", "ps4", "2026-08-14", "19:00", "PT", "8/14 (금) 19:00 PT", "auto", true],
     ["m3", "이하늘", "ps6", "2026-08-15", "18:00", "PT", "8/15 (토) 18:00 PT", "auto", true],
   ];
@@ -366,7 +369,8 @@ window.DB = {
   for (let i = 0; i < 18; i++) {
     const [mid, name, pid] = t2roster[i % 6];
     const day = 3 + Math.floor(i / 3);
-    mk("sl" + (13 + i), "t2", mid, name, pid, `2026-08-0${day}`, "", "필라테스 기구 초급",
+    // v2.77 (선생님 I10): 시간이 빠진 명세 줄이 있었다 — 체험 데이터에 수업 시각(오전 10:00)을 채움
+    mk("sl" + (13 + i), "t2", mid, name, pid, `2026-08-0${day}`, "10:00", "필라테스 기구 초급",
       `8/${day} 필라테스 기구 초급`, i === 5 ? "auto" : "app", i === 5, "eligible");
   }
 })();
@@ -400,13 +404,13 @@ window.DB = {
   const P7T1 = "sly_t1_202607_1", P7T2 = "sly_t2_202607_1";
   [["m2", "박서준", "ps4", "2026-07-02", "19:00", "app", false],
    ["m3", "이하늘", "ps6", "2026-07-03", "18:00", "app", false],
-   ["m3", "이하늘", "ps6", "2026-07-07", "", "qr", false],
+   ["m3", "이하늘", "ps6", "2026-07-07", "18:00", "qr", false],
    ["m2", "박서준", "ps4", "2026-07-09", "19:00", "auto", true],
    ["m3", "이하늘", "ps6", "2026-07-14", "18:00", "app", false],
-   ["m3", "이하늘", "ps6", "2026-07-16", "", "app", false],
+   ["m3", "이하늘", "ps6", "2026-07-16", "18:00", "app", false],
    ["m2", "박서준", "ps4", "2026-07-21", "19:00", "auto", true],
    ["m3", "이하늘", "ps6", "2026-07-23", "18:00", "auto", true],
-   ["m3", "이하늘", "ps6", "2026-07-28", "", "qr", false],
+   ["m3", "이하늘", "ps6", "2026-07-28", "18:00", "qr", false],
   ].forEach(([mid, nm, pid, date, time, method, auto]) =>
     mkp(id(), "t1", mid, nm, pid, date, time, "PT", method, auto, "eligible", P7T1));
 
@@ -422,10 +426,10 @@ window.DB = {
   const P6T1 = "sly_t1_202606_1";
   [["m2", "박서준", "ps4", "2026-06-03", "19:00", "app", false, P6T1],
    ["m3", "이하늘", "ps6", "2026-06-05", "18:00", "auto", true, P6T1],
-   ["m3", "이하늘", "ps6", "2026-06-10", "", "qr", false, P6T1],
+   ["m3", "이하늘", "ps6", "2026-06-10", "18:00", "qr", false, P6T1],
    ["m2", "박서준", "ps4", "2026-06-12", "19:00", "app", false, P6T1],
    ["m3", "이하늘", "ps6", "2026-06-24", "18:00", "auto", true, null],
-   ["m3", "이하늘", "ps6", "2026-06-26", "", "app", false, null],
+   ["m3", "이하늘", "ps6", "2026-06-26", "18:00", "app", false, null],
   ].forEach(([mid, nm, pid, date, time, method, auto, pid2]) =>
     mkp(id(), "t1", mid, nm, pid, date, time, "PT", method, auto, "eligible", pid2));
   mkp(id(), "t1", "m4", "최민아", "ps8", "2026-06-17", "06:30", "크로스핏", "app", false, "held", null);
@@ -914,7 +918,7 @@ window.DB = {
 // 멤버십(passes)·상품(products)에 centerId를 두는 이유: 형 확정 ①의 «수업의 센터 = 고른 멤버십의 센터»는
 // 멤버십이 자기 센터를 알아야만 성립한다. 정산라인 스냅샷(3순위)은 이번 범위가 아니지만 여기서 막지 않는다.
 (function seedCenterScope() {
-  const D = window.DB;
+  const D = window.DB, SNAP = { cancelHours: 24, cancelMode: "conditional" };
   // v2.67 QA② C-T3: activeCenterId 는 «세팅은 되는데 아무도 안 읽는» 죽은 필드였다 — ct2 로 바꿔도 화면이
   // 그대로라 이식할 때 그대로 재현될 함정이었다. DB.center 를 이 값에서 파생시켜 «진짜 기준»으로 만든다.
   // ⛔DB.center 를 다시 고정 객체로 되돌리지 마라. 센터 역할 화면 47곳이 전부 DB.center.id 를 본다.
@@ -951,6 +955,68 @@ window.DB = {
     total: 20, unitPrice: 90000, purchasePrice: 1800000, listPrice: 1800000, expiresAt: "2026-12-20", remaining: 20 });
   // 잔여=Σ원장 불변식 유지 — 구매 행만 추가
   D.ledger.push({ passId: "psC2a", delta: +20, reason: "purchase", detail: "PT 20회 · 1,800,000원", at: "2026-06-01 11:00" });
+
+  // ── v2.77 선생님 I7: 박코치(t1)의 코어핏 강남(ct2) 수업 — «여기서 만든 수업도 내 일정에 함께 보여요»가 체험 데이터에서도 보이게.
+  // 코드(tSlots·정산)는 원래 센터를 가리지 않았고, ct2 수업 시드가 0건이라 엔짐만 보였다(조사: results/…/REPORT_4of4.md §3).
+  // ⛔ pr2c2(김지은 psC2a)에는 연결하지 않는다 — 회원 I9 «아직 예약할 수 없어요» 시연이 그 멤버십이다.
+  D.members.push({ id: "m21", name: "정다은", phone: "010-7000-0021" });
+  af({ centerId: "ct2", memberId: "m21", role: "member", status: "active", startedAt: "2026-07-01", source: "purchase" });
+  D.products.push({ id: "pr2c3", centerId: "ct2", name: "PT 10회", kind: "private", sessions: 10, price: 900000, validityDays: 90 });
+  D.passes.push({ id: "psC2b", memberId: "m21", productId: "pr2c3", centerId: "ct2", name: "PT 10회", kind: "private",
+    total: 10, unitPrice: 90000, purchasePrice: 900000, listPrice: 900000, expiresAt: "2026-10-01", remaining: 9 });
+  D.classes.push({ id: "cC2", title: "PT 1:1 (코어핏)", teacherId: "t1", centerId: "ct2", kind: "private", capacity: 1,
+    schedule: "arranged", scheduleLabel: "회원과 일정 맞춤", duration: 50,
+    eligibility: "list", eligibleProductIds: ["pr2c3"], memberIds: ["m21"], status: "active" });
+  D.slots.push(
+    { id: "sC2a", classId: "cC2", date: "2026-08-14", time: "20:00", status: "done", adhoc: true },
+    { id: "sC2b", classId: "cC2", date: "2026-08-21", time: "20:00", status: "scheduled", adhoc: true },
+    { id: "sC2c", classId: "cC2", date: "2026-08-24", time: "20:00", status: "scheduled", adhoc: true },
+  );
+  D.bookings.push(
+    { id: "bkC2a", slotId: "sC2a", memberId: "m21", usedBy: "m21", passId: "psC2b", status: "confirmed", policySnap: SNAP },
+    { id: "bkC2b", slotId: "sC2b", memberId: "m21", usedBy: "m21", passId: "psC2b", status: "booked", policySnap: SNAP },
+    { id: "bkC2c", slotId: "sC2c", memberId: "m21", usedBy: "m21", passId: "psC2b", status: "booked", policySnap: SNAP },
+  );
+  D.reports.push({ id: "rpC2a", slotId: "sC2a", bookingId: "bkC2a", passId: "psC2b", memberId: "m21", member: "정다은",
+    status: "confirmed", method: "app", label: "확인 완료", at: "8/14 21:10 확인", deducted: true, lineId: "slC2a" });
+  D.slines.push({ id: "slC2a", bookingId: "bkC2a", slotId: "sC2a", lessonDate: "2026-08-14", lessonTime: "20:00", classTitle: "PT 1:1 (코어핏)",
+    teacherId: "t1", memberId: "m21", member: "정다은", passId: "psC2b", passName: "PT 10회",
+    desc: "8/14 (금) 20:00 PT 1:1 (코어핏)", unitPrice: 90000, listPrice: 900000, listUnitPrice: 90000, method: "app", auto: false, status: "eligible", pushed: false, pushId: null });
+  D.ledger.push(
+    { passId: "psC2b", delta: +10, reason: "purchase", detail: "PT 10회 · 900,000원", at: "2026-07-01 12:00" },
+    { passId: "psC2b", delta: -1, reason: "attend", detail: "8/14 (금) PT 1:1 (코어핏) · 앱 확인", at: "2026-08-14 21:10" },
+  );
+})();
+
+// ── v2.77 회원 I11: 체험 데이터 맞추기 — 이용 내역(원장)엔 «수강 확인 −1»이 있는데 «지난 예약»엔 그 수업이 없던 문제.
+// 코드 경로(수강 확인·노쇼·늦은 취소)는 언제나 예약에서 원장을 쓰므로 실서비스엔 안 생긴다 — 시드 원장만 따로 적혀 있었다.
+// 원장 줄마다 같은 멤버십·같은 날 예약이 없으면 지난 회차+예약을 만들어 짝을 맞추고, 원장 줄에 slotId·bookingId 를 단다.
+// ⛔ 정산 라인은 만들지 않는다(선생님 정산 합계·기존 시험 값 유지). 반드시 시프트 IIFE «앞»에 둔다(기준일 날짜로 계산).
+(function seedLedgerBookings() {
+  const D = window.DB, SNAP = { cancelHours: 24, cancelMode: "conditional" };
+  const ST = { attend: "confirmed", noshow_forfeit_auto: "noshow_final", noshow_forfeit_reject: "noshow_final", late_cancel_forfeit: "forfeited" };
+  const p2 = (n) => String(n).padStart(2, "0");
+  let n = 0;
+  D.ledger.forEach((l) => {
+    if (l.delta >= 0 || !ST[l.reason] || l.slotId) return;
+    const ps = D.passes.find((p) => p.id === l.passId);
+    if (!ps || ps.memberId !== "m1") return;
+    const m = /^(\d{1,2})\/(\d{1,2})/.exec(l.detail || "");
+    if (!m) return;
+    const y = Number((l.at || "").slice(0, 4)), lm = Number((l.at || "").slice(5, 7));
+    const date = `${+m[1] > lm ? y - 1 : y}-${p2(m[1])}-${p2(m[2])}`;
+    const same = D.bookings.find((b) => b.passId === ps.id && b.status === ST[l.reason]
+      && (D.slots.find((x) => x.id === b.slotId) || {}).date === date);
+    if (same) { l.slotId = same.slotId; l.bookingId = same.id; return; }
+    const c = ps.kind === "private" ? D.classes.find((x) => x.id === "c2")
+      : D.classes.find((x) => x.kind === "group" && x.title && (l.detail || "").includes(x.title)) || D.classes.find((x) => x.id === "c1");
+    let s = D.slots.find((x) => x.classId === c.id && x.date === date && x.status !== "canceled");
+    if (!s) { s = { id: `sL${++n}`, classId: c.id, date, time: c.kind === "private" ? "11:00" : "10:00", status: "done", adhoc: true, seedFix: true }; D.slots.push(s); }
+    const b = { id: `bkL${n}_${D.bookings.length}`, slotId: s.id, memberId: "m1", usedBy: "m1", passId: ps.id, status: ST[l.reason], policySnap: SNAP, seedFix: true };
+    if (b.status === "forfeited") b.cancelBy = "member";
+    D.bookings.push(b);
+    l.slotId = s.id; l.bookingId = b.id;
+  });
 })();
 
 // ── v2.50: 기준일 하드코딩 제거 — 로드 시 전체 시드를 «실제 오늘» 기준으로 시프트 ──

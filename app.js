@@ -1,4 +1,9 @@
 /* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요)
+   v2.77 (2026-12-17 UX 고치기 4/4): 이의 — 선생님 «내 의견 보내기»(teacherNote) · 센터 카드·결정 창에 회원 말/선생님 말 나란히 · 결과 «받아들임 / 받아들이지 않음 (1회 빠짐)» + 센터 한마디(centerNote).
+     선생님 단발 회차 «이 회차 쉬기»(운영자 시정 A안 — 센터 승인 없음, 그 회차만 취소, 예약 회원·센터에 알림 DB.cAlerts, 횟수 그대로) · 요청 답할 때 «이 시간 비어 있어요/겹쳐요» · 좋아요 확인 창·«방금»
+     · 결석 보고 확인 창+메모 칩 · 정산 명세 날짜·시간·센터별 수업료 · 센터 현장 판매 확인 창(상품 비어 시작) · 달 중간 샐리 보내기 안내 · 수업 만들기 선생님 칩·«＋ 새 수업 만들기» 버튼
+     · 회원 동반자 취소 창·알림 · «받지 않았어요» · 수업 없는 멤버십 «아직 예약할 수 없어요» · 멤버십 없는 예약 «쓸 멤버십을 골라 주세요» · 시간표 첫날 · 중복 요청 묻기 · 옮기는 «좋아요» 확인
+     · 원장 줄에 slotId·bookingId(이용 내역 «이 수업 보기») — 시드 원장↔예약 맞춤(seedLedgerBookings), 박코치 코어핏 수업 시드(cC2). ⛔P1·P2 안 넣음.
    v2.76 (2026-12-17 UX 고치기 3/4 · 없애기·합치기·숨기기): 회원 홈 «내 멤버십» 카드 묶음 삭제 → 앱 멤버십 탭 «예약하기» 입구 #/m/enter?pass=&center=
      (값 없음·틀림 → «어떤 멤버십으로 예약할까요?» 고르기, 인계 handoff/membership_entry.md) · 선생님 초대 = 휴대폰 번호 한 칸(검색·목록·이름 미리보기 0)
      · X1~X9 안내문·중복 문구 정리 · M5 «앞으로 있을 일»+«답 기다림» · M9 «살펴볼 수강 확인» · M10 «들을 수 있는 수업» · M11 회원 고르기 «쓸 수 있는 사람만»+«다른 사람 찾기»
@@ -953,11 +958,19 @@
     return ahead >= p.remaining ? { ahead, remaining: p.remaining } : null;
   }
   const overbookMsg = (o) => (o ? `이미 잡아 둔 예약이 <b>${o.ahead}건</b>인데 남은 횟수는 <b>${o.remaining}회</b>예요 — 수업 당일 차감이 막힐 수 있어요.` : "");
+  // v2.77 (센터 I21): «회원 지정»이 한 카드 안에서 두 뜻(바로 예약 / 신청 자격)이던 것 — 자격 세 칸은 결과 말로, 칸마다 설명 한 줄
   function eligLabel(c) {
-    if (c.eligibility === "list") return `지정 회원만 (${(c.memberIds || []).length}명)`;
-    if (c.eligibility === "both") return `멤버십 + 지정 ${(c.memberIds || []).length}명`;
-    return "멤버십 보유자";
+    if (c.eligibility === "list") return `내가 고른 회원만 (${(c.memberIds || []).length}명)`;
+    if (c.eligibility === "both") return `멤버십 회원 + 고른 회원 ${(c.memberIds || []).length}명`;
+    return "멤버십 있는 회원 누구나";
   }
+  const ELIG_OPTS = [
+    ["pass", "멤버십 있는 회원 누구나", "아래 상품의 멤버십이 있는 회원이 신청해요"],
+    ["list", "내가 고른 회원만", "고른 회원만 신청할 수 있어요 · 신청하면 그 회원 멤버십에서 차감돼요"],
+    ["both", "멤버십 회원 + 내가 고른 회원", "멤버십이 있는 회원 누구나, 그리고 따로 고른 회원도 신청해요"],
+  ];
+  const eligSegHtml = (id, cur, onclick) => `<div class="seg seg-col" id="${id}" role="radiogroup" aria-label="예약 가능 회원">${ELIG_OPTS.map(([v, t, d]) =>
+    `<button type="button" role="radio" aria-checked="${cur === v}" class="${cur === v ? "on" : ""}" data-v="${v}" onclick="${onclick}"><b>${t}</b><span class="sg-d">${d}</span></button>`).join("")}</div>`;
 
   // ── v2.25 ③ 예약 화면 «사용 수업권 (변경)» — 기본=만료 임박 순 자동, 회원이 직접 다른 권으로 교체 ──
   // key: "s:<slotId>"(회차 예약) | "c:<classId>"(일정 요청). 선택은 화면 이탈 시 초기화 → 다시 기본값.
@@ -1027,11 +1040,12 @@
   // [구역 05] 원장·정산 금액 계산
   //   🧮순수: calcSettleBase·smallSkip·settleImpact. 🔴단가는 passSettleBase(지뢰 ③·④).
   // ═══════════════════════════════════════════════════════════════════════════════
-  function applyLedger(p, delta, reason, detail) {
+  // v2.77 회원 I11: 수업 때문에 생긴 줄엔 예약·회차를 같이 남긴다 — 이용 내역에서 그 수업으로 바로 간다
+  function applyLedger(p, delta, reason, detail, link) {
     if (!p) return { ok: false, msg: "연결된 멤버십이 없어요. 센터에서 멤버십 연결 후 처리할 수 있어요." };
     if (delta < 0 && p.remaining + delta < 0) return { ok: false, msg: "잔여 횟수가 0회라 차감할 수 없어요. 센터에서 멤버십 연장·추가 결제 후 처리하는 예외 절차로 넘어가요." };
     p.remaining += delta;
-    DB.ledger.push({ passId: p.id, delta, reason, detail, at: stampOf() });
+    DB.ledger.push(Object.assign({ passId: p.id, delta, reason, detail, at: stampOf() }, link && link.slotId ? { slotId: link.slotId, bookingId: link.bookingId || null } : {}));
     return { ok: true };
   }
 
@@ -1568,7 +1582,7 @@
     // 게이트를 confirmAttend 가 아니라 여기(코어)에 둬야 QR 경로·센터 대행 경로까지 한 번에 막힌다.
     // ⛔기준을 «종료 시각»으로 올리지 마라 — 진행 중 확인이 막혀 현장 운영이 불편해진다(시작 기준이 맞다).
     if (!isPast(s)) return { ok: false, msg: "아직 시작하지 않은 수업이에요. 수업이 시작한 뒤에 확인할 수 있어요." };
-    const led = applyLedger(p, -1, "attend", `${slotDesc(s)} · ${methodLabel(method)}${seatOwnerTag(b) ? ` · 실사용자 ${memberName(b.memberId)}` : ""}`); // v2.72 ⑥ 원장에도 실사용자
+    const led = applyLedger(p, -1, "attend", `${slotDesc(s)} · ${methodLabel(method)}${seatOwnerTag(b) ? ` · 실사용자 ${memberName(b.memberId)}` : ""}`, { bookingId: b.id, slotId: s.id }); // v2.72 ⑥ 원장에도 실사용자
     if (!led.ok) return led;
     const l = { id: nid("sl"), bookingId: b.id, slotId: s.id, lessonDate: s.date, lessonTime: s.time, classTitle: c.title,
       teacherId: slotTeacher(s), memberId: b.memberId, member: seatLabel(b), passId: p.id, passName: p.name,
@@ -1649,7 +1663,7 @@
     // v2.30 B3: 차감 여부도 «보고 시점» 정책으로 판정 — 확정 시점 정책이 뒤집혀도 소급 적용하지 않는다.
     if (!rpPol(r, "noshowDeduct")) return { ok: false, msg: "보고 시점 정책이 «결석(노쇼) 차감 없음»이라 차감 없이 종결해야 해요." };
     const led = applyLedger(p, -1, mode === "auto" ? "noshow_forfeit_auto" : "noshow_forfeit_reject",
-      `${r.slotId ? slotDesc(slot(r.slotId)) : r.desc || ""} · ${mode === "auto" ? "이의 없이 자동 확인" : "센터가 이의를 받아들이지 않음"}`);
+      `${r.slotId ? slotDesc(slot(r.slotId)) : r.desc || ""} · ${mode === "auto" ? "이의 없이 자동 확인" : "센터가 이의를 받아들이지 않음"}`, { bookingId: r.bookingId, slotId: r.slotId });
     if (!led.ok) return { ok: false, msg: "잔여 0회라 차감할 수 없어요 — 센터 예외처리로 넘어가요." };
     const rep = mode === "auto"
       ? { status: "noshow_final", deducted: true, autoFinal: true, method: "auto", label: "결석(노쇼) 처리 · 이의 없이 자동 확인" }
@@ -1922,9 +1936,23 @@
   // ══ v2.74 (12-16 형 «추천대로» · M2·T2·T3): «이 날 수업 없음»은 두 가지뿐 ══
   //   «이 회차 쉬기»(하루) / «수업 그만하기»(전체). 센터 «공휴일 쉬기·이번만 건너뛰기·폐강», 선생님 «이번만 건너뛰기·폐강»을 이 둘로 합쳤다.
   //   창 문장은 한 벌(offImpactHtml) — 영향 인원은 «예약·대기 중인 회원 수»(사람 수, 예약 건수 아님)를 실제로 센다.
-  //   ⛔선생님이 반복 아닌 단발 회차를 쉬는 기능은 형 결정 대기(P3) — 선생님 쪽 «이 회차 쉬기»는 반복 회차에만 둔다.
+  //   v2.77 (형 12-16 «A안ㄱ», P3): 선생님도 단발 회차(PT 등)를 «이 회차 쉬기»로 쉰다 — 반복 회차와 같은 이름·같은 창.
+  //     센터 승인 없이 바로 그 회차만 쉼(같은 수업 다른 회차·예약은 그대로), 예약 회원 + 센터 관리자(DB.cAlerts)에게 알림, 횟수 그대로.
+  //     ⛔넣지 않는 것(형 12-16): 센터 승인제 전환 스위치.
   const offPeople = (slots) => new Set(slots.flatMap((x) => openBk(x.id).map((b) => b.memberId))).size;
-  const offImpactHtml = (n) => `<div class="off-impact">${ici("bell")}<span>${n ? `예약한 <b>${n}명</b>에게 알림 · <b>횟수 그대로</b>` : `예약한 사람이 없어요 · 알림 없음 · 횟수 그대로`}</span></div>`;
+  // v2.77 (선생님 I13): 대기자가 있으면 «예약한 4명·대기 2명» — 회차 상세의 «4명 + 대기 2명»과 같은 숫자로 말한다
+  const offSplit = (slots) => { const bk = new Set(), wt = new Set();
+    slots.forEach((x) => openBk(x.id).forEach((b) => (b.status === "waitlisted" ? wt : bk).add(b.memberId)));
+    wt.forEach((m) => bk.has(m) && wt.delete(m)); return { bk: bk.size, wt: wt.size }; };
+  const offImpactHtml = (n, slots, toCenter) => { const sp = slots ? offSplit(slots) : { bk: n, wt: 0 };
+    const who = sp.wt ? `예약한 <b>${sp.bk}명</b>·대기 <b>${sp.wt}명</b>` : `예약한 <b>${sp.bk}명</b>`;
+    return `<div class="off-impact">${ici("bell")}<span>${n ? `${who}에게 알림 · <b>횟수 그대로</b>` : `예약한 사람이 없어요 · 알림 없음 · 횟수 그대로`}${toCenter ? " · 센터에도 알려요" : ""}</span></div>`; };
+  // v2.77: 센터 관리자 알림(선생님 «이 회차 쉬기») — 센터 홈 «해야 할 일»에 «확인했어요»를 누를 때까지
+  const cOffAlerts = () => (DB.cAlerts || []).filter((a) => a.centerId === DB.center.id && !a.ack);
+  const cOffRow = (a) => `<div class="todo-row off-row" data-coff="${a.id}"><span class="ic">${IC.cal}</span>
+    <span class="tr-t"><b>${a.title}</b><span class="off-body">${a.body}</span>
+    <span class="off-acts"><button type="button" class="btn sm primary" onclick="App.cOffAck('${a.id}')">확인했어요</button>
+    <a class="btn sm ghost" href="#/c/classes">수업 보기 ›</a></span></span></div>`;
   // 회원 «확인이 필요한 일»에 «확인했어요»를 누를 때까지 남는 통보(쉬기·그만하기·센터 취소)
   const OFF_KINDS = ["recur_skip", "class_closed", "center_cancel"];
 
@@ -2386,8 +2414,8 @@
       case "pending": return `${(r.label || "").startsWith("이의 확인 중") ? `${esc(r.label)} · ` : ""}${DB.policy.methodApp ? "회원 폰으로 확인 요청이 갔어요" : "현장 QR 확인 기다림 — 회원 폰 스캔으로 확인돼요"} · ${auto ? `응답이 없으면 보고 ${auto}시간 뒤 자동 확인` : "자동 확인 없음 — 센터 수동 처리"}`;
       case "confirmed": return `${t12text(r.at)}${r.method ? ` · 수단: ${methodLabel(r.method)}` : ""}`;
       case "auto": return `회원이 응답하지 않아 자동 확인됐어요 · 수단: ${methodLabel(r.method || "auto")}`;
-      case "noshow_wait": return `${dlabel(noshowDeadline(r))}까지 이의가 없으면 자동 확인되고 횟수가 차감돼요`;
-      case "disputed": return `${t12text(r.at)}${r.disputeReason ? ` · 사유: ${esc(r.disputeReason)}` : ""}`;
+      case "noshow_wait": return `${dlabel(noshowDeadline(r))}까지 이의가 없으면 자동 확인되고 횟수가 차감돼요${r.noshowMemo ? ` · 선생님 메모: ${esc(r.noshowMemo)}` : ""}`;
+      case "disputed": return `${t12text(r.at)} · 센터가 회원·선생님 말을 보고 정해요`; // v2.77 P4: 말은 아래 두 칸(dispVoicesHtml)에
       // v2.59: 차감 없음 정책으로 종결된 노쇼 — «기록» 탭에만 남는 종결 행
       case "noshow_no_deduct": return `${t12text(r.at)} · 센터 정책이 «결석(노쇼) 차감 없음»이라 차감 없이 종결됐어요`;
       case "noshow_final": return r.autoFinal ? "이의 없이 자동 확인 · 1회 차감"
@@ -2403,12 +2431,30 @@
   }
   // 보조 텍스트 렌더 — «문제» 계열만 빨강, 나머지는 --text-muted (§A2-1)
   const subHtml = (bd) => (bd.sub ? `<div class="row-sub${bd.tier === "bad" ? " bad" : ""}">${bd.sub}</div>` : "");
+  // ══ v2.77 P4 (형 12-16 «추천대로»): 이의 한 건에 회원 말·선생님 말을 나란히 — 판단은 지금처럼 센터만 ══
+  //   r.disputeReason = 회원이 이의 낼 때 적은 말 · r.teacherNote/teacherNoteAt = 선생님 «내 의견 보내기»(한 번, 고쳐 보내기 가능)
+  //   r.centerNote = 센터가 판단할 때 남긴 한마디(선택). [SERVER] 선생님 의견은 그 수업 진행자 본인만 쓸 수 있다(rMine 과 같은 판정).
+  const rpDescOf = (r) => (r.slotId ? slotDesc(slot(r.slotId)) : esc(r.desc || ""));
+  function dispVoicesHtml(r, role) {
+    const t = rTeacher(r);
+    const tLabel = t ? `${esc(tName(t))} 선생님` : "선생님";
+    const tv = r.teacherNote
+      ? `<p class="dv-q">"${esc(r.teacherNote)}"</p><span class="dv-at">${t12text(r.teacherNoteAt)}</span>`
+      : `<p class="dv-none">${role === "t" ? "아직 보내지 않았어요" : "아직 의견이 없어요"}</p>`;
+    return `<div class="dv-grid">
+      <div class="dv"><span class="dv-h">회원 · ${esc(r.member)}</span>${r.disputeReason ? `<p class="dv-q">"${esc(r.disputeReason)}"</p>` : `<p class="dv-none">적은 말 없이 이의를 냈어요</p>`}</div>
+      <div class="dv"><span class="dv-h">${role === "t" ? "내 의견" : tLabel}</span>${tv}</div></div>
+      ${r.centerNote ? `<div class="dv-center"><span class="dv-h">센터 한마디</span><p class="dv-q">"${esc(r.centerNote)}"</p></div>` : ""}`;
+  }
+  // 선생님이 의견을 낼 수 있는 이의 — 센터가 아직 판단 전이고, 내가 진행한 수업
+  const tDispOpen = () => DB.reports.filter((r) => r.status === "disputed" && rMine(r));
   // M-8: 확정 후 이의제기 가능 기간 (P7-4)
   function disputeOpen(b) {
     if (["confirm_wait", "noshow_wait"].includes(b.status)) return true;
     if (b.status !== "confirmed") return false;
     // v2.58 QA: 센터가 이미 기각한 건은 같은 회차로 다시 이의를 걸 수 없다(무한 보류 루프 방지)
     if (DB.reports.some((r) => r.bookingId === b.id && r.disputeRejected)) return false;
+    if (!DB.reports.some((r) => r.bookingId === b.id)) return false; // v2.77: 보고 기록 없는 예약엔 «이의» 버튼을 안 띄운다(눌러도 «보고 기록이 없어요»로 끝나던 길)
     const s = slot(b.slotId);
     return s && addDays(s.date, DB.policy.disputeDays) >= DB.TODAY;
   }
@@ -2457,6 +2503,8 @@
   const tchNeedsClose = () => tchNegos().filter((n) => !n.closedAt && (n.status === "declined" || negoState(n) === "expired"));
 
   const PROP_ST = { pending: ["답 기다림", "b-warn"], accepted: ["좋다고 함 · 예약됨", "b-green"], declined: ["안 된다고 함", "b-gray"], canceled: ["철회함", "b-gray"], expired: ["기한 만료", "b-gray"] };
+  // v2.77 (선생님 I19): 선생님이 보낸 제안의 결과는 «회원이 …» — 받은 요청의 «내가 …»(ARR_ST)와 한 글자 차이로 헷갈리지 않게
+  const T_PROP_ST = { accepted: "회원이 좋다고 함 · 예약됨", declined: "회원이 안 된다고 함", canceled: "내가 철회함", expired: "기한 만료" };
   const myProps = () => DB.proposals.filter((p) => p.memberId === DB.me.member);
   const myPendingProps = () => myProps().filter((p) => propState(p) === "pending");
   const tSentProps = () => DB.proposals.filter((p) => p.teacherId === DB.me.teacher);
@@ -2501,7 +2549,7 @@
         <div class="muted small mt4">${p.kind === "change" ? `좋아요를 누르면 예약이 ${dlabel(p.date)} ${t12(p.time)}으로 바뀌어요` : `좋아요를 누르면 ${dlabel(p.date)} ${t12(p.time)}에 예약돼요`}</div>`
       : st === "pending" ? `<div class="mt4"><span class="badge ${sb}">회원 ${sl}</span></div>
         <div class="btn-row"><button class="btn sm ghost" onclick="App.propCancelAsk('${p.id}')">제안 철회</button></div>`
-      : `<div class="mt4">${side === "m" ? `<span class="badge ${mPropBadge(p).badge}">${mPropBadge(p).label}</span> <span class="muted small">${M_PROP_SUB[st] || ""}</span>` : `<span class="badge ${sb}">${sl}</span>${st === "expired" ? ` <span class="muted small">제안한 시간이 지나 자동으로 종료됐어요</span>` : ""}`}${st === "declined" && p.declineReason ? ` <span class="muted small">사유: ${esc(p.declineReason)}</span>` : ""}</div>`}
+      : `<div class="mt4">${side === "m" ? `<span class="badge ${mPropBadge(p).badge}">${mPropBadge(p).label}</span> <span class="muted small">${M_PROP_SUB[st] || ""}</span>` : `<span class="badge ${sb}">${T_PROP_ST[st] || sl}</span>${st === "expired" ? ` <span class="muted small">제안한 시간이 지나 자동으로 종료됐어요</span>` : ""}`}${st === "declined" && p.declineReason ? ` <span class="muted small">사유: ${esc(p.declineReason)}</span>` : ""}</div>`}
     </span></div>`;
   }
 
@@ -2544,6 +2592,7 @@
     fwd: svgIc(`<path d="M4 6.2 11 12l-7 5.8Z"/><path d="M12.8 6.2 19.8 12l-7 5.8Z"/>`),
     empty: svgIc(`<rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/><path d="M9.4 15.4h5.2"/>`),
   };
+  IC.check = svgIc(`<path d="m5 12.5 4.5 4.5L19 7.5"/>`); // v2.77 «이 시간 비어 있어요»
   IC.plus = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
   const icb = (k) => `<span class="ic">${IC[k]}</span>`;      // 배너 앞 아이콘
   const ici = (k) => `<span class="ic-inline">${IC[k]}</span>`; // 버튼·문장 안 아이콘
@@ -2611,6 +2660,17 @@
     ? `<span class="badge b-gray">${/쉬기|휴무/.test(s.cancelReason || "") ? "쉬어요" : s.cancelReason === "수업 그만하기" ? "수업 끝" : "취소됨"}</span>`
     : slotNeedsReport(s) ? `<span class="badge b-warn">보고 기다림</span>`
     : s.status === "done" || isPast(s) ? `<span class="badge b-gray">끝남</span>` : `<span class="badge b-green">예정</span>`;
+  // v2.77 (센터 I3): 달 중간에 보내도 «다 보냈어요»로 끝나던 것 — 이번 달이 며칠 남았는지 같이 말한다
+  const monthDaysLeft = (ym) => {
+    if (ym !== DB.TODAY.slice(0, 7)) return 0;
+    const [y, m] = ym.split("-").map(Number);
+    const last = new Date(y, m, 0).getDate();
+    return last - Number(DB.TODAY.slice(8, 10));
+  };
+  const midMonthHtml = (ym, n) => { const left = monthDaysLeft(ym); const m = Number(ym.slice(5));
+    return left > 0 ? `<div class="banner">${icb("cal")}<span>아직 ${m}월이 <b>${left}일</b> 남았어요 — 지금까지 확정된 <b>${n}회</b>만 보내요. 남은 수업은 확정되면 다시 보내면 돼요.</span></div>` : ""; };
+  const autoWarnTag = (tid) => { const w = cAutoWarns().find((x) => x.t.id === tid);
+    return w ? ` <span class="badge b-warn">자동 확인 ${w.auto}회 포함</span> <a class="small" href="#/c/confirms" onclick="App.closeModal()" style="font-weight:700">확인하기 ›</a>` : ""; };
   const cAutoWarns = () => (DB.policy.autoConfirmHours > 0
     ? activeTeachers().map((t) => ({ t, ...autoStats(t.id) })).filter((x) => x.total && x.rate >= DB.policy.autoWarnRate) : []);
   // v2.58 QA: 보고 행의 담당 선생님 — 노쇼 행은 teacherId, 일반 행은 회차→수업, 시드 요약 행(둘 다 없음)은 현재 선생님 것으로 본다
@@ -2656,6 +2716,9 @@
         text: "회원 확인을 기다리는 수업이 있어요", go: "#/t/report" });
       add({ n: tSlots().filter(slotNeedsReport).length, tier: "wait", rank: 4, icon: "today", key: "needrep",
         text: "수업 끝 보고가 필요한 수업이 있어요", go: "#/t/report" });
+      // v2.77 P4: 회원 이의 — 센터가 판단하기 전에 내 의견을 보낼 수 있다(보낸 뒤엔 할 일에서 빠짐)
+      add({ n: tDispOpen().filter((r) => !r.teacherNote).length, tier: "bad", rank: 3, icon: "alert", key: "tdisp",
+        text: "회원이 이의를 냈어요 · 내 의견 보내기", go: "#/t/report" });
       // §D-2 B안(형 확정 08-20): 강행 허용은 유지하되 실수로 남은 겹침이 조용히 묻히지 않게 «문제»로 올린다
       add({ n: ovOpenSlots("t").length, tier: "bad", rank: 3, icon: "clock", key: "overlap",
         text: "시간이 겹친 수업이 있어요", go: "#/t/overlaps" });
@@ -2664,11 +2727,16 @@
         text: "센터에서 온 소속 초대가 있어요", go: "#/t/centers" });
       // v2.66 QA: 대강은 «내 소득이 오가는» 변경인데 당사자에게 알릴 채널이 없었다.
       // ⛔DB.alerts 는 회원 통보 전용이다(v2.64 지뢰) — 스키마를 늘리지 않고 지금 상태에서 파생한다.
-      add({ n: tSubIn().length, tier: "wait", rank: 4, icon: "users", key: "subin", info: true,
-        text: "내가 대강으로 맡은 수업이 있어요", go: "#/t/schedule" });
+      // v2.77 (선생님 I11): 날짜를 줄에 바로 — 다음 주 대강을 찾으려 일정에서 한 주 넘기던 것. 누르면 그 수업으로.
+      const subs = tSubIn().slice().sort((a, b) => slotAt(a) - slotAt(b));
+      add({ n: subs.length, tier: "wait", rank: 4, icon: "users", key: "subin", info: true,
+        text: subs.length ? `대강으로 맡은 수업 · ${dlabel(subs[0].date)} ${t12(subs[0].time)} ${clsTitle(subs[0].classId)}${subs.length > 1 ? ` 외 ${subs.length - 1}개` : ""}` : "",
+        go: subs.length === 1 ? `#/t/slot/${subs[0].id}` : "#/t/schedule" });
       add({ n: tSubOut().length, tier: "wait", rank: 4, icon: "users", key: "subout", info: true,
         text: "내 수업이 대강으로 넘어갔어요", go: "#/t/schedule" });
     } else if (role === "c") {
+      // v2.77 (A안): 선생님이 쉰 회차 — 센터는 «확인했어요»만 누르면 된다(승인 절차 없음)
+      cOffAlerts().forEach((a) => add({ n: 1, tier: "wait", rank: 0, icon: "cal", key: "coff_" + a.id, html: cOffRow(a), text: a.title, go: "#/c/classes" }));
       // v2.76 M9: «이의» + «자동 확인 비율» 두 줄(같은 화면으로 감)을 «살펴볼 수강 확인 N건» 한 줄로 — 안에서 «이의 / 자동 확인» 칩
       const cn = cConfirmNeed();
       add({ n: cn.disp.length + cn.auto.length, tier: cn.disp.length ? "bad" : "wait", rank: 1, icon: "clip", key: "confirms",
@@ -2828,8 +2896,13 @@
         <button type="button" class="todo-row" onclick="location.hash='#/m/slot/${nextS.id}'"><span class="ic">${IC.cal}</span><span class="tr-t">다음 수업 · <b>${dlabel(nextS.date)} ${t12(nextS.time)}</b> ${esc(clsTitle(nextS.classId))}</span><span class="chev" aria-hidden="true">›</span></button>
       </div>` : ""}
       ${todoBlock("m", null, "확인이 필요한 일")}
-      ${arrCls.length ? `<a class="btn primary mt12" href="${arrCls.length === 1 ? `#/m/class/${arrCls[0].id}` : "#/m/book"}">${ici("plus")}${arrCls.length === 1 ? `${esc(arrCls[0].title)} 시간 잡기` : "선생님과 시간 정해서 수업 잡기"}</a>` : ""}
-      ${ps.length ? `<a class="btn ${arrCls.length ? "ghost mt8" : "primary mt12"}" href="#/m/book">${ici("plus")}${arrCls.length ? "시간표에서 수업 예약하기" : "수업 예약하기"}</a>` : ""}
+      ${(() => { // v2.77 회원 I12: 큰 버튼은 «가장 최근에 산 쓸 수 있는 멤버십» 종류를 따라간다 — 그룹을 막 샀는데 PT 버튼이 크던 문제
+        const last = ps.filter((p) => passState(p) === "active").sort((a, b) => passBuyDate(b).localeCompare(passBuyDate(a)))[0];
+        const groupFirst = !!last && last.kind === "group";
+        const arrBtn = (cl) => arrCls.length ? `<a class="btn ${cl}" href="${arrCls.length === 1 ? `#/m/class/${arrCls[0].id}` : "#/m/book"}">${ici("plus")}${arrCls.length === 1 ? `${esc(arrCls[0].title)} 시간 잡기` : "선생님과 시간 정해서 수업 잡기"}</a>` : "";
+        const bookBtn = (cl) => ps.length ? `<a class="btn ${cl}" href="#/m/book">${ici("plus")}${arrCls.length ? "시간표에서 수업 예약하기" : "수업 예약하기"}</a>` : "";
+        return groupFirst || !arrCls.length ? bookBtn("primary mt12") + arrBtn("ghost mt8") : arrBtn("primary mt12") + bookBtn("ghost mt8");
+      })()}
       <a class="mp-btn" href="#/m/shop">${MP_IC.ticket}수업 멤버십 구매</a>
       ${(() => { // v2.72 ⑥ 체험용: 공유 멤버십의 동반자 앱으로 바꿔 본다(실서비스엔 없다 — 각자 자기 계정으로 로그인)
         const own = DB.passes.find((p) => p.shared && p.memberId === DB.me.member && (p.companions || []).length);
@@ -3042,6 +3115,10 @@
   // 주소: #/m/enter?pass=<멤버십 id>&center=<센터 id> — 맞는 값이면 그 멤버십을 고른 상태로 예약 화면(#/m/book),
   //   값이 없거나 틀리면(남의 것·끝난 것·센터 불일치) 오류 화면 없이 «어떤 멤버십으로 예약할까요?»(#/m/book/pick)로 떨어진다.
   // [SERVER] 실서비스: 로그인은 실제 앱 세션을 그대로 이어받고, pass 는 «이 회원의 예약 가능 멤버십인가»를 서버가 다시 확인한다(handoff/membership_entry.md).
+  let rptDraft = null;    // v2.77 (선생님 I9): 수업 끝 보고 1단계 고른 값(참석/결석) — 결석 확인 창을 거쳐 그대로 제출
+  const NOSHOW_MEMOS = ["연락 없이 안 옴", "미리 연락함", "늦게 와서 못 함"];
+  let arrAcceptGo = null; // v2.77 (선생님 I8): 요청 «좋아요» 확인 창 → 실제 예약 만들기
+  let tJustDone = null;   // v2.77 (선생님 I8): 방금 답한 요청 — «처리됨» 맨 위에 «방금» 표시
   let mPassSel = null;   // 예약 화면에서 고른 멤버십 — 예약 탭·회차·수업 상세 안에서만 유지(UI_STATE)
   let mPassMiss = null;  // 고르기 화면으로 온 이유: "none"(값 없음) | "wrong"(쓸 수 없는 값)
   const mEntryHash = (p) => `#/m/enter?pass=${encodeURIComponent(p.id)}&center=${encodeURIComponent(passCenter(p))}`;
@@ -3052,6 +3129,8 @@
     const sp = new URLSearchParams(q || "");
     const pid = sp.get("pass"), cid = sp.get("center");
     const p = pid ? mBookablePasses().find((x) => x.id === pid) : null;
+    // v2.77 회원 I9: 수업이 아직 안 정해진 멤버십 — 빈 시간표 대신 «아직 예약할 수 없어요» 한 줄
+    if (p && passNoClass(p)) { mPassSel = null; mPassMiss = "noclass:" + p.id; history.replaceState(null, "", "#/m/book/pick"); return vMPassPick(); }
     if (p && (!cid || cid === passCenter(p))) {
       mPassSel = p.id; mPassMiss = null; mBookTab = "cal";
       history.replaceState(null, "", "#/m/book");
@@ -3061,16 +3140,26 @@
     history.replaceState(null, "", "#/m/book/pick");
     return vMPassPick();
   }
+  const passNoClass = (p) => passScopeLabel(p) === "지정된 수업 없음";
+  const iga = (w) => { const ch = String(w).trim().slice(-1).charCodeAt(0); return ch >= 0xac00 && ch <= 0xd7a3 && (ch - 0xac00) % 28 ? "이" : "가"; };
+  const noClassLine = (p) => { const n = centerNameOf(passCenter(p)); return `아직 예약할 수 없어요 · ${esc(n)}${iga(n)} 수업을 준비 중이에요`; };
   function vMPassPick() {
     const list = mBookablePasses();
-    const row = (p) => `<button type="button" class="card card-tap pass-choice" onclick="App.mPassPick('${p.id}')">
+    const ncId = String(mPassMiss || "").startsWith("noclass:") ? mPassMiss.slice(8) : null;
+    const ncPass = ncId ? pass(ncId) : null;
+    const row = (p) => passNoClass(p) ? `<div class="card pass-choice pass-wait"><b>${esc(passDisplayName(p))}</b>
+        <div class="muted small mt4">${esc(centerNameOf(passCenter(p)))} · ${passLine(p)}</div>
+        <div class="small mt4"><b>${noClassLine(p)}</b></div>
+        <div class="muted small">수업이 정해지면 여기서 바로 예약할 수 있어요. 궁금하면 센터에 물어봐 주세요.</div></div>`
+      : `<button type="button" class="card card-tap pass-choice" onclick="App.mPassPick('${p.id}')">
       <div class="row"><span class="grow"><b>${esc(passDisplayName(p))}</b>
         <div class="muted small mt4">${esc(centerNameOf(passCenter(p)))} · ${passLine(p)}</div>
-        <div class="muted small">${passScopeLabel(p) === "지정된 수업 없음" ? "들을 수 있는 수업 아직 없음" : `들을 수 있는 수업: ${esc(passScopeLabel(p))}`}</div></span>
+        <div class="muted small">들을 수 있는 수업: ${esc(passScopeLabel(p))}</div></span>
       <span class="chev" aria-hidden="true">›</span></div></button>`;
     return shell("m", "예약", `
       <div class="sec-title" style="margin-top:4px">어떤 멤버십으로 예약할까요?</div>
       ${mPassMiss === "wrong" ? `<p class="muted small" style="margin:-4px 0 10px">받은 멤버십 정보로는 예약할 멤버십을 찾지 못했어요. 아래에서 골라 주세요.</p>` : ""}
+      ${ncPass ? `<div class="banner">${icb("info")}<span><b>${esc(passDisplayName(ncPass))}</b> — ${noClassLine(ncPass)}. 다른 멤버십으로 예약하려면 아래에서 골라 주세요.</span></div>` : ""}
       ${list.length ? `<div class="cards">${list.map(row).join("")}</div>
         <button type="button" class="btn ghost mt12" onclick="App.mPassPick('')">멤버십 상관없이 시간표 보기</button>`
         : `<div class="card flat mb-empty"><div class="em">${IC.empty}</div><p class="muted mt8">지금 예약에 쓸 수 있는 멤버십이 없어요.</p>
@@ -3084,7 +3173,8 @@
   }
   function vMBook() {
     if (mBookTab === "mine") return shell("m", "예약", vMBookSeg() + mBookingsBody());
-    const sel = mBookSel || (mBookSel = DB.TODAY);
+    // v2.77 회원 I17: 처음 열 때 «오늘 이후 예약할 수 있는 수업이 있는 첫날» — 오늘 남은 게 지난 회차뿐이면 다음 날로
+    const sel = mBookSel || (mBookSel = DB.slots.filter((x) => mbBookable(x) && !isPast(x) && x.date >= DB.TODAY).map((x) => x.date).sort()[0] || DB.TODAY);
     const days = Array.from({ length: 7 }, (_, i) => addDays(mbWeekStart(sel), i));
     const selDt = new Date(sel + "T12:00:00+09:00");
     const list0 = mbSlotsOn(sel);
@@ -3271,7 +3361,7 @@
       action = isPrivateClass(c) ? `<button class="btn primary" disabled>정원 마감 (1:1 수업은 대기를 받지 않아요)</button>`
         : DB.policy.waitlist
         ? `<button class="btn primary" onclick="App.joinWaitlist('${s.id}')">예약 대기 신청 (${waitBk(s.id).length + 1}번째)</button>
-           <p class="muted small mt8" style="text-align:center">자리가 나면 순번대로 자동 확인되고 알림을 보내드려요.<br>대기 신청만으로는 횟수가 차감되지 않아요 — 차감은 수업 뒤 «수강 확인»에서 일어나요.</p>`
+           <p class="muted small mt8" style="text-align:center">자리가 나면 순번대로 자동으로 예약되고 알림을 보내드려요.<br>대기 신청만으로는 횟수가 차감되지 않아요 — 차감은 수업 뒤 «수강 확인»에서 일어나요.<br>자리가 나서 예약된 뒤 취소하면 일반 예약과 같은 규정(${DB.policy.cancelMode === "conditional" ? `수업 ${DB.policy.cancelHours}시간 전까지 무료` : "취소 불가"})이에요.</p>`
         : `<button class="btn primary" disabled>정원 마감 (이 센터는 대기를 받지 않아요)</button>`;
     } else {
       // v2.67 QA② B-8: 잔여보다 많이 잡고 있으면 예약 «전»에 말한다(차단은 정책 — 형 판단 대기).
@@ -3284,7 +3374,7 @@
         <div class="divider"></div>
         ${mine
           ? `<div class="pass-pick"><div class="pp-head"><span class="muted">차감될 멤버십</span></div>
-             <b class="pp-name">${usePass ? esc(passDisplayName(usePass)) : "멤버십 미연결"}</b>${usePass ? `<div class="muted small">${passLine(usePass)}</div>` : ""}</div>
+             <b class="pp-name">${usePass ? esc(passDisplayName(usePass)) : "쓸 멤버십 없음"}</b>${usePass ? `<div class="muted small">${passLine(usePass)}</div>` : ""}</div>
              ${usePass && isCompanionUse(usePass, DB.me.member) ? `<div class="hint">공유 멤버십이에요 — 결석(노쇼)·늦은 취소 차감은 ${esc(memberName(usePass.memberId))}님의 이 멤버십에서 깎여요.</div>` : ""}
              ${usePass ? `<div class="hint">이 멤버십으로 들을 수 있는 수업: <b>${passScopeLabel(usePass)}</b></div>` : ""}
              <div class="hint">수강 확인이 끝나면 이 멤버십에서 1회가 차감돼요.${!isPast(s) && ["booked", "waitlisted"].includes(mine.status) ? " 무료 취소하면 차감은 일어나지 않아요." : ""}</div>`
@@ -3351,7 +3441,7 @@
       const ack = (b.status === "class_closed" || b.status === "canceled") ? myOffNotices().find((a) => a.slotId === b.slotId) : null;
       return `<div class="slot${chgBtn ? " slot2" : ""}${just ? " just" : ""}"><span class="grow"><span class="t">${esc(c.title)}${just ? ` <span class="badge b-rose">방금 예약</span>` : ""}</span>
         <div class="muted small">${dlabel(s.date)} ${t12(s.time)} · ${slotTeacherName(s)} 선생님${subTag(s)}</div>
-        <div class="muted small">${bp ? `${["confirmed", "forfeited", "noshow_final"].includes(b.status) ? "차감" : "사용"} 멤버십: ${esc(bp.name)}` : "멤버십 미연결"}</div>${subHtml(bd)}
+        <div class="muted small">${bp ? `${["confirmed", "forfeited", "noshow_final"].includes(b.status) ? "차감" : "사용"} 멤버십: ${esc(bp.name)}` : canAct && c.id && eligiblePasses(c, b.memberId, s.date).length ? `<button type="button" class="linkish" onclick="App.mBkPassAsk('${b.id}')">쓸 멤버십을 골라 주세요 ›</button>` : "쓸 멤버십이 아직 없어요 · 센터가 정해요"}</div>${subHtml(bd)}
         ${chgNote ? `<div class="muted small mt4">${chgNote}</div>` : ""}
         ${ack ? `<div class="btn-row mt8"><button type="button" class="btn sm primary" onclick="App.offAck('${ack.id}')">확인했어요</button><a class="btn sm ghost" href="#/m/book">다른 수업 예약하기 ›</a></div>` : ""}</span>
         ${mOverlapBadge(b)}<span class="badge ${bd.badge}">${bd.label}</span>
@@ -3367,7 +3457,7 @@
       const canAct = ["booked", "waitlisted"].includes(b.status) && !isPast(s);
       return `<div class="slot"><span class="grow"><span class="t">${esc(c.title)} <span class="badge b-blue">${esc(memberName(b.memberId))} 사용</span></span>
         <div class="muted small">${dlabel(s.date)} ${t12(s.time)} · ${slotTeacherName(s)} 선생님</div>
-        <div class="muted small">내 공유 멤버십: ${bp ? esc(bp.name) : "미연결"} · 차감도 이 멤버십에서</div></span>
+        <div class="muted small">내 공유 멤버십: ${bp ? esc(bp.name) : "아직 안 정해짐"} · 차감도 이 멤버십에서</div></span>
         <span class="badge ${mBkBadge(b).badge}">${mBkBadge(b).label}</span>
         ${canAct ? `<button class="btn sm ghost" onclick="App.askCancel('${b.id}')">취소</button>` : ""}</div>`;
     };
@@ -3530,7 +3620,7 @@
         txt: `${ledgerLabel(l)} ${l.detail || ""} ${l.at || ""} ${t12text(l.at || "")}`,
         date: (l.at || "").slice(0, 10),
         html: `<li><span class="delta ${l.delta < 0 ? "minus" : "plus"}">${l.delta > 0 ? "+" + l.delta : l.delta}</span>
-          <span class="grow"><b>${ledgerLabel(l)}</b><div class="muted small">${t12text(esc(l.detail))}</div></span>
+          <span class="grow"><b>${ledgerLabel(l)}</b><div class="muted small">${t12text(esc(l.detail))}</div>${l.slotId && slot(l.slotId) ? `<a class="small" href="#/m/slot/${l.slotId}">이 수업 보기 ›</a>` : ""}</span>
           <span class="muted small">${t12text(l.at.slice(0, 16))}</span></li>`,
       })),
     }));
@@ -3657,7 +3747,16 @@
   //   ① 회원발 «일정 변경 요청»(신설) 섹션이 하나 늘었고 ② «＋일정 제안하기» 단일 진입점은 상단에 그대로 남는다.
   // 받은 요청은 «누가 그렇게 했는지»가 보이게 적는다(내가 수락함/거절함 · 회원이 취소함). 보낸 제안 쪽 어휘와
   // 겹치는 «기한 만료»는 같은 단어를 쓴다 — 같은 뜻에 두 단어를 만들지 않는다(§4).
-  const ARR_ST = { accepted: ["좋다고 함", "b-green"], declined: ["안 된다고 함", "b-gray"], canceled: ["회원이 취소함", "b-gray"], expired: ["기한 만료", "b-gray"] };
+  // v2.77 (선생님 I19): 처리됨 목록에서 «누가» 했는지 — 받은 요청은 «내가», 보낸 제안은 «회원이»
+  const ARR_ST = { accepted: ["내가 좋다고 함", "b-green"], declined: ["내가 안 된다고 함", "b-gray"], canceled: ["회원이 취소함", "b-gray"], expired: ["기한 만료", "b-gray"] };
+  // v2.77 (선생님 I2): 요청에 답하기 전에 «그 시간 내가 비었나» — 같은 판정(overlapSlots 3일 창)으로 한 줄
+  function tFreeLine(c, date, time) {
+    if (!c) return "";
+    const hits = overlapSlots(c.teacherId, date, time, c.duration || DEFAULT_DURATION_MIN, []);
+    return hits.length
+      ? `<div class="free-line busy">${ici("alert")}${hits.slice(0, 2).map((h) => `${t12(h.time)} ${esc(clsTitle(h.classId))}`).join(", ")}과 겹쳐요</div>`
+      : `<div class="free-line ok">${ici("check")}이 시간 비어 있어요</div>`;
+  }
   function vTRequests() {
     const myClassIds = DB.classes.filter((c) => c.teacherId === DB.me.teacher).map((c) => c.id);
     const mine = DB.arranges.filter((a) => myClassIds.includes(a.classId));
@@ -3669,13 +3768,17 @@
     const reqDone = reqs.filter((a) => negoState(a) !== "pending");
     const reqItem = (a) => {
       const c = cls(a.classId);
-      return `<div class="tl-item"><span class="grow"><b>${esc(memberName(a.memberId))}</b> · ${esc(c.title)} <span class="badge b-blue">예약 요청</span>
+      const pend = negoState(a) === "pending";
+      const busy = pend && overlapSlots(c.teacherId, a.date, a.time, c.duration || DEFAULT_DURATION_MIN, []).length > 0;
+      // v2.77 (선생님 I2): 겹치면 «다른 시간 제안»이 큰 버튼, «좋아요»는 «그래도 좋아요»로 작게
+      const yes = `<button class="btn sm ${busy ? "ghost" : "primary"}" onclick="App.arrangeAccept('${a.id}')">${busy ? "그래도 좋아요" : "좋아요"}</button>`;
+      const alt = `<button class="btn sm ${busy ? "primary" : "ghost"}" onclick="App.arrangeAltAsk('${a.id}')">다른 시간 제안</button>`;
+      const no = `<button class="btn sm ghost" onclick="App.arrangeDeclineAsk('${a.id}')">안 돼요</button>`;
+      return `<div class="tl-item${tJustDone === a.id ? " just" : ""}"><span class="grow"><b>${esc(memberName(a.memberId))}</b> · ${esc(c.title)} <span class="badge b-blue">예약 요청</span>${tJustDone === a.id ? ` <span class="badge b-rose">방금</span>` : ""}
         <div class="muted small mt4">${dlabel(a.date)} ${t12(a.time)} 희망${a.note ? ` · "${esc(a.note)}"` : ""}</div>
+        ${pend ? tFreeLine(c, a.date, a.time) : ""}
         <div class="muted small">${t12text(a.at)} 보냄</div>
-        ${negoState(a) === "pending" ? `<div class="btn-row col">
-          <button class="btn sm primary" onclick="App.arrangeAccept('${a.id}')">좋아요</button>
-          <span class="btn-row half"><button class="btn sm ghost" onclick="App.arrangeAltAsk('${a.id}')">다른 시간 제안</button>
-          <button class="btn sm ghost" onclick="App.arrangeDeclineAsk('${a.id}')">안 돼요</button></span></div>` : stRow(a)}
+        ${pend ? `<div class="btn-row col">${busy ? alt : yes}<span class="btn-row half">${busy ? yes : alt}${no}</span></div>` : stRow(a)}
       </span></div>`;
     };
     // v2.36 §3: 받은 «일정 변경 요청» — 이미 확정된 1:1 예약을 옮겨 달라는 요청. 수락하면 예약이 그 시간으로 옮겨간다.
@@ -3687,6 +3790,7 @@
       return `<div class="tl-item"><span class="grow"><b>${esc(memberName(a.memberId))}</b> · ${c ? c.title : ""} <span class="badge b-rose">변경 요청</span>
         <div class="pp-shift"><span class="old">${a.origDesc || "기존 일정"}</span><span class="arw">→</span><span class="new">${optsLabel(a)}</span></div>
         ${negoOpts(a).length > 1 ? `<div class="muted small">희망 시간을 ${negoOpts(a).length}개 보냈어요 — 좋다고 할 때 하나를 고르면 돼요.</div>` : ""}
+        ${negoState(a) === "pending" ? negoOpts(a).map((o) => `<div class="free-opt"><span class="fo-t">${dlabel(o.date)} ${t12(o.time)}</span>${tFreeLine(c, o.date, o.time)}</div>`).join("") : ""}
         ${a.note ? `<div class="muted small mt4">"${esc(a.note)}"</div>` : ""}
         <div class="muted small">${t12text(a.at)} 보냄</div>
         ${negoState(a) === "pending" ? `<div class="btn-row">
@@ -3703,8 +3807,8 @@
     // «처리됨»은 세 갈래의 종결분을 한 줄기로 합쳐 최신순 — 지난 건은 어느 갈래였는지보다 «언제»가 중요하다.
     const nTxt = (a) => { const c = cls(a.classId);
       return `${esc(memberName(a.memberId))} ${c ? c.title : ""} ${dlabel(a.date)} ${t12(a.time)} ${a.origDesc || ""} ${a.note || ""} ${a.declineReason || ""}`; };
-    const it = (a, html) => ({ txt: nTxt(a), date: a.date || "", html });
-    const newest = (x, y) => (y.date || "").localeCompare(x.date || "");
+    const it = (a, html) => ({ txt: nTxt(a), date: a.date || "", html, just: a.id === tJustDone });
+    const newest = (x, y) => (y.just ? 1 : 0) - (x.just ? 1 : 0) || (y.date || "").localeCompare(x.date || "");
     const oldest = (x, y) => (x.date || "").localeCompare(y.date || "");
     const doneItems = reqDone.map((a) => it(a, reqItem(a)))
       .concat(chgDone.map((a) => it(a, chgItem(a))), sentDone.map((p) => it(p, propItemHtml(p, "t")))).sort(newest);
@@ -3763,6 +3867,9 @@
         <div class="mt8"><span class="badge ${done ? "b-gray" : "b-green"}">${done ? "종료" : "예정"}</span>
         <span class="badge ${priv ? "b-rose" : "b-blue"}">${priv ? "개인 1:1" : `그룹 · ${seats.length}/${c.capacity}명`}</span>${w.length ? `<span class="badge b-warn">대기 ${w.length}명</span>` : ""}${ov.length ? `<span class="badge b-danger">시간 겹침 ${ov.length}건</span>` : ""}${recurBadge(s)}</div></div>
       ${recurSlotHtml(s, "t")}
+      ${/* v2.77 (형 12-16 «A안ㄱ»): 단발 회차(PT 등)도 «이 회차 쉬기» — 반복 회차와 같은 버튼·같은 창. 대강으로 맡은 회차는 담당 선생님 몫 */ ""}
+      ${!recurOf(s) && !subMine && c.teacherId === DB.me.teacher && s.status === "scheduled" && !isPast(s) ? `<div class="card"><div class="btn-row"><button class="btn sm ghost" onclick="App.recurSkipAsk('${s.id}','t')">이 회차 쉬기</button></div>
+        <div class="muted small mt4">이 날 하루만 쉬어요 · 예약한 회원과 센터에 알림이 가요</div></div>` : ""}
       ${ov.length ? `<div class="banner warn">${icb("alert")}<span>같은 시간대에 <b>${ov.map((o) => `${t12(o.time)} ${esc(clsTitle(o.classId))}${isMultiCenterTeacher() ? ` (${centerNameOf(slotCenter(o))})` : ""}`).join(", ")}</b> 수업이 함께 잡혀 있어요. 확인하고 진행해 주세요.</span></div>` : ""}
       <div class="sec-title">참석자</div>
       <div class="card flat">${seats.length ? seats.map((b) => {
@@ -3770,9 +3877,17 @@
         // v2.22 ①: 확정(예정) 좌석엔 일정 변경 제안 — 이미 답변 대기 중이면 중복 제안 대신 상태 표시
         // v2.25 ①: 1:1 수업에서만. 그룹은 버튼을 렌더하지 않고 액션 자체도 거부한다.
         const canPropose = priv && !done && s.status === "scheduled" && !isPast(s) && b.status === "booked";
-        return `<div class="slot"><span class="grow"><b>${seatNameHtml(b)}</b></span><span class="badge ${bd.badge}">${bd.label}</span>
-          ${canPropose ? (pendingChangeFor(b.id) ? `<span class="badge b-warn">시간 제안 · 답 기다림</span>` : `<button class="btn sm ghost" onclick="App.propChangeAsk('${b.id}')">변경 제안</button>`) : ""}</div>`;
+        // v2.77 (선생님 I12): 처음 맡는 선생님도 «이 회원 몇 번 남았지?»를 알게 — 멤버십 이름 · 남은 횟수 한 줄
+        const bp = b.passId ? pass(b.passId) : null;
+        return `<div class="slot"><span class="grow"><b>${seatNameHtml(b)}</b>${bp ? `<div class="muted small">${esc(bp.name)} · 남은 ${bp.remaining}회 / ${bp.total}회</div>` : ""}</span><span class="badge ${bd.badge}">${bd.label}</span>
+          ${canPropose ? (pendingChangeFor(b.id)
+            // v2.77 (선생님 I4): 같은 노란 배지가 «내가 답할 일»과 «회원 답 기다림»에 같이 붙던 것 — 내 답이 필요하면 빨간 버튼으로 바로 그 요청에
+            ? (changeInFlight(b.id).initiator === "member"
+              ? `<button class="btn sm danger-ghost" onclick="location.hash='#/t/inbox'">변경 요청 · 내 답 필요 ›</button>`
+              : `<span class="badge b-gray">회원 답 기다리는 중</span>`)
+            : `<button class="btn sm ghost" onclick="App.propChangeAsk('${b.id}')">변경 제안</button>`) : ""}</div>`;
       }).join("") : `<p class="muted">참석자가 없어요.</p>`}
+      ${w.length ? `<div class="muted small mt8">예약 대기 ${w.length}명 · ${w.slice().sort((x, y) => x.pos - y.pos).map((b) => `${b.pos}번 ${esc(memberName(b.memberId))}`).join(", ")}</div>` : ""}
       ${!priv && !done && s.status === "scheduled" && !isPast(s) ? `<p class="muted small mt8">그룹수업은 수업 일정을 개별 회원에게 변경 제안할 수 없어요. 못 오는 회원은 <b>회원이 직접 예약을 취소</b>하거나 <b>센터에서 예약 취소</b>로 처리해 주세요. 수업 전체를 옮겨야 하면 센터에 요청해 주세요.</p>` : ""}</div>
       ${done ? (unreported.length
         ? `<button class="btn primary" onclick="App.reportAsk('${s.id}')">수업 끝 보고 (${unreported.length}명)</button>
@@ -4121,6 +4236,13 @@
     return `<span class="grow"><i>언제</i><b>${txt}</b></span>
       <button type="button" onclick="App.ccBackWhen('${role}')">${U.picked || joining ? "변경" : "고르기"}</button>`;
   }
+  // v2.77 센터 I11: 34명 목록 대신 최근 60일 수업 많은 선생님 5명을 먼저 칩으로.
+  function ccTopTeachers(tOpts) {
+    if (tOpts.length <= 5) return [];
+    const from = addDays(DB.TODAY, -60), n = {};
+    DB.slots.forEach((x) => { const c = cls(x.classId); if (c && x.date >= from) n[c.teacherId] = (n[c.teacherId] || 0) + 1; });
+    return tOpts.slice().sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0)).slice(0, 5);
+  }
   // ── 1단계 «언제 할까요?» — 일정 탭 주간 스트립(mb-cal) 재사용 + 그 날 타임라인 ──
   function vCcWhen(role) {
     const r = role === "c" ? "c" : "t";
@@ -4145,6 +4267,8 @@
       ? `<div class="banner warn">${icb("alert")}<span>이 센터에 <b>활동 중인 선생님</b>이 없어요. 먼저 «센터 › 선생님»에서 선생님을 초대해 주세요.</span></div>`
       : `<div class="card cc-tpick">
         <div class="field" style="margin-bottom:0"><label for="cc-teacher">기준 선생님</label>
+          ${ccTopTeachers(tOpts).length ? `<div class="chips cc-tchips" role="group" aria-label="수업 많은 선생님">${ccTopTeachers(tOpts).map((t) => `<button type="button" class="chip${chosenT && chosenT.id === t.id ? " on" : ""}" aria-pressed="${chosenT && chosenT.id === t.id}" onclick="App.ccTeacher('c','${t.id}')">${esc(t.name)}</button>`).join("")}</div>
+          <div class="hint" style="margin:4px 0 6px">수업이 많은 선생님 5명이에요. 다른 선생님은 아래에서 골라 주세요.</div>` : ""}
           <select id="cc-teacher" onchange="App.ccTeacher('c', this.value)">
             <option value=""${chosenT ? "" : " selected"}>— 선생님을 고르세요 —</option>
             ${tOpts.map((t) => `<option value="${t.id}"${chosenT && chosenT.id === t.id ? " selected" : ""}>${esc(t.name)} (${esc(t.subject)})</option>`).join("")}
@@ -4257,12 +4381,16 @@
       <div class="cc-sum" id="cc-sum">${ccSumHtml(r)}</div>
       <p class="muted" style="margin-bottom:12px">이제 <b>수업 내용</b>을 정해요. <b>회원을 지정해 바로 예약</b>하거나, <b>자리만 열어두고 신청</b>을 받을 수 있어요.</p>
       ${r === "t" && !auth.ok ? `<div class="banner warn">${icb("lock")}<span>새 수업을 만들 권한이 없어서 <b>이미 있는 내 수업</b>만 고를 수 있어요.</span></div>` : ""}
+      <div class="sec-title" style="margin-top:4px">무슨 수업인가요?</div>
       <div class="card">
         <div class="field"><label>수업 종류</label>
           <select id="qk-class" onchange="App.ccClass('${r}', this.value)">
             ${classes.map((x) => opt(x.id, `${esc(x.title)} · ${x.kind === "private" ? "개인 1:1" : `그룹 ${x.capacity}명`}`, x.id === U.classId)).join("")}
             ${auth.ok ? opt("new", "＋ 새 수업 만들기", isNew) : ""}
           </select>
+          ${auth.ok ? (isNew
+            ? (classes.length ? `<button type="button" class="btn ghost sm" style="margin-top:8px" onclick="App.ccClass('${r}','${classes[0].id}')">기존 수업에서 고르기</button>` : "")
+            : `<button type="button" class="btn ghost sm" id="qk-new" style="margin-top:8px" onclick="App.ccClass('${r}','new')">＋ 새 수업 만들기</button>`) : ""}
           ${r === "c" && ccChosenT(r) ? `<div class="hint"><b>${esc(ccChosenT(r).name)}</b> 선생님 수업만 보여요 — 1단계에서 고른 기준이에요.</div>` : ""}
           ${c ? `<div class="hint">${esc(tName(c.teacherId))} 선생님 · ${t12text(c.scheduleLabel)} · ${eligLabel(c)}</div>`
               : `<div class="hint">새 수업을 만들면서 첫 수업까지 한 번에 만들어요.</div>`}</div>
@@ -4288,7 +4416,7 @@
       <div class="sec-title">회원을 어떻게 채울까요?</div>
       <div class="card">
         <div class="fill-opts" role="radiogroup" aria-label="회원을 어떻게 채울까요?" id="cc-fill">
-          ${fillOpt("assign", "회원 지정해서 바로 예약", "회원을 골라 바로 예약해요. 예약하면 회원에게 바로 알림이 가요.")}
+          ${fillOpt("assign", "회원 골라서 바로 예약", "회원을 골라 바로 예약해요. 예약하면 회원에게 바로 알림이 가요.")}
           ${fillOpt("open", "자리 열어두고 신청 받기", "자리만 열어둬요. 회원이 «수업 예약»에서 신청하면 자리가 채워져요.")}
         </div>
         <div class="divider"></div>
@@ -4300,11 +4428,8 @@
         ${(isNew ? U.sched === "fixed" : c && c.schedule === "fixed") ? `<div class="hint">회원을 지정하면 <b>이 날 한 번만</b> 수업이 생겨요. 매주 계속 열려면 위에서 «자리 열어두고 신청 받기»를 골라 주세요.</div>` : ""}
         <button class="btn primary" onclick="App.ccSubmit('${r}')">${isNew ? "수업 만들고 바로 예약" : "바로 예약됨"}</button>` : `
         ${c && r === "t" && !auth.ok ? `<div class="field"><label>예약 가능 회원</label><div class="hint">${eligLabel(c)} — 이 수업의 설정 그대로 자리를 열어요. 자격 변경은 개설 권한이 있어야 해요.</div></div>` : `
-        <div class="field"><label>예약 가능 회원</label><div class="seg" id="nc-elig">
-          <button class="${U.elig === "pass" ? "on" : ""}" data-v="pass" onclick="App.ccSeg('${r}',this,'elig')">멤버십 보유자</button>
-          <button class="${U.elig === "list" ? "on" : ""}" data-v="list" onclick="App.ccSeg('${r}',this,'elig')">회원 지정</button>
-          <button class="${U.elig === "both" ? "on" : ""}" data-v="both" onclick="App.ccSeg('${r}',this,'elig')">혼합</button></div>
-          <div class="hint">그룹수업도 특정 회원만 지정할 수 있어요.${c ? ` 이 설정을 바꾸면 «${esc(c.title)}» 수업 전체에 적용돼요.` : ""}</div></div>
+        <div class="field"><label>예약 가능 회원</label>${eligSegHtml("nc-elig", U.elig, `App.ccSeg('${r}',this,'elig')`)}
+          ${c ? `<div class="hint">이 설정을 바꾸면 «${esc(c.title)}» 수업 전체에 적용돼요.</div>` : ""}</div>
         ${eligExtraHtml("nc", c, r, U.elig)}`}
         ${repOk ? "" : `<button class="btn primary" onclick="App.ccSubmit('${r}')">${isNew ? "수업 만들고 자리 열기" : "자리 열고 신청 받기"}</button>`}`}
       </div>
@@ -4535,14 +4660,18 @@
   // [구역 18] 선생님 보고·정산 화면
   //   🧮순수: unitGroups. 실지급은 샐리 몫 — 여기선 «정산 대상 금액»까지만 말한다.
   // ═══════════════════════════════════════════════════════════════════════════════
-  const tReportNeedN = () => tSlots().filter(slotNeedsReport).length + (DB.policy.methodQr ? DB.reports.filter((r) => r.status === "pending" && rMine(r)).length : 0);
+  // v2.77 (선생님 I5): «처리 필요» = 내가 누를 것만 — 보고할 수업 + 의견을 아직 안 보낸 이의(+ QR로만 확인받는 센터의 확인 기다림)
+  const tQrOnly = () => DB.policy.methodQr && !DB.policy.methodApp;
+  const tReportNeedN = () => tSlots().filter(slotNeedsReport).length + tDispOpen().filter((r) => !r.teacherNote).length
+    + (tQrOnly() ? DB.reports.filter((r) => r.status === "pending" && rMine(r)).length : 0);
   function vTReport() {
     // v2.29 §A4 (U5): 인박스의 «대기 중 / 처리됨» 문법을 이식 — 처리 필요 = 지금 내가 그 행에서 누를 수 있는
     // 액션이 있는 행. 나머지는 처리됨 안에서 «진행 중»(아직 상태 미확정)과 «기록»(완전 종결)으로 나눈다.
     const auto = DB.policy.autoConfirmHours;
     const qrOn = DB.policy.methodQr;
     const needSlots = tSlots().filter(slotNeedsReport).sort((x, y) => (y.date + y.time).localeCompare(x.date + x.time));
-    const isNeed = (r) => r.status === "pending" && qrOn;
+    // v2.77 (선생님 I5): 앱 확인도 되는 센터면 «확인 기다림»은 회원 몫 — «진행 중»으로 내리고 QR 버튼은 거기 둔다
+    const isNeed = (r) => (r.status === "pending" && tQrOnly()) || (r.status === "disputed" && !r.teacherNote);
     const mineR = DB.reports.filter(rMine); // v2.58 QA: 다른 선생님 보고가 섞이지 않게(남의 수업 QR 발급 차단)
     const need = mineR.filter(isNeed);
     const rest = mineR.filter((r) => !isNeed(r));
@@ -4556,6 +4685,10 @@
         <div class="muted small mt4">${r.slotId ? slotDesc(slot(r.slotId)) : r.desc}</div>${subHtml(bd)}${action || ""}</span></div>`;
     };
     const qrBtn = (r) => `<div class="btn-row"><button class="btn sm ghost" onclick="App.qrStart('${r.id}')">현장 QR 확인 (회원 폰 스캔)</button></div>`;
+    // v2.77 P4: 이의 줄 — 회원 말·내 의견 나란히 + «내 의견 보내기»(판단은 센터)
+    const dispAct = (r) => `${dispVoicesHtml(r, "t")}<div class="btn-row"><button class="btn sm ${r.teacherNote ? "ghost" : "primary"}" onclick="App.tDispNoteAsk('${r.id}')">${r.teacherNote ? "의견 고쳐 보내기" : "내 의견 보내기"}</button></div>
+      <div class="muted small mt4">센터가 두 말을 보고 정해요 · 그동안 이 수업 수업료는 잠시 빠져요</div>`;
+    const actOf = (r) => (r.status === "disputed" ? dispAct(r) : r.status === "pending" && qrOn ? qrBtn(r) : "");
     const srow = (sl) => `<div class="tl-item"><span class="grow"><b>${attendeeNames(sl.id).join(", ") || "참석자"}</b> <span class="badge b-warn">보고 필요</span>
       <div class="muted small mt4">${slotDesc(sl)}</div>
       <div class="row-sub">수업이 끝났어요 · 수업 끝 보고를 해야 회원 확인·정산으로 넘어가요</div>
@@ -4564,10 +4697,10 @@
     const rTxt = (r) => `${esc(r.member)} ${r.slotId ? slotDesc(slot(r.slotId)) : (r.desc || "")} ${rpBadge(r).label} ${r.label || ""}`;
     const newest = (x, y) => (y.date || "").localeCompare(x.date || "");
     const needItems = needSlots.map((sl) => ({ txt: `${attendeeNames(sl.id).join(" ")} ${slotDesc(sl)}`, date: sl.date, html: srow(sl) }))
-      .concat(need.map((r) => ({ txt: rTxt(r), date: rpDate(r) || "", html: row(r, qrBtn(r)) }))).sort(newest);
+      .concat(need.map((r) => ({ txt: rTxt(r), date: rpDate(r) || "", html: row(r, actOf(r)) }))).sort(newest);
     const cats = [
       { k: "need", label: "처리 필요", items: needItems, empty: "지금 처리할 보고가 없어요." },
-      { k: "prog", label: "진행 중", items: inprog.map((r) => ({ txt: rTxt(r), date: rpDate(r) || "", html: row(r) })).sort(newest),
+      { k: "prog", label: "진행 중", items: inprog.map((r) => ({ txt: rTxt(r), date: rpDate(r) || "", html: row(r, actOf(r)) })).sort(newest),
         empty: "진행 중인 보고가 없어요." },
       { k: "rec", label: "기록", rec: true, items: recs.map((r) => ({ txt: rTxt(r), date: rpDate(r) || "", html: row(r) })).sort(newest),
         empty: "아직 기록이 없어요." },
@@ -4601,7 +4734,10 @@
     const p = l.passId ? pass(l.passId) : null;
     return !!(p && p.listPrice != null && l.unitPrice < Math.floor(p.listPrice / p.total));
   }
-  const lineRowHtml = (l) => `<div class="pd-row"><span class="grow"><b>${esc(l.member)}</b> <span class="muted small">${esc(l.desc)}</span>
+  // v2.77 (선생님 I10): 명세 줄은 날짜순 + 모든 줄 «12/1 (화) 오전 11:00 수업명» — desc(표시용 옛 문자열)엔 시간이 빠진 줄이 있었다
+  const lineWhenText = (l) => (l.lessonDate ? `${dlabel(l.lessonDate)}${l.lessonTime ? ` ${t12(l.lessonTime)}` : ""}${l.classTitle ? ` ${esc(l.classTitle)}` : ""}` : esc(l.desc || ""));
+  const lineByWhen = (a, b) => `${a.lessonDate || ""}${a.lessonTime || ""}`.localeCompare(`${b.lessonDate || ""}${b.lessonTime || ""}`);
+  const lineRowHtml = (l) => `<div class="pd-row"><span class="grow"><b>${esc(l.member)}</b> <span class="muted small">${lineWhenText(l)}</span>
       <div class="muted small">${l.passName || "멤버십"}${lineDisc(l) ? ' · <span class="pd-disc">할인 구매</span>' : ""} · ${methodLabel(l.method)}${l.status === "held" ? " · 이의 확인 중" : ""}</div></span>
     <span class="pd-price">${won(l.unitPrice)}</span></div>`;
   function linesDetailHtml(elig, held) {
@@ -4609,8 +4745,8 @@
     const groups = unitGroups(elig);
     return `<details class="pd"><summary>수업별 단가 명세 · ${elig.length}회${groups.length > 1 ? ` <span class="badge b-rose">회당 금액이 ${groups.length}가지예요</span>` : ""}</summary>
       <div class="pd-note">회당 단가는 각 회원이 <b>구매한 시점의 가격</b>(실구매가÷총횟수) 기준이에요 — 같은 상품이라도 등록 시기·할인에 따라 달라요.</div>
-      ${groups.map(([u, ls]) => `<div class="pd-group"><div class="pd-ghead">회당 <b>${won(u)}</b> × ${ls.length}회 = <b>${won(u * ls.length)}</b></div>${ls.map(lineRowHtml).join("")}</div>`).join("")}
-      ${(held || []).length ? `<div class="pd-group"><div class="pd-ghead pd-held">이의 확인 중 ${held.length}건 — 집계·전송에서 빠져요</div>${held.map(lineRowHtml).join("")}</div>` : ""}
+      ${groups.map(([u, ls]) => `<div class="pd-group"><div class="pd-ghead">회당 <b>${won(u)}</b> × ${ls.length}회 = <b>${won(u * ls.length)}</b></div>${ls.slice().sort(lineByWhen).map(lineRowHtml).join("")}</div>`).join("")}
+      ${(held || []).length ? `<div class="pd-group"><div class="pd-ghead pd-held">이의 확인 중 ${held.length}건 — 집계·전송에서 빠져요</div>${held.slice().sort(lineByWhen).map(lineRowHtml).join("")}</div>` : ""}
     </details>`;
   }
   // ══ v2.65 조정 라인 명세 (설계서① 1장 «화면 표기») ══
@@ -4646,11 +4782,16 @@
     const amount = elig.reduce((a, l) => a + l.unitPrice, 0);
     const ns = noshowFinals(DB.me.teacher).filter((r) => inYm(rpDate(r)));
     const nsAmt = rewardOn() ? ns.reduce((a, r) => a + noshowAmt(r), 0) : 0;
+    // v2.77 선생님 I7: 여러 센터에서 일하면 합계 아래에 센터별 금액 — 어느 센터 수업료인지 대조할 수 있게
+    const tMid = (DB.teachers.find((x) => x.id === DB.me.teacher) || {}).memberId;
+    const myCtrs = [...new Set(DB.affils.filter((a) => a.memberId === tMid && a.role === "teacher" && a.status === "active").map((a) => a.centerId))];
+    const byCtr = myCtrs.length > 1 ? myCtrs.map((cid) => [centerNameOf(cid), elig.filter((l) => slineCenter(l) === cid).reduce((a, l) => a + l.unitPrice, 0)]) : [];
     const pushedN = elig.filter((l) => l.pushed).length; // v2.71 [C]: «보내면 뭐가 되는지»를 선생님 쪽에서도 보여준다
     return shell("t", "내 정산", `
       ${monthNav(sel, "te")}
       <div class="card"><div class="muted small">${y}년 ${m}월 · 수강 확인 완료분</div>
         <div class="big mt4">${won(amount + nsAmt + adjAmt)}</div>
+        ${byCtr.length ? `<div class="ctr-sum mt4"><span class="muted">센터별 수업료</span>${byCtr.map(([n, a]) => `<span><span class="ctr-tag">${esc(n)}</span> ${won(a)}</span>`).join("")}</div>` : ""}
         <div class="muted small mt4">확인된 수업 ${elig.length}회 × 회당 단가 (멤버십 구매가 기준)${nsAmt ? ` + 결석(노쇼) 보상` : ""}${adjAmt ? ` · 조정 ${adjAmt > 0 ? "+" : ""}${won(adjAmt)}` : ""}</div>
         <div class="divider"></div>
         <div class="row" style="justify-content:space-between"><span class="muted">앱·QR 확인</span><b>${elig.length - auto}회</b></div>
@@ -4761,13 +4902,13 @@
       <div class="field"><label>수업 종류 <span class="badge b-rose">필수</span></label><div class="seg" id="np-kind">
         <button type="button" data-v="group" onclick="App.seg(this)">그룹수업</button>
         <button type="button" data-v="private" onclick="App.seg(this)">개인수업 (1:1)</button></div>
-        <div class="hint">아직 고르지 않았어요. 1:1·1:1 상품이면 «개인수업»을 골라 주세요.</div></div>
+        <div class="hint">아직 고르지 않았어요. 1:1 상품이면 «개인수업»을 골라 주세요.</div></div>
       <div class="field"><label>횟수 / 가격 (원)</label><div class="row">
         <input type="number" id="np-sessions" placeholder="예: 10" min="1" style="width:100%"><input type="number" id="np-price" placeholder="예: 500000" min="0" style="width:100%"></div></div>
       <div class="field"><label for="np-days">유효기간 (일)</label><input type="number" id="np-days" placeholder="예: 90" min="1">
         <label class="check mt8"><input type="checkbox" id="np-nodays"> 유효기간 없음 — 횟수 소진 시까지</label></div>
       ${/* v2.76 M10: 상품↔수업 연결 입구 4곳 → 상품 카드·홈 카드 2곳(이름 «들을 수 있는 수업»). 새 상품 창의 수업 체크칸은 뺐다 — 만든 뒤 상품 카드에서 고른다. */ ""}
-      <p class="muted small">들을 수 있는 수업은 상품을 만든 뒤 상품 카드의 «들을 수 있는 수업 고르기»에서 정해요.</p>
+      <p class="muted small">들을 수 있는 수업을 고르면 회원이 바로 예약할 수 있어요 — 상품을 만든 뒤 상품 카드의 «들을 수 있는 수업 고르기»에서 골라 주세요.</p>
       <div class="btn-row"><button type="button" class="btn ghost" onclick="App.closeModal()">닫기</button>
         <button type="button" class="btn primary" onclick="App.createProduct()">상품 만들기</button></div>`;
   }
@@ -4796,15 +4937,17 @@
       ${p0 ? `      <div class="card">
         <div class="field"><label>회원</label>${pickerHtml("sell-mem", { multi: false, pool: centerMembers(DB.center.id), // v2.76 M11: 기본은 지금 멤버십이 있는 회원만, 나머지는 «다른 사람 찾기»
           usable: (m) => passesOf(m.id).some((p) => passUsable(p) && passCenter(p) === DB.center.id), usableLabel: "지금 멤버십이 있는 회원" })}</div>
+        ${/* v2.77 (센터 I8): 상품이 미리 골라져 있어 다른 상품을 팔고도 PT 10회로 등록되던 것 — 비워 두고 고르게 + 등록 전 확인 창 */ ""}
         <div class="field"><label for="sell-prod">상품</label><select id="sell-prod" onchange="App.sellProd(this.value)">
+          <option value="" selected>상품을 골라 주세요</option>
           ${sellable.map((p) => `<option value="${p.id}">${esc(p.name)} · 정가 ${won(p.price)}</option>`).join("")}</select>
           ${unlinkedN ? `<div class="hint">수업에 연결되지 않은 상품 ${unlinkedN}개도 팔 수는 있지만, 회원이 예약하려면 상품 카드의 «들을 수 있는 수업 고르기»가 필요해요.</div>` : ""}</div>
-        <div class="field"><label for="sell-price">실구매가 (원)</label><input type="number" id="sell-price" min="0" value="${p0.price}" oninput="App.sellPreview()">
-          <div class="hint" id="sell-unit">${sellUnitText(p0, p0.price)}</div></div>
+        <div class="field"><label for="sell-price">실구매가 (원)</label><input type="number" id="sell-price" min="0" value="" placeholder="상품을 고르면 정가가 들어가요" oninput="App.sellPreview()">
+          <div class="hint" id="sell-unit">상품을 고르면 회당 금액이 보여요.</div></div>
         ${/* v2.65: 부가세 «제외» 센터만 결제수단을 받는다 — «포함» 센터는 정산에 안 쓰므로 입력 부담을 없앤다(설계서① 2장). */ ""}
         ${vatExcluded() ? `<div class="field"><label>결제수단</label>
           <div class="row"><select id="sell-pm1" onchange="App.sellPreview()"><option value="card">카드</option><option value="cash">현금/계좌이체</option></select>
-            <input type="number" id="sell-pa1" min="0" value="${p0.price}" oninput="App.sellPreview()" style="width:100%"></div>
+            <input type="number" id="sell-pa1" min="0" value="" oninput="App.sellPreview()" style="width:100%"></div>
           <label class="check mt4"><input type="checkbox" id="sell-pr1" onchange="App.sellPreview()"> 현금영수증 발행 (현금/계좌이체일 때)</label>
           <div class="row mt8"><select id="sell-pm2" onchange="App.sellPreview()"><option value="">나눠서 결제 안 함</option><option value="card">카드</option><option value="cash">현금/계좌이체</option></select>
             <input type="number" id="sell-pa2" min="0" value="0" oninput="App.sellPreview()" style="width:100%"></div>
@@ -4816,7 +4959,7 @@
       </div>` : `<div class="card flat mb-empty"><div class="em">${IC.empty}</div>
         <p class="muted mt8">아직 상품이 없어서 판매할 게 없어요.<br>위 «새 상품 만들기»로 첫 상품을 만들면 바로 여기서 회원에게 등록할 수 있어요.</p>
         ${cProducts().length ? "" : `<button class="btn primary mt12" onclick="App.newProductAsk()">첫 상품 만들기</button>`}</div>`}
-      <p class="muted small">이미 판매된 멤버십은 구매한 시점의 조건 그대로 보존돼요.</p>
+      <p class="muted small">상품을 바꿔도 이미 판매된 멤버십은 산 때 조건 그대로예요.</p>
       <button class="btn ghost" onclick="location.hash='#/c/passes'">판매된 멤버십 관리 (환불 · 일시정지 · 결제정보) ›</button>
       </div></div>`, { back: true });
   }
@@ -4901,7 +5044,7 @@
         // 🔴2,600건 규모다 — html 을 «함수»로 넘겨 cap 이후에만 조립한다(위 fltOutHtml 참조).
         const it = (p) => ({ txt: `${esc(memberName(p.memberId))} ${esc(p.name)}`, date: null, html: () => row(p) });
         const W = (rows) => `<div class="card flat">${rows}</div>`;
-        return fltHtml("c-passes", { dated: false, ph: "회원 이름·멤버십 이름 검색", cap: 40,
+        return fltHtml("c-passes", { dated: false, ph: "회원 이름·멤버십 이름 검색", cap: 40, qAll: "all",
           cats: [
             { k: "frozen", label: "일시정지", empty: "일시정지 중인 멤버십이 없어요.", wrap: W, items: all.filter(isFrozen).map(it) },
             { k: "refunded", label: "환불 이력", empty: "환불 이력이 없어요.", wrap: W, items: all.filter((p) => refundsOf(p.id).length).map(it) },
@@ -5077,7 +5220,20 @@
     const gate = !!(st.opts.byPass && st.opts.eligFor);
     const cantN = gate ? all0.filter((r) => !r.p).length : 0;
     const all = gate && !st.showAll ? all0.filter((r) => r.p) : all0;
+    // v2.77 (선생님 I15): 같은 회원이 멤버십마다 여러 줄로 나오던 것 — 회원 한 줄 + «쓸 멤버십» 칩(누른 칩이 곧 차감 대상, A안 그대로)
+    const byM = {};
+    if (st.opts.byPass) all.forEach((r) => { if (r.p) (byM[r.m.id] = byM[r.m.id] || []).push(r); });
+    const seen = new Set();
     const rows = all.slice(0, st.shown).map((r) => {
+      const grp = st.opts.byPass && r.p && byM[r.m.id].length > 1 ? byM[r.m.id] : null;
+      if (grp) {
+        if (seen.has(r.m.id)) return "";
+        seen.add(r.m.id);
+        const ctr = (p) => (isMultiCenterTeacher() ? `${centerNameOf(passCenter(p))} · ` : "");
+        return `<div class="pk-row pk-grp${grp.some((x) => st.sel.has(x.key)) ? " on" : ""}"><span class="grow"><b>${esc(r.m.name)}</b> <span class="muted small">${r.m.phone}</span>
+          <div class="muted small">쓸 멤버십을 골라 주세요</div>
+          <div class="chips mt4">${grp.map((x) => `<button type="button" class="chip sm${st.sel.has(x.key) ? " on" : ""}" aria-pressed="${st.sel.has(x.key)}" onclick="App.pkToggle('${id}','${x.key}')">${ctr(x.p)}${esc(x.p.name)} · 남은 ${x.p.remaining}회</button>`).join("")}</div></span></div>`;
+      }
       const on = st.sel.has(r.key);
       const blocked = gate && !r.p;
       const sub = st.opts.byPass ? pkRowSub(r, st)
@@ -5106,7 +5262,10 @@
         : '<span class="muted small">아래에서 검색해 회원을 선택해 주세요.</span>';
     }
     const chips = [...st.sel].map((k) => `<button class="chip on sm" onclick="App.pkToggle('${id}','${k}')">${pkChipLabel(st, k)} ✕</button>`).join("");
-    return `<span class="pk-count">선택 ${st.sel.size.toLocaleString("ko-KR")}${st.opts.byPass ? "건" : "명"}</span>${chips || '<span class="muted small">선택된 회원이 없어요.</span>'}`;
+    // v2.77 (센터 I21): 멤버십 없는 회원을 고르면 그 자리에서 알려 준다(막지는 않음 — 멤버십이 생기면 바로 신청할 수 있게)
+    const noPass = st.opts.usable && !st.opts.byPass ? [...st.sel].map(member).filter((m) => m && !st.opts.usable(m)) : [];
+    const warn = noPass.length ? `<div class="pk-warn">${ici("alert")}<span>${noPass.slice(0, 3).map((m) => `${esc(m.name)}님`).join(", ")}${noPass.length > 3 ? ` 외 ${noPass.length - 3}명` : ""}은 쓸 멤버십이 없어요 — 멤버십이 생기기 전엔 신청해도 예약되지 않아요.</span></div>` : "";
+    return `${warn}<span class="pk-count">선택 ${st.sel.size.toLocaleString("ko-KR")}${st.opts.byPass ? "건" : "명"}</span>${chips || '<span class="muted small">선택된 회원이 없어요.</span>'}`;
   }
   // v2.61: A안은 행 수가 «멤버십 수»라 «총 N명»만으론 목록 길이를 설명하지 못한다 — 두 수를 같이 적는다.
   function pkTotalLabel(st) {
@@ -5116,8 +5275,8 @@
     const m = rows.toLocaleString("ko-KR");
     // 수업이 이미 정해졌으면 센터도 이미 정해진 것 — «고르면 그 센터 수업이 된다»고 말하면 거짓말이 된다
     return st.opts.eligFor
-      ? `총 ${n}명 · 이 수업에 쓸 수 있는 멤버십 ${m}건 — 멤버십마다 한 줄이에요.`
-      : `총 ${n}명 · 멤버십 ${m}건 — 멤버십마다 한 줄이에요. 고르면 그 멤버십의 센터 수업으로 만들어져요.`;
+      ? `총 ${n}명 · 이 수업에 쓸 수 있는 멤버십 ${m}건 — 멤버십이 여럿인 회원은 쓸 멤버십을 골라요.`
+      : `총 ${n}명 · 멤버십 ${m}건 — 멤버십이 여럿인 회원은 쓸 멤버십을 골라요. 고른 멤버십의 센터 수업으로 만들어져요.`;
   }
   // v2.76: 멤버십 필터는 기본 선택 상자 대신 «멤버십: 전체 ▾» 버튼 + 펼침 칩
   function pkProdHtml(id, st) {
@@ -5219,7 +5378,10 @@
   function fltOutHtml(key) {
     const st = fltUI[key];
     if (!st) return "";
-    const cat = fltCat(st);
+    let cat = fltCat(st);
+    // v2.77 (센터 I7): «일시정지» 칸이 열린 채 이름을 치면 그 칸 안에서만 찾아 «없어요»가 나오던 것 — qAll 이면 검색은 늘 전체에서
+    const qAllCat = st.opts.qAll && st.q.trim() && cat.k !== st.opts.qAll ? (st.opts.cats || []).find((c) => c.k === st.opts.qAll) : null;
+    if (qAllCat) cat = qAllCat;
     const all = cat.items || [];
     const list = fltToolsOn(st) ? all.filter((it) => fltMatch(st, it)) : all;
     const rev = fltReversed(st);
@@ -5241,10 +5403,11 @@
     const cap = cat.cap || st.opts.cap || 0;
     const shown = cap && list.length > cap ? list.slice(0, cap) : list;
     const rows = shown.map((it) => (typeof it.html === "function" ? it.html() : it.html)).join("");
+    const qAllNote = qAllCat ? `<p class="muted small" style="margin:0 2px 8px">«${esc(st.q.trim())}» — 칸과 상관없이 전체에서 찾았어요</p>` : "";
     const capNote = shown.length < list.length
       ? `<p class="muted small mt8">${list.length.toLocaleString("ko-KR")}건 중 <b>${shown.length.toLocaleString("ko-KR")}건</b>만 보여드려요 — 위 검색창에 회원 이름이나 멤버십 이름을 넣으면 바로 찾을 수 있어요.</p>` : "";
     return `${cat.head || ""}<div class="flt-cnt">${list.length}건${list.length !== all.length ? ` <span style="font-weight:600">/ 전체 ${all.length}건</span>` : ""}</div>
-      ${cat.wrap ? cat.wrap(rows) : `<div class="card flat">${rows}</div>`}
+      ${qAllNote}${cat.wrap ? cat.wrap(rows) : `<div class="card flat">${rows}</div>`}
       ${capNote}
       ${undatedNote}
       ${cat.note ? `<p class="muted small mt8">${esc(cat.note)}</p>` : ""}`;
@@ -5346,7 +5509,7 @@
       <div class="field" id="${prefix}-prod-wrap"${mode === "list" ? ' style="display:none"' : ""}><label>이 수업을 들을 수 있는 상품</label>
         <div class="chips" id="${prefix}-prods">${cProducts().map((p) => `<button class="chip${selP.includes(p.id) ? " on" : ""}" data-v="${p.id}" onclick="App.chip(this)">${esc(p.name)}</button>`).join("")}</div>
         <div class="hint">고른 상품의 멤버십을 가진 회원만 예약할 수 있어요.${role === "c" ? ` <a href="#/c/products" style="font-weight:700">상품 관리 ›</a>` : ""}</div></div>
-      <div class="field" id="${prefix}-mem-wrap"${mode === "pass" ? ' style="display:none"' : ""}><label>지정 회원${scoped ? ' <span class="badge b-rose">내 지정범위 적용</span>' : ""}</label>
+      <div class="field" id="${prefix}-mem-wrap"${mode === "pass" ? ' style="display:none"' : ""}><label>내가 고른 회원${scoped ? ' <span class="badge b-rose">내 지정범위 적용</span>' : ""}</label>
         ${(() => { // v2.76 M11·D15·E15: 기본은 «이 센터 멤버십이 있는 회원»만 + «다른 사람 찾기». 수정 화면은 «지정 N명 · 바꾸기 ›» 한 줄로 접어 둔다.
           const id = prefix + "-mems";
           const usable = (m) => passesOf(m.id).some((p) => passUsable(p) && eCids.includes(passCenter(p)));
@@ -5564,10 +5727,7 @@
       <div class="card">
         <div class="field"><label for="ec-title">수업명</label><input type="text" id="ec-title" value="${c.title.replaceAll('"', "&quot;")}"></div>
         ${c.kind === "group" ? `<div class="field"><label for="ec-cap">정원</label><input type="number" id="ec-cap" value="${c.capacity}"><div class="hint">기존 예약 인원 미만으로는 줄일 수 없어요.</div></div>` : ""}
-        <div class="field"><label>예약 가능 회원</label><div class="seg" id="ec-elig">
-          <button${c.eligibility === "pass" ? ' class="on"' : ""} data-v="pass" onclick="App.segElig(this,'ec')">멤버십 보유자</button>
-          <button${c.eligibility === "list" ? ' class="on"' : ""} data-v="list" onclick="App.segElig(this,'ec')">회원 지정</button>
-          <button${c.eligibility === "both" ? ' class="on"' : ""} data-v="both" onclick="App.segElig(this,'ec')">혼합</button></div></div>
+        <div class="field"><label>예약 가능 회원</label>${eligSegHtml("ec-elig", c.eligibility, "App.segElig(this,'ec')")}</div>
         ${eligExtraHtml("ec", c, role)}
         <button class="btn primary" onclick="App.updateClass('${c.id}','${role}')">수정 저장</button>
         <div class="hint mt8">종류(그룹/개인)·일정 방식은 기존 예약 보호를 위해 수정할 수 없어요. 필요하면 수업을 그만하고 새로 만들어 주세요.</div>
@@ -5701,6 +5861,13 @@
         <div class="muted mt4">${dlabel(s.date)}${holiTag(s.date)} ${slotSpanLabel(s)} · ${slotTeacherName(s)} 선생님${subTag(s)}</div>
         <div class="mt8">${slotStateBadge(s)}
         <span class="badge b-blue">${seats.length}/${c.capacity}명</span>${w.length ? `<span class="badge b-warn">대기 ${w.length}명</span>` : ""}${ov.length ? `<span class="badge b-danger">시간 겹침 ${ov.length}건</span>` : ""}${recurBadge(s)}</div></div>
+      ${(() => { // v2.77 센터 I2③: 쉬기·그만하기·취소 알림이 회원에게 닿았는지 — 보낸 수·확인한 수
+        if (s.status !== "canceled") return "";
+        const as = (DB.alerts || []).filter((a) => a.slotId === s.id && OFF_KINDS.includes(a.kind));
+        if (!as.length) return "";
+        const acked = as.filter((a) => a.ack).length;
+        return `<div class="banner">${icb("bell")}<span>${s.offBy === "teacher" ? `${esc(slotTeacherName(s))} 선생님이 쉬었어요 · ` : ""}회원 <b>${as.length}명</b>에게 알림이 갔어요 · <b>${acked}명</b> 확인했어요</span></div>`;
+      })()}
       ${recurSlotHtml(s, "c")}
       ${!recurOf(s) && s.status === "scheduled" && !isPast(s) ? `<div class="card"><div class="btn-row"><button class="btn sm ghost" onclick="App.recurSkipAsk('${s.id}','c')">이 회차 쉬기</button></div></div>` : ""}
       ${subPanelHtml(s)}
@@ -5708,7 +5875,7 @@
       <div class="sec-title">예약자</div>
       <div class="card flat">${seats.length ? seats.map((b) => {
         const bd = bkBadge(b, b.status === "booked" && isPast(s));
-        return `<div class="slot"><span class="grow"><b>${seatNameHtml(b)}</b><div class="muted small">${pass(b.passId) ? pass(b.passId).name : "멤버십 미연결"}</div>${subHtml(bd)}</span>
+        return `<div class="slot"><span class="grow"><b>${seatNameHtml(b)}</b><div class="muted small">${pass(b.passId) ? pass(b.passId).name : "쓸 멤버십이 아직 안 정해졌어요"}</div>${subHtml(bd)}</span>
           <span class="badge ${bd.badge}">${bd.label}</span>
           ${b.status === "booked" && s.status === "scheduled" && !isPast(s) ? `<button class="btn sm ghost" onclick="App.centerCancelAsk('${b.id}')">취소</button>` : ""}</div>`;
       }).join("") : `<p class="muted">예약자가 없어요.</p>`}</div>
@@ -5765,7 +5932,7 @@
     const row = (r) => {
       const bd = rpBadge(r);
       return `<div class="tl-item"><span class="grow"><b>${esc(r.member)}</b> <span class="badge ${bd.badge}">${bd.label}</span>
-        <div class="muted small mt4">${r.slotId ? slotDesc(slot(r.slotId)) : r.desc}</div>${subHtml(bd)}${actions(r)}</span></div>`;
+        <div class="muted small mt4">${r.slotId ? slotDesc(slot(r.slotId)) : r.desc}</div>${subHtml(bd)}${r.status === "disputed" || r.teacherNote || r.centerNote ? dispVoicesHtml(r, "c") : ""}${actions(r)}</span></div>`;
     };
     // ══ v2.39 E (형 지시 08-21): 확인 기록은 무한히 쌓인다 — 카테고리(처리 필요 / 진행 중 / 기록)를 먼저 고르게 한다. ══
     // 3분류 자체는 v2.29 §A4가 정한 구성 그대로다. 바꾸는 건 «한 번에 보여주는 양»뿐이다.
@@ -6106,7 +6273,9 @@
         <div class="cs-total">${won(sumAmt)}</div>
         ${sumElig ? `<div class="cs-push">${sumUnpushed
           ? `${sumPushed ? `${icb("link")}<span>급여 계산(샐리)에 보낸 <b>${sumPushed}회</b> · 아직 안 보낸 <b>${sumUnpushed}회</b>가 남았어요.</span>` : `${icb("clock")}<span>아직 급여 계산(샐리)으로 보내지 않았어요 — 확정 <b>${sumUnpushed}회</b>.</span>`}`
-          : `${icb("link")}<span><b>${monthWord} 확정분 ${sumPushed}회를 모두 급여 계산(샐리)으로 보냈어요.</b> 더 보낼 수업이 없어요.</span>`}</div>` : ""}
+          : monthDaysLeft(ym) > 0
+            ? `${icb("link")}<span><b>지금까지 확정분 ${sumPushed}회는 다 보냈어요.</b> ${dlabel(addDays(DB.TODAY, 1))} 이후 수업은 확정되면 여기 다시 떠요.</span>`
+            : `${icb("link")}<span><b>${monthWord} 확정분 ${sumPushed}회를 모두 급여 계산(샐리)으로 보냈어요.</b> 더 보낼 수업이 없어요.</span>`}</div>` : ""}
         ${sendables.length ? (sallyLinked()
           ? `<button class="btn primary mt12" onclick="App.sallyPushAllAsk()">전체 ${allN}회${allExtra ? ` + ${allExtra}건` : ""} 한 번에 급여 계산으로 보내기 (샐리)</button>
              <div class="muted small mt4">선생님 ${sendables.length}명분을 한 번에 보내요. 선생님별로 따로 보내려면 아래 카드의 버튼을 쓰세요.</div>`
@@ -6218,7 +6387,7 @@
         <div class="toggle-row"><span><div class="tl">취소 기한</div><div class="td">기한 지나 취소하면 횟수 차감</div></span>
           ${polSelect("App.setCancelHours(this.value)", CANCEL_HOURS, P.cancelHours)}</div>
         <div class="toggle-row"><span><div class="tl">결석(노쇼) 시 횟수 차감</div><div class="td">끄면 결석(노쇼)여도 횟수를 차감하지 않아요</div></span>${polSw("noshowDeduct", P.noshowDeduct)}</div>
-        <div class="toggle-row"><span><div class="tl">결석(노쇼) 처리</div><div class="td">선생님이 결석(노쇼)을 보고하면 회원에게 알림이 가요. 아래 이의 기간 안에 이의가 없으면 자동 확인되고 횟수가 차감돼요. 이의가 들어온 건만 센터가 판단해요.</div></span>
+        <div class="toggle-row"><span><div class="tl">결석(노쇼) 처리</div><div class="td">선생님이 결석(노쇼)을 보고하면 회원에게 알림이 가요. 이의 기간(지금 ${P.disputeDays}일) 안에 이의가 없으면 자동 확인되고 횟수가 차감돼요. 이의가 들어온 건만 센터가 판단해요. <a href="#/c/policy/confirm" style="font-weight:700">이의 기간은 수강 확인에서 바꿔요 ›</a></div></span>
           ${polSelect("App.setNoshowActor(this.value)", NOSHOW_ACTOR, P.noshowActor)}</div>
       </div>`;
       },
@@ -6358,16 +6527,20 @@
           const ps = DB.passes.filter((p) => passCenter(p) === DB.center.id && centerMemberSet(DB.center.id).has(p.memberId)); const fz = ps.filter(isFrozen).length;
           return row("#/c/passes", "판매된 멤버십 (환불·정지)", `판매된 멤버십 ${ps.length.toLocaleString("ko-KR")}건${fz ? ` · 일시정지 ${fz}건` : ""} — 환불·일시정지·결제정보 수정`); })()}
         ${row("#/c/policy/recur", POL_SECTIONS.recur.title, POL_SECTIONS.recur.sum())}
+        ${/* v2.77 (센터 I13): 알바·매니저 계정을 만들려는 사람이 «선생님 관리» 맨 아래까지 가야 찾던 입구 — 운영 칸에 한 줄 */ ""}
+        <a class="slot tapable pol-row" href="${STAFF_MGMT_URL}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">
+          <span class="grow"><span class="t">직원 관리 (센터관리자)</span><div class="muted small mt4">카운터·매니저 같은 직원 초대·권한 — 센터관리자 화면이 새 창으로 열려요</div></span>
+          <span class="chev" aria-hidden="true">↗</span></a>
       </div>
       <div class="sec-title">정책</div>
       <div class="card flat">${POL_ORDER.map((k) => row(`#/c/policy/${k}`, POL_SECTIONS[k].title, POL_SECTIONS[k].sum())).join("")}</div>
-      <p class="muted small">정책을 바꿔도 이미 잡힌 예약·구매한 멤버십에는 적용되지 않아요 — 취소 조건은 예약할 때 기준으로 보존돼요.</p>`);
+      <p class="muted small">바꿔도 이미 잡힌 예약·구매한 멤버십은 예전 규정 그대로예요.</p>`);
   }
   function vCPolicySection(key) {
     const sec = POL_SECTIONS[key];
     if (!sec) return vCPolicy();
     return shell("c", sec.title, `${sec.body()}
-      ${sec.foot === undefined ? `<p class="muted small">정책을 바꿔도 이미 잡힌 예약·구매한 멤버십에는 적용되지 않아요 — 취소 조건은 예약할 때 기준으로 보존돼요.</p>` : sec.foot}
+      ${sec.foot === undefined ? `<p class="muted small">바꿔도 이미 잡힌 예약·구매한 멤버십은 예전 규정 그대로예요.</p>` : sec.foot}
       <button class="btn ghost" onclick="location.hash='#/c/policy'">‹ 설정으로 돌아가기</button>`, { back: true });
   }
   // v2.7: P2-2b 범위 편집 상세 화면 — 리스트 행 탭으로 진입 (인라인 전체 펼침 제거, 기능은 v2.3 그대로)
@@ -6528,6 +6701,8 @@
         <button class="btn sm ghost" onclick="App.afReinvite('${a.id}')">다시 초대</button></div></div>`; };
     const wrap = (rows) => `<div class="cards">${rows}</div>`;
     return shell("c", "선생님", `
+      ${/* v2.77 (센터 I13): 초대가 두 곳(여기·직원 관리)이라 헷갈리던 것 — 무엇을 어디서 하는지 한 줄 */ ""}
+      <p class="muted small" style="margin:0 2px 10px">선생님 초대는 여기서 해요. 카운터·매니저 같은 직원은 <a href="${STAFF_MGMT_URL}" target="_blank" rel="noopener" style="font-weight:700">직원 관리 ↗</a>에서 해요.</p>
       <div class="cw2"><div>
       <div class="sec-title" style="margin-top:4px">소속 선생님</div>
       ${fltHtml("c-staff", { dated: false, ph: "이름·과목·전화 검색", cats: [
@@ -6866,8 +7041,9 @@
       closeModal(); toast(`${centerOf(a.centerId).name} 퇴사 처리됐어요 — 기록은 그대로 남아요.`); render();
     },
     seg(btn) {
-      btn.parentElement.querySelectorAll("button").forEach((b) => b.classList.remove("on"));
+      btn.parentElement.querySelectorAll("button").forEach((b) => { b.classList.remove("on"); if (b.getAttribute("role") === "radio") b.setAttribute("aria-checked", "false"); });
       btn.classList.add("on");
+      if (btn.getAttribute("role") === "radio") btn.setAttribute("aria-checked", "true");
     },
     segElig(btn, prefix) {
       App.seg(btn);
@@ -6908,11 +7084,15 @@
       const p = DB.products.find((x) => x.id === pid);
       const priceEl = document.getElementById("sell-price");
       const unitEl = document.getElementById("sell-unit");
+      if (!p) { if (priceEl) priceEl.value = ""; if (unitEl) unitEl.innerHTML = "상품을 고르면 회당 금액이 보여요."; return; }
       if (priceEl) priceEl.value = p.price;
+      const pa1 = document.getElementById("sell-pa1"); if (pa1) pa1.value = p.price;
       if (unitEl) unitEl.innerHTML = sellUnitText(p, p.price);
+      App.sellPreview();
     },
     sellPreview() {
       const p = DB.products.find((x) => x.id === document.getElementById("sell-prod").value);
+      if (!p) return;
       const price = Math.max(0, parseInt(document.getElementById("sell-price").value, 10) || 0);
       const unitEl = document.getElementById("sell-unit");
       if (unitEl) unitEl.innerHTML = sellUnitText(p, price);
@@ -6939,13 +7119,18 @@
         .map((t) => ({ t, same: !!cur0.subject && t.subject === cur0.subject, busy: busyAt(t) }))
         .sort((a, b) => (b.same - a.same) || (a.busy - b.busy) || a.t.name.localeCompare(b.t.name, "ko"));
       if (!cands.length) { toast("대강을 맡길 수 있는 재직 선생님이 없어요. 설정 › 선생님 관리에서 초대해 주세요."); return; }
-      const optOf = (x) => `<option value="${x.t.id}">${esc(x.t.name)}${x.t.subject ? ` · ${esc(x.t.subject)}` : ""} · ${x.busy ? "이 시간 수업 있음" : "이 시간 비어 있음"}</option>`;
+      const firstFree = (cands.find((x) => !x.busy) || cands[0]).t.id;
+      const optOf = (x) => `<option value="${x.t.id}"${x.t.id === firstFree ? " selected" : ""}>${esc(x.t.name)}${x.t.subject ? ` · ${esc(x.t.subject)}` : ""} · ${x.busy ? "이 시간 수업 있음" : "이 시간 비어 있음"}</option>`;
       const sameG = cands.filter((x) => x.same), otherG = cands.filter((x) => !x.same);
       const seats = seatBk(s.id);
       const priv = isPrivateCls(c);
       modal(`<h3>이 수업 대강 지정</h3>
         <p><b>${esc(c.title)}</b><br>${dlabel(s.date)} ${t12(s.time)} · 현재 담당 <b>${slotTeacherName(s)} 선생님</b></p>
-        <div class="field"><label for="sb-t">대강 선생님</label><select id="sb-t">
+        ${/* v2.77 (센터 I15): 이 시간 비어 있는 선생님(같은 종목 먼저) 5명을 칩으로 — 나머지는 아래 «다른 선생님»에서 */ ""}
+        ${(() => { const top = cands.filter((x) => !x.busy).slice(0, 5);
+          return top.length ? `<div class="field"><label>이 시간 비어 있는 선생님</label><div class="chips" id="sb-chips" role="radiogroup" aria-label="대강 선생님">${top.map((x, i) =>
+            `<button type="button" class="chip${i === 0 ? " on" : ""}" role="radio" aria-checked="${i === 0}" data-v="${x.t.id}" onclick="App.subPick(this)">${esc(x.t.name)}${x.t.subject ? ` · ${esc(x.t.subject)}` : ""}</button>`).join("")}</div></div>` : ""; })()}
+        <div class="field"><label for="sb-t">${cands.some((x) => !x.busy) ? "다른 선생님" : "대강 선생님"}</label><select id="sb-t" onchange="App.subPick(null)">
           ${sameG.length ? `<optgroup label="같은 종목 (${esc(cur0.subject)}) · ${sameG.length}명">${sameG.map(optOf).join("")}</optgroup>` : ""}
           ${otherG.length ? `<optgroup label="${sameG.length ? "다른 종목" : "선생님"} · ${otherG.length}명">${otherG.map(optOf).join("")}</optgroup>` : ""}</select>
           <div class="hint" id="sb-ov">같은 종목 선생님이 위에 와요. «이 시간 비어 있음»인 선생님을 고르면 겹침 없이 바로 진행돼요.</div></div>
@@ -6958,6 +7143,12 @@
             : "이 수업엔 예약자가 없어요."}</span></div>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">취소</button>
         <button class="btn primary" onclick="App.subDo('${sid}')">${priv && seats.length ? "동의 요청 보내기" : "대강 지정"}</button></div>`);
+    },
+    subPick(el) {
+      const sel = document.getElementById("sb-t");
+      const chips = document.querySelectorAll("#sb-chips .chip");
+      if (el) { if (sel) sel.value = el.dataset.v; }
+      chips.forEach((c) => { const on = !!sel && c.dataset.v === sel.value; c.classList.toggle("on", on); c.setAttribute("aria-checked", String(on)); });
     },
     subDo(sid) {
       const s = slot(sid);
@@ -7412,12 +7603,35 @@
     },
 
     // [SERVER] 센터 판매·등록. 폼 DOM 값은 표시용 — 서버 권위. 상품가·할인 한도·결제수단 합계를 서버가 검증하고 settle_base 를 박는다.
+    // v2.77 (센터 I8): 등록 전에 «누구에게 · 무엇을 · 얼마에»를 한 번 보여 주고 확인받는다
     sellPass() {
       const mid = pkSelected("sell-mem")[0];
-      if (!mid) { toast("회원을 먼저 검색해 선택해 주세요."); return; }
+      if (!mid) { toast("회원을 먼저 골라 주세요."); return; }
       const p = DB.products.find((x) => x.id === document.getElementById("sell-prod").value);
+      if (!p) { toast("상품을 골라 주세요."); return; }
       const price = Math.max(0, parseInt(document.getElementById("sell-price").value, 10) || 0);
       if (!price) { toast("실구매가를 입력해 주세요."); return; }
+      const pays = sellPayments(price);
+      if (pays && paySum(pays) !== price) { toast(`결제수단 합계가 실구매가와 달라요 — ${won(Math.abs(price - paySum(pays)))} 차이가 나요.`); return; }
+      const PM = { card: "카드", cash: "현금/계좌이체" };
+      modal(`<h3>${esc(memberName(mid))}님에게 ${esc(p.name)}을 등록할까요?</h3>
+        <div class="card flat mt8"><div class="pd-row"><span class="grow">상품</span><b>${esc(p.name)} · ${p.sessions}회</b></div>
+          <div class="pd-row"><span class="grow">실구매가</span><b>${won(price)}</b></div>
+          <div class="pd-row"><span class="grow">회당</span><b>${won(Math.floor(price / p.sessions))}</b></div>
+          ${pays ? `<div class="pd-row"><span class="grow">결제</span><b>${pays.map((x) => `${PM[x.method] || x.method} ${won(x.amount)}`).join(" + ")}</b></div>` : ""}
+          <div class="pd-row"><span class="grow">쓸 수 있는 기간</span><b>${p.validityDays ? `${dlabel(addDays(DB.TODAY, p.validityDays))}까지` : "기간 제한 없음"}</b></div></div>
+        <p class="muted small mt8">등록하면 회원 멤버십에 바로 들어가요. 잘못 등록했으면 «판매된 멤버십»에서 환불로 정리해요.</p>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
+        <button class="btn primary" onclick="App.sellPassDo()">등록하기</button></div>`);
+    },
+    sellPassDo() {
+      const mid = pkSelected("sell-mem")[0];
+      if (!mid) { closeModal(); toast("회원을 먼저 골라 주세요."); return; }
+      const p = DB.products.find((x) => x.id === document.getElementById("sell-prod").value);
+      if (!p) { closeModal(); toast("상품을 골라 주세요."); return; }
+      const price = Math.max(0, parseInt(document.getElementById("sell-price").value, 10) || 0);
+      if (!price) { closeModal(); toast("실구매가를 입력해 주세요."); return; }
+      closeModal(true);
       const id = nid("ps");
       const exp = p.validityDays ? addDays(DB.TODAY, p.validityDays) : null;
       const unit = Math.floor(price / p.sessions);
@@ -7486,7 +7700,7 @@
       location.hash = "#/m/book/mine";
     },
     // M-2/B4: 일정 요청 — 회차·예약을 만들지 않고 선생님 인박스로
-    requestArrange(classId) {
+    requestArrange(classId, force) {
       const c = cls(classId);
       const d = (document.getElementById("arr-date") || { value: "" }).value;
       const t = (document.getElementById("arr-time") || { value: "" }).value;
@@ -7495,6 +7709,14 @@
       if (!g.ok) { toast(g.msg); return; }
       if (new Date(`${d}T${t}:00+09:00`) <= NOW) { toast("지난 일시로는 요청할 수 없어요."); return; }
       if (mArrs().some((a) => a.classId === classId && a.memberId === DB.me.member && a.status === "pending" && a.date === d && a.time === t)) { toast("같은 일시로 보낸 요청이 이미 있어요."); return; }
+      // v2.77 회원 I22: 같은 수업에 답 기다리는 요청이 이미 있으면 한 번 묻는다(막지는 않음)
+      const prev = force ? null : mArrs().find((a) => a.classId === classId && a.memberId === DB.me.member && a.kind !== "change" && negoState(a) === "pending");
+      if (prev) {
+        modal(`<h3>이미 기다리는 요청이 있어요</h3><p>${dlabel(prev.date)} ${t12(prev.time)} 요청에 ${esc(tName(c.teacherId))} 선생님이 아직 답하지 않았어요.<br>${dlabel(d)} ${t12(t)} 요청을 하나 더 보낼까요?</p>
+          <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">안 보낼게요</button>
+          <button class="btn primary" onclick="App.closeModal();App.requestArrange('${classId}',1)">하나 더 보내기</button></div>`);
+        return;
+      }
       const note = clean((document.getElementById("arr-note") || { value: "" }).value).trim();
       const up = chosenPass(`c:${classId}`, eligiblePasses(c, DB.me.member, d)) || g.pass;
       const send = () => {
@@ -7678,14 +7900,22 @@
         DB.bookings.push({ id: nid("bk"), slotId: es.slot.id, memberId: a.memberId, usedBy: a.memberId, passId: p.id, status: "booked", policySnap: snapPolicy(), fromNego: a.id });
         a.status = "accepted"; a.slotId = es.slot.id;
         closeModal(true); render();
-        toast(`좋다고 했어요. ${memberName(a.memberId)} 회원에게 예약 알림이 갔어요.${es.reused ? " 같은 시간에 이미 있던 수업에 합류시켰어요." : ""}`);
+        tJustDone = a.id;
+        toast(`${dlabel(a.date)} ${t12(a.time)} ${memberName(a.memberId)}님 ${c.title} 예약됐어요 · 회원에게 알림이 갔어요.${es.reused ? " 같은 시간에 이미 있던 수업에 합류시켰어요." : ""}`);
       };
       // v2.33 D-2(c): 수락 시점 재검사 — 회원이 그 사이 다른 예약을 잡았을 수 있다. 모달은 하나로 합친다.
       const hits = overlapSlots(c.teacherId, a.date, a.time, c.duration, []);
       const mh = memberBusyAt(a.memberId, a.date, a.time, c.duration, []);
       if (hits.length || mh.length) { overlapAsk(hits, accept, { mHits: mh }); return; }
-      accept();
+      // v2.77 (선생님 I8): 한 번 누르면 바로 회원에게 예약 알림이 가던 것 — 몇 시로 잡히는지 보고 한 번 더 누른다
+      arrAcceptGo = accept;
+      modal(`<h3>이 시간으로 예약할까요?</h3><p><b>${dlabel(a.date)} ${t12(a.time)}</b> · ${esc(c.title)} · ${esc(memberName(a.memberId))}님</p>
+        ${tFreeLine(c, a.date, a.time)}
+        <p class="muted small mt8">누르면 회원에게 바로 예약 알림이 가요.</p>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
+        <button class="btn primary" onclick="App.arrangeAcceptGo()">좋아요 · 예약하기</button></div>`);
     },
+    arrangeAcceptGo() { const f = arrAcceptGo; arrAcceptGo = null; if (f) f(); },
     // v2.29 §B8-3 (U8): 대안 제안은 요청 카드의 독립 버튼으로 꺼냈다 — 거절 모달은 «순수 거절»(사유만).
     arrangeDeclineAsk(arId) {
       modal(`<h3>이 요청에 «안 돼요»를 보낼까요?</h3><p>안 되는 이유를 적어 주세요. 회원에게 그대로 전달돼요. 다른 시간을 제안하려면 요청 카드의 «다른 시간 제안»을 눌러 주세요.</p>
@@ -7850,7 +8080,7 @@
       toast("제안을 철회했어요. 회원에게 알림이 가요.");
     },
     // 회원: 수락 — change=예약 이동, slot·alt=예약 생성 (일정 요청 수락과 동일 검증)
-    propAccept(ppId) {
+    propAccept(ppId, go) {
       const p = DB.proposals.find((x) => x.id === ppId);
       if (!p || p.memberId !== DB.me.member || p.status !== "pending") return;
       if (propState(p) === "expired") { toast("제안한 시간이 이미 지나 만료됐어요."); render(); return; }
@@ -7863,6 +8093,14 @@
         const s0 = b && slot(b.slotId);
         if (!b || b.status !== "booked" || !s0 || s0.status !== "scheduled") {
           p.status = "canceled"; p.canceledBy = "system"; render(); toast("원래 예약이 취소되거나 바뀌어서 이 제안은 처리할 수 없어요."); return;
+        }
+        // v2.77 회원 I14: 예약을 옮기는 «좋아요»는 되돌릴 수 없다 — 한 번 더 보여 주고 바꾼다
+        if (!go) {
+          modal(`<h3>예약 시간을 바꿀까요?</h3><div class="pp-shift"><span class="old">${dlabel(s0.date)} ${t12(s0.time)}</span><span class="arw">→</span><span class="new">${dlabel(p.date)} ${t12(p.time)}</span></div>
+            <p class="muted small mt8">바꾼 뒤 다시 바꾸려면 «변경 요청»을 새로 보내야 해요.</p>
+            <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
+            <button class="btn primary" onclick="App.closeModal();App.propAccept('${p.id}',1)">이 시간으로 바꾸기</button></div>`);
+          return;
         }
         const move = () => {
           const es = ensureSlot(c, p.date, p.time); // v2.30 C6
@@ -7915,9 +8153,13 @@
       const b = DB.bookings.find((x) => x.id === bkId);
       if (!b || !["booked", "waitlisted"].includes(b.status)) { toast("이 상태에서는 취소할 수 없어요."); return; } // v2.58 QA
       const s = slot(b.slotId);
+      // v2.77 회원 I4: 공유 멤버십 구매자가 동반자 예약을 취소할 때 — 누구 예약인지·알림이 간다는 걸 창에 적는다
+      const other = b.memberId !== DB.me.member ? memberName(b.memberId) : "";
+      const whoT = other ? `${esc(other)}님의 ` : "";
+      const whoN = other ? `<br><b>${esc(other)}님에게 취소 알림이 가요.</b>` : "";
       if (b.status === "booked" && isPast(s)) { toast("수업 시간이 지나 취소할 수 없어요."); return; } // v2.58 QA
       if (b.status === "waitlisted") {
-        modal(`<h3>대기를 취소할까요?</h3><p>${slotDesc(s)}<br>대기 취소는 횟수 차감이 없어요.</p>
+        modal(`<h3>${whoT}대기를 취소할까요?</h3><p>${slotDesc(s)}<br>대기 취소는 횟수 차감이 없어요.${whoN}</p>
           <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">아니요</button>
           <button class="btn primary" onclick="App.doCancel('${bkId}', false)">대기 취소</button></div>`);
         return;
@@ -7931,11 +8173,11 @@
         return;
       }
       if (h >= snap.cancelHours) {
-        modal(`<h3>예약을 취소할까요?</h3><p>${slotDesc(s)}<br>수업 ${snap.cancelHours}시간 전이라 <b style="color:var(--success)">무료로</b> 취소돼요 — 횟수는 그대로예요.</p>
+        modal(`<h3>${whoT}예약을 취소할까요?</h3><p>${slotDesc(s)}<br>수업 ${snap.cancelHours}시간 전이라 <b style="color:var(--success)">무료로</b> 취소돼요 — 횟수는 그대로예요.${whoN}</p>
           <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">아니요</button>
           <button class="btn primary" onclick="App.doCancel('${bkId}', false)">무료 취소</button></div>`);
       } else {
-        modal(`<h3>${ici("alert")}지금 취소하면 1회 차감돼요</h3><p>${slotDesc(s)}<br>취소 기한(수업 ${snap.cancelHours}시간 전)이 지났어요. 지금 취소하면 <b style="color:var(--danger)">1회가 차감</b>돼요.</p>
+        modal(`<h3>${ici("alert")}지금 취소하면 1회 차감돼요</h3><p>${slotDesc(s)}<br>취소 기한(수업 ${snap.cancelHours}시간 전)이 지났어요. 지금 취소하면 <b style="color:var(--danger)">1회가 차감</b>돼요.${whoN}</p>
           <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">그냥 둘게요</button>
           <button class="btn danger-ghost" onclick="App.doCancel('${bkId}', true)">차감하고 취소</button></div>`);
       }
@@ -7955,12 +8197,17 @@
       } else if (forfeit) {
         b.status = "forfeited"; b.cancelBy = "member";
         const p = b.passId && pass(b.passId);
-        const res = applyLedger(p, -1, "late_cancel_forfeit", slotDesc(s));
+        const res = applyLedger(p, -1, "late_cancel_forfeit", slotDesc(s), { bookingId: b.id, slotId: s.id });
         if (!res.ok) b.forfeitFailed = true; // v2.58 QA: 화면이 «1회 차감됐어요»라고 거짓말하지 않게 표식
         toast(res.ok ? "취소됐어요. 기한이 지나 1회가 차감됐어요." : "취소됐어요. 잔여 0회라 차감 대신 센터 예외처리로 넘어가요.");
       } else {
         b.status = "canceled"; b.cancelBy = "member";
         toast("취소됐어요. 횟수 차감은 없어요.");
+      }
+      if (b.memberId !== DB.me.member) { // v2.77 회원 I4: 동반자에게 취소 알림
+        const c0 = cls(s.classId);
+        alertPush(b.memberId, "companion_cancel", `${memberName(DB.me.member)}님이 예약을 취소했어요`,
+          `${c0 ? esc(c0.title) : "수업"} · ${dlabel(s.date)} ${t12(s.time)}`, { slotId: s.id });
       }
       if (wasSeat) promoteWaitlist(s.id);
       cleanupSlot(s);
@@ -7975,6 +8222,52 @@
       if (!as.length) return;
       as.forEach((a) => { a.ack = true; a.seen = true; });
       render(); toast("확인했어요.");
+    },
+    cOffAck(id) {
+      const a = (DB.cAlerts || []).find((x) => x.id === id && x.centerId === DB.center.id);
+      if (!a) return;
+      a.ack = true; render(); toast("확인했어요.");
+    },
+    // v2.77 회원 I10: 멤버십 없이 잡힌 예약 — 쓸 수 있는 멤버십 중에서 고른다(차감은 수강 확인 때)
+    mBkPassAsk(bkId) {
+      const b = DB.bookings.find((x) => x.id === bkId && x.memberId === DB.me.member);
+      if (!b || b.passId) { render(); return; }
+      const s = slot(b.slotId), c = s && cls(s.classId);
+      const ps = c ? eligiblePasses(c, b.memberId, s.date) : [];
+      if (!ps.length) { toast("이 수업에 쓸 수 있는 멤버십이 없어요 — 센터에 물어봐 주세요."); return; }
+      modal(`<h3>이 예약에 쓸 멤버십</h3><p>${slotDesc(s)}<br>차감은 수업 뒤 «수강 확인» 때 1회 해요.</p>
+        <div class="cards mt8">${ps.map((p) => `<button type="button" class="card card-tap pass-choice" onclick="App.mBkPass('${bkId}','${p.id}')"><b>${esc(passDisplayName(p))}</b><div class="muted small mt4">${passLine(p)}</div></button>`).join("")}</div>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">나중에</button></div>`);
+    },
+    mBkPass(bkId, pid) {
+      const b = DB.bookings.find((x) => x.id === bkId && x.memberId === DB.me.member);
+      const s = b && slot(b.slotId), c = s && cls(s.classId);
+      const p = c && eligiblePasses(c, b.memberId, s.date).find((x) => x.id === pid);
+      if (!b || b.passId || !p) { closeModal(); render(); return; }
+      b.passId = p.id; closeModal(); render(); toast(`«${p.name}»으로 정했어요.`);
+    },
+    // v2.77 P4: 선생님 «내 의견 보내기» — 글 한 칸. 판단·차감·복원은 하지 않는다(센터만).
+    tDispNoteAsk(rpId) {
+      const r = DB.reports.find((x) => x.id === rpId);
+      if (!r || r.status !== "disputed" || !rMine(r)) { toast("센터가 이미 정했거나 내 수업 이의가 아니에요."); render(); return; }
+      modal(`<h3>${esc(r.member)}님 이의에 내 의견 보내기</h3>
+        <p class="mt4">${rpDescOf(r)}</p>
+        <div class="dv-grid"><div class="dv"><span class="dv-h">회원 말</span>${r.disputeReason ? `<p class="dv-q">"${esc(r.disputeReason)}"</p>` : `<p class="dv-none">적은 말 없이 이의를 냈어요</p>`}</div></div>
+        <div class="field mt12"><label for="dp-tnote">내 의견</label><textarea id="dp-tnote" rows="3" maxlength="200" placeholder="예: 그날 9시 30분에 와서 수업 끝까지 했어요" aria-label="내 의견">${esc(r.teacherNote || "")}</textarea></div>
+        <p class="muted small">센터에 보여요. 받아들일지는 센터가 정해요.</p>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
+        <button class="btn primary" onclick="App.tDispNote('${rpId}')">센터에 보내기</button></div>`);
+    },
+    tDispNote(rpId) {
+      const r = DB.reports.find((x) => x.id === rpId);
+      if (!r || r.status !== "disputed" || !rMine(r)) { closeModal(); render(); return; }
+      const v = clean((document.getElementById("dp-tnote") || { value: "" }).value).trim().slice(0, 200);
+      if (!v) { toast("의견을 적어 주세요."); return; }
+      const first = !r.teacherNote;
+      r.teacherNote = v; r.teacherNoteAt = stampOf();
+      DB.repEvents.push({ id: nid("ev"), reportId: r.id, bookingId: r.bookingId || null, type: "dispute_teacher_note", from: r.status, to: r.status, actor: "teacher", at: r.teacherNoteAt });
+      closeModal(); render();
+      toast(first ? "센터에 의견을 보냈어요. 센터가 정하면 알려 드려요." : "의견을 고쳐 보냈어요.");
     },
     centerCancelAsk(bkId) {
       const b = DB.bookings.find((x) => x.id === bkId);
@@ -8012,7 +8305,8 @@
         <p>${slotDesc(s)}<br>${ps ? `«${esc(ps.name)}»에서 <b>1회가 차감</b>돼요 — 잔여 ${ps.remaining}회 → <b>${Math.max(0, ps.remaining - 1)}회</b>.` : NO_PASS_MSG}</p>
         ${/* v2.76 H6(회원 I8): 회원 창의 «선생님 정산» 줄 삭제 — 없는 버튼을 누르라던 문장도 함께 */ ""}
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
-        <button class="btn primary" onclick="App.confirmAttend('${bkId}')">1회 차감하고 확인</button></div>`);
+        <button class="btn primary" onclick="App.confirmAttend('${bkId}')">1회 차감하고 확인</button></div>
+        <button type="button" class="btn danger-ghost mt8" style="width:100%" onclick="App.closeModal();App.askDispute('${bkId}')">받지 않았어요</button>`);
     },
     // S-1: 상태·보고 검증 후에만 확인 성립. v2.13: 확인 권한=회원 본인 계정 귀속 (대리 확인 불가)
     confirmAttend(bkId) {
@@ -8084,7 +8378,29 @@
           : `이 수업은 확인 생략(출석 체크) 정책이라 보고 즉시 차감돼요. 회원에게 즉시 알림이 가고 ${DB.policy.disputeDays}일 안에 이의를 낼 수 있어요.`}
           ${DB.policy.noshowDeduct ? ` 결석(노쇼)으로 보고하면 회원에게 바로 알림이 가고, ${DB.policy.disputeDays}일 안에 이의가 없으면 자동 확인되고 횟수가 차감돼요.` : " 결석(노쇼)은 차감 없이 종결돼요."}</p>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">취소</button>
-        <button class="btn primary" onclick="App.submitReport('${slotId}')">보고하기</button></div>`);
+        <button class="btn primary" onclick="App.reportCheck('${slotId}')">보고하기</button></div>`);
+    },
+    // v2.77 (선생님 I9): 결석(노쇼)이 한 명이라도 있으면 «회원에게 바로 알림이 가요»를 한 번 더 묻고, 메모(선택)를 남긴다
+    reportCheck(slotId) {
+      const seats = DB.bookings.filter((b) => b.slotId === slotId && b.status === "booked");
+      const picks = {};
+      seats.forEach((b) => { const el = document.querySelector(`#att-${b.id} .on`); picks[b.id] = el ? el.dataset.v : "attend"; });
+      rptDraft = { slotId, picks, memo: "" };
+      const ns = seats.filter((b) => picks[b.id] === "noshow");
+      if (!ns.length) { App.submitReport(slotId); return; }
+      const names = ns.map((b) => `${esc(seatLabel(b))}님`).join(", ");
+      modal(`<h3>${names}을 결석(노쇼)으로 보고할까요?</h3>
+        <p>${slotDesc(slot(slotId))}<br>${DB.policy.noshowDeduct ? `회원에게 바로 알림이 가요. ${DB.policy.disputeDays}일 안에 이의가 없으면 1회 차감돼요.` : "회원에게 바로 알림이 가요. 이 센터는 결석(노쇼)을 차감하지 않아요."}</p>
+        <div class="field mt12"><label>메모 (선택 · 센터에 보여요)</label>
+          <div class="chips memo-chips" role="radiogroup" aria-label="결석 메모">${NOSHOW_MEMOS.map((m) => `<button type="button" class="chip" role="radio" aria-checked="false" onclick="App.rptMemo(this)">${m}</button>`).join("")}</div></div>
+        <div class="btn-row"><button class="btn ghost" onclick="App.reportAsk('${slotId}')">다시 고르기</button>
+        <button class="btn primary" onclick="App.submitReport('${slotId}')">결석(노쇼)으로 보고</button></div>`);
+    },
+    rptMemo(el) {
+      const on = el.getAttribute("aria-checked") === "true";
+      el.parentElement.querySelectorAll(".chip").forEach((x) => { x.classList.remove("on"); x.setAttribute("aria-checked", "false"); });
+      if (!on) { el.classList.add("on"); el.setAttribute("aria-checked", "true"); }
+      if (rptDraft) rptDraft.memo = on ? "" : el.textContent;
     },
     submitReport(slotId) {
       const s = slot(slotId);
@@ -8095,9 +8411,11 @@
       const seats = DB.bookings.filter((b) => b.slotId === slotId && b.status === "booked");
       if (!seats.length) { closeModal(); toast("이미 보고된 수업이에요."); return; } // v2.58 QA: 재클릭 시 빈 토스트 방지
       let asked = 0, deducted = 0, noshow = 0, held = 0;
+      const dr = rptDraft && rptDraft.slotId === slotId ? rptDraft : null;
+      rptDraft = null;
       for (const b of seats) {
         const segEl = document.querySelector(`#att-${b.id} .on`);
-        const v = segEl ? segEl.dataset.v : "attend";
+        const v = dr ? dr.picks[b.id] || "attend" : segEl ? segEl.dataset.v : "attend";
         if (v === "noshow") {
           noshow++;
           if (DB.policy.noshowDeduct) {
@@ -8106,6 +8424,7 @@
             // v2.30 B3: 이의기간·자동확정 시한·노쇼 차감 여부는 «보고 시점» 정책을 행에 스냅샷한다.
             const np = b.passId && pass(b.passId);
             const nr = { id: nid("rp"), slotId, bookingId: b.id, passId: np ? np.id : null, memberId: b.memberId, member: seatLabel(b), teacherId: c.teacherId, date: s.date, unitPrice: np ? np.unitPrice : 0, noshow: true, status: "noshow_wait", method: null, label: "결석(노쇼) 보고 · 이의기간", at: `${shortOf()} 보고`, deducted: false, lineId: null, policySnap: snapReportPolicy() };
+            if (dr && dr.memo) nr.noshowMemo = dr.memo;
             DB.reports.unshift(nr);
             DB.repEvents.push({ id: nid("ev"), reportId: nr.id, bookingId: b.id, type: "noshow_report", from: null, to: "noshow_wait", actor: "teacher", at: stampOf() });
           } else {
@@ -8117,6 +8436,7 @@
               member: seatLabel(b), teacherId: c.teacherId, date: s.date, unitPrice: np0 ? np0.unitPrice : 0,
               noshow: true, status: "noshow_no_deduct", method: null, label: "결석(노쇼) 보고 · 정책상 차감 없음(종결)",
               at: `${shortOf()} 보고`, deducted: false, lineId: null, policySnap: snapReportPolicy() };
+            if (dr && dr.memo) nr0.noshowMemo = dr.memo;
             DB.reports.unshift(nr0);
             DB.repEvents.push({ id: nid("ev"), reportId: nr0.id, bookingId: b.id, type: "noshow_report_no_deduct", from: null, to: "noshow_no_deduct", actor: "teacher", at: stampOf() });
           }
@@ -8152,8 +8472,8 @@
       modal(`<h3>현장 QR 확인</h3>
         <p><b>${esc(r.member)}</b> 회원 · ${r.slotId ? slotDesc(slot(r.slotId)) : r.desc}</p>
         <div class="qr-wrap">${qrSvg(token)}
-          <div class="qr-meta">코드 <b>${token.toUpperCase()}</b> · 발급 후 <b>5분 만료</b></div></div>
-        <p class="muted small">${/* v2.76 X8(D5): 설명 4문장 → 1줄 */ ""}회원이 본인 폰 카메라로 찍으면 바로 확인돼요 · 이 수업 1건만 · 5분 뒤 만료</p>
+          <div class="qr-meta">코드 <b>${token.toUpperCase()}</b></div></div>
+        <p class="muted small">${/* v2.76 X8(D5): 설명 4문장 → 1줄 */ ""}회원 폰 카메라로 찍어 주세요 · 5분 동안 써요</p>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">닫기</button></div>
         <div class="demo-box"><span class="demo-cap">시뮬레이션 — 실서비스에선 회원이 폰 카메라로 스캔해요</span><button class="btn sm demo" onclick="App.qrOpen('${token}')">${ici("phone")}회원 폰 화면 열기</button></div>`);
     },
@@ -8422,7 +8742,7 @@
       const n = sl ? offPeople([sl]) : 0;
       modal(`<h3>이 회차 쉬기</h3>
         <p><b>${dlabel(d)}${sl ? ` ${t12(sl.time)}` : ""} · ${esc(clsTitle(r.classId))}</b> 한 번만 쉬어요 (${esc(holiName(d))}). 매주 같은 시간 수업은 그대로 이어져요.</p>
-        ${offImpactHtml(n)}
+        ${offImpactHtml(n, sl ? [sl] : null)}
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
         <button class="btn primary" onclick="App.recurHoliGo('${rid}','${role || ""}','${d}')">이 회차 쉬기</button></div>`);
     },
@@ -8520,22 +8840,25 @@
     recurSkipAsk(slotId, role) {
       const sl = slot(slotId);
       const r = recurOf(sl);
-      if (!sl || (!r && role === "t")) return; // 선생님 단발 회차 쉬기는 형 결정 대기(P3)
+      if (!sl || sl.status === "canceled" || isPast(sl)) return; // v2.77 (A안): 선생님도 단발 회차를 쉰다
       // v2.59 (형 확정 09-06 A안): 회차 단위 조작도 «수업 관리»다 — 수정·폐강과 같은 권한 문을 통과해야 한다
       if (!App.teachGuard(sl.classId, role)) return;
       const n = offPeople([sl]);
+      const other = DB.slots.filter((x) => x.classId === sl.classId && x.id !== sl.id && x.status === "scheduled" && !isPast(x) && openBk(x.id).length).length;
       modal(`<h3>이 회차 쉬기</h3>
-        <p><b>${dlabel(sl.date)} ${t12(sl.time)} · ${esc(clsTitle(sl.classId))}</b> 한 번만 쉬어요.${r ? " 매주 같은 시간 수업은 그대로 이어져요." : ""}</p>
-        ${offImpactHtml(n)}
+        <p><b>${dlabel(sl.date)} ${t12(sl.time)} · ${esc(clsTitle(sl.classId))}</b> 한 번만 쉬어요.${r ? " 매주 같은 시간 수업은 그대로 이어져요." : other ? ` 이 수업의 다른 날 예약 ${other}개는 그대로예요.` : ""}</p>
+        ${offImpactHtml(n, [sl], role === "t")}
+        ${role === "t" ? `<div class="field mt12"><label for="off-reason">사유 (선택 · 센터에만 보여요)</label><input type="text" id="off-reason" maxlength="60" placeholder="예: 병원 진료" autocomplete="off"></div>` : ""}
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
         <button class="btn primary" onclick="App.recurSkip('${slotId}','${role || ""}')">이 회차 쉬기</button></div>`);
     },
     recurSkip(slotId, role) {
       const sl = slot(slotId);
       const r = recurOf(sl);
-      if (!sl || (!r && role === "t") || sl.status === "canceled") return; // v2.58 QA: 재클릭 가드 · v2.74 센터는 단발 회차도
+      if (!sl || sl.status === "canceled" || isPast(sl)) return; // v2.58 QA: 재클릭 가드 · v2.74 센터·v2.77 선생님도 단발 회차
       if (!App.teachGuard(sl.classId, role)) return; // v2.59: 확정 버튼에서도 재검증
       const n = offPeople([sl]);
+      const reason = role === "t" ? clean((document.getElementById("off-reason") || { value: "" }).value).trim().slice(0, 60) : "";
       DB.bookings.filter((b) => b.slotId === sl.id && ["booked", "waitlisted"].includes(b.status)).forEach((b) => {
         b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "recur_skip"; // v2.58 QA: 라벨 맵 코드(회원 화면 전용 문구)
         // v2.64 §3: 토스트 문구만 있고 회원 쪽엔 기록이 안 남던 것을 실제 알림 레코드로 바꾼다
@@ -8543,9 +8866,17 @@
           `<b>${dlabel(sl.date)} ${t12(sl.time)}</b> · ${isHoli(sl.date) ? `${esc(holiName(sl.date))}이라 쉬어요` : "선생님 사정으로 쉬어요"} · <b>횟수 그대로</b>`,
           { slotId: sl.id, classId: sl.classId, needAck: true });
       });
-      sl.status = "canceled"; sl.cancelReason = "이 회차 쉬기";
+      sl.status = "canceled"; sl.cancelReason = "이 회차 쉬기"; sl.offBy = role === "t" ? "teacher" : "center"; sl.offAt = stampOf();
       if (r && !(r.skips || []).includes(sl.date)) (r.skips = r.skips || []).push(sl.date);
       DB.notices.filter((x) => x.slotId === sl.id && !x.resolved).forEach((x) => (x.resolved = true));
+      // v2.77 (A안): 선생님이 쉬면 센터 관리자에게도 알림 — 승인 절차 없음(통보)
+      if (role === "t") {
+        const c = cls(sl.classId);
+        (DB.cAlerts = DB.cAlerts || []).push({ id: nid("ca"), centerId: classCenter(c), kind: "teacher_off", slotId: sl.id, classId: sl.classId,
+          teacherId: DB.me.teacher, reason: reason || null, at: stampOf(), ack: false,
+          title: `${esc(tName(DB.me.teacher))} 선생님이 이 회차를 쉬어요`,
+          body: `<b>${dlabel(sl.date)} ${t12(sl.time)}</b> · ${esc(clsTitle(sl.classId))}${reason ? ` · 사유: ${esc(reason)}` : ""} · ${n ? `예약한 ${n}명에게 알림 갔어요 · 횟수 그대로` : "예약한 사람 없음"}` });
+      }
       closeModal();
       location.hash = location.hash.startsWith("#/c/") ? "#/c/classes" : "#/t/schedule"; // v2.58 QA: 딥링크여도 갈 곳이 있게 (선생님=주간 일정에서 빈 자리를 바로 확인)
       toast(`${dlabel(sl.date)} ${t12(sl.time)} 수업을 쉬기로 했어요.${n ? ` 예약한 ${n}명에게 알림을 보냈어요 · 횟수 그대로.` : ""}`);
@@ -8813,7 +9144,7 @@
       const future = DB.slots.filter((s) => s.classId === id && s.status === "scheduled" && !isPast(s));
       const n = offPeople(future);
       modal(`<h3>수업 그만하기</h3><p><b>«${esc(c.title)}»</b> 앞으로 수업 ${future.length}개를 모두 닫아요. 지난 수업 기록과 정산은 그대로 남아요.</p>
-        ${offImpactHtml(n)}
+        ${offImpactHtml(n, future)}
         <div class="field mt12"><label for="cc-reason">그만하는 이유 (회원에게 전달 · 꼭 적어 주세요)</label>
         <textarea id="cc-reason" rows="2" placeholder="예: 선생님 사정으로 1월부터 운영이 어려워요" style="width:100%;border:1px solid var(--border-strong);border-radius:12px;padding:12px"></textarea></div>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
@@ -8872,14 +9203,18 @@
       }
       modal(`<h3>${esc(r.member)} 회원 이의를 ${acc ? "받아들임" : "받아들이지 않음"}할까요?</h3>
         <p>${desc}<br>${move}</p>
-        <p class="muted small mt8">처리 결과와 사유는 회원·선생님에게 그대로 전달되고, 기록으로 남아요.</p>
+        ${dispVoicesHtml(r, "c")}
+        <div class="field mt12"><label for="dp-cnote">회원·선생님에게 보낼 한마디 (선택)</label><textarea id="dp-cnote" rows="2" placeholder="예: 출석 기록을 확인했어요" aria-label="회원·선생님에게 보낼 한마디"></textarea></div>
+        <p class="muted small">결과와 이 한마디가 회원·선생님에게 함께 가고, 기록으로 남아요.</p>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
-        <button class="btn primary" onclick="App.resolveDispute('${rpId}', ${acc})">${acc ? "이의 받아들임" : "이의 받아들이지 않음"}</button></div>`);
+        <button class="btn primary" onclick="App.resolveDispute('${rpId}', ${acc})">${acc ? "받아들임" : "받아들이지 않음 (1회 빠짐)"}</button></div>`);
     },
     // S-4: 기각 = 확인 성립 → 같은 tx에서 차감+정산 라인
     resolveDispute(rpId, accept) {
       const r = DB.reports.find((x) => x.id === rpId);
       if (!r || r.status !== "disputed") return;
+      const cn = clean((document.getElementById("dp-cnote") || { value: "" }).value).trim().slice(0, 200);
+      if (cn) r.centerNote = cn; // v2.77 P4: 센터 한마디(선택) — 결과와 함께 회원·선생님 화면 이의 줄에 남는다
       const b = r.bookingId ? DB.bookings.find((x) => x.id === r.bookingId) : null;
       // 형 확정(08-17): 노쇼 이의만 센터 중재 — 인용=노쇼 취소(차감 없음), 기각=노쇼 확정·차감(정산 라인은 미생성)
       if (r.noshow) {
@@ -8904,11 +9239,11 @@
         let restored = false;
         if (wasDeducted) {
           const p = passForReport(r, b);
-          if (p) restored = applyLedger(p, +1, "dispute_restore", r.slotId ? slotDesc(slot(r.slotId)) : r.desc || "").ok; // v2.58 QA: 실제 복원됐을 때만 «복원» 라벨
+          if (p) restored = applyLedger(p, +1, "dispute_restore", r.slotId ? slotDesc(slot(r.slotId)) : r.desc || "", { bookingId: r.bookingId, slotId: r.slotId }).ok; // v2.58 QA: 실제 복원됐을 때만 «복원» 라벨
           if (l) l.status = "removed";
         }
         if (b) b.restoreKind = restored ? "count" : "none";
-        repTx(r, b, { report: { status: "resolved", deducted: false, label: restored ? "이의 받아들임 · 횟수 복원" : wasDeducted ? "이의 받아들임 · 정산 제외 (멤버십 미연결 · 복원 없음)" : "이의 받아들임 · 차감 없이 종결" }, booking: "restored" },
+        repTx(r, b, { report: { status: "resolved", deducted: false, label: restored ? "이의 받아들임 · 횟수 복원" : wasDeducted ? "이의 받아들임 · 정산 제외 (연결된 멤버십 없음 · 복원 없음)" : "이의 받아들임 · 차감 없이 종결" }, booking: "restored" },
           { expect: "disputed", event: "dispute_accept", actor: "center" });
         closeModal(); render();
         toast(restored
@@ -8975,7 +9310,7 @@
       let restored = false;
       if (wasDeducted) {
         const p = passForReport(r, b);
-        if (p) restored = applyLedger(p, +1, "auto_cancel_restore", r.slotId ? slotDesc(slot(r.slotId)) : r.desc || "").ok;
+        if (p) restored = applyLedger(p, +1, "auto_cancel_restore", r.slotId ? slotDesc(slot(r.slotId)) : r.desc || "", { bookingId: r.bookingId, slotId: r.slotId }).ok;
       }
       if (b) b.restoreKind = restored ? "count" : "none"; // v2.58 QA: 실제 복원됐을 때만 «복원»
       repTx(r, b, { report: { status: "resolved", deducted: false, label: restored ? "차감 취소 · 1회 돌려줌" : "차감 취소 · 정산 제외" }, booking: "restored" },
@@ -9000,7 +9335,7 @@
       if (deduct) {
         const p = passForReport(r, b);
         if (!p) { toast(NO_PASS_MSG); return; }
-        const led = applyLedger(p, -1, "noshow_forfeit_center", r.slotId ? slotDesc(slot(r.slotId)) : r.desc || "");
+        const led = applyLedger(p, -1, "noshow_forfeit_center", r.slotId ? slotDesc(slot(r.slotId)) : r.desc || "", { bookingId: r.bookingId, slotId: r.slotId });
         if (!led.ok) { toast("잔여 0회라 차감할 수 없어요 — 센터 예외처리로 넘어가요."); return; }
         repTx(r, b, { report: { status: "noshow_final", label: "결석(노쇼) 처리 · 차감", deducted: true } , booking: "noshow_final" },
           { expect: "noshow_wait", event: "noshow_center_final", actor: "center" });
@@ -9023,7 +9358,8 @@
         + adjs.reduce((a, l) => a + l.amount, 0);
       const [py, pm] = ym.split("-").map(Number);
       modal(`<h3>급여 계산으로 보내기 미리보기 — ${esc(tName(tid))} 선생님</h3>
-        <p class="ps-ym"><b>${py}년 ${pm}월</b> 정산분${ym === DB.TODAY.slice(0, 7) ? "" : " (지난 달)"} · 받는 곳: 급여 계산 프로그램 샐리</p>
+        <p class="ps-ym"><b>${py}년 ${pm}월</b> 정산분${ym === DB.TODAY.slice(0, 7) ? "" : " (지난 달)"} · 받는 곳: 급여 계산 프로그램 샐리${autoWarnTag(tid)}</p>
+        ${midMonthHtml(ym, lines.length)}
         ${already.length ? `<div class="banner warn">${icb("alert")}<span>이 달은 이미 <b>${already.length}회</b>를 보냈어요 (${pushLabel(tid, already[already.length - 1].pushId, ym)}). 지금 보내는 건 <b>그 뒤에 확정된 ${lines.length}회</b>뿐이고, 이미 보낸 수업은 다시 가지 않아요.</span></div>` : ""}
         <p>수업마다 <b>구매 시점의 회당 단가</b>가 그대로 넘어가요. 배분율·공제는 샐리가 계산해요.<br>같은 수업은 두 번 보내도 한 번만 반영돼요. 보낸 뒤 정정이 필요하면 샐리에서 처리해요.</p>
         <div class="pd-list">
@@ -9076,8 +9412,9 @@
       const heldAll = scopes.reduce((a, x) => a + x.sc.held, 0);
       modal(`<h3>전체 한 번에 급여 계산으로 보내기</h3>
         <p class="ps-ym"><b>${py}년 ${pm}월</b> 정산분 · 선생님 ${scopes.length}명 · 받는 곳: 급여 계산 프로그램 샐리</p>
+        ${midMonthHtml(ym, nAll)}
         <p>선생님마다 따로 보내던 것을 한 번에 보내요. 내용은 아래에서 선생님별로 펼쳐 확인할 수 있어요.<br>같은 수업은 두 번 보내도 한 번만 반영돼요.</p>
-        <div class="pd-list">${scopes.map((x) => `<details class="pd"><summary>${esc(x.t.name)} 선생님 · ${x.sc.lines.length}회${x.sc.adjs.length ? ` + 조정 ${x.sc.adjs.length}건` : ""}${x.sc.rewards.length ? ` + 보상 ${x.sc.rewards.length}건` : ""} · <b>${won(amt(x.sc))}</b>${x.sc.already.length ? ` <span class="muted small">(이미 보낸 ${x.sc.already.length}회 제외)</span>` : ""}</summary>
+        <div class="pd-list">${scopes.map((x) => `<details class="pd"><summary>${esc(x.t.name)} 선생님${autoWarnTag(x.t.id)} · ${x.sc.lines.length}회${x.sc.adjs.length ? ` + 조정 ${x.sc.adjs.length}건` : ""}${x.sc.rewards.length ? ` + 보상 ${x.sc.rewards.length}건` : ""} · <b>${won(amt(x.sc))}</b>${x.sc.already.length ? ` <span class="muted small">(이미 보낸 ${x.sc.already.length}회 제외)</span>` : ""}</summary>
           ${unitGroups(x.sc.lines).map(([u, ls]) => `<div class="pd-group"><div class="pd-ghead">회당 <b>${won(u)}</b> × ${ls.length}회</div>${ls.map(lineRowHtml).join("")}</div>`).join("")}
           ${x.sc.adjs.length ? `<div class="pd-group"><div class="pd-ghead">정산 조정 ${x.sc.adjs.length}건</div>${x.sc.adjs.map((l) => `<div class="pd-row"><span class="grow"><b>${esc(l.member || "—")}</b> <span class="muted small">${esc(l.desc || "")}</span></span><span class="pd-price ${l.amount < 0 ? "adj-minus" : "adj-plus"}">${adjSign(l.amount)}</span></div>`).join("")}</div>` : ""}
           ${x.sc.rewards.length ? `<div class="pd-group"><div class="pd-ghead">결석(노쇼) 보상 ${x.sc.rewards.length}건</div>${x.sc.rewards.map((r) => `<div class="pd-row"><span class="grow"><b>${esc(r.member)}</b></span><span class="pd-price">${won(noshowUnit(r))}</span></div>`).join("")}</div>` : ""}

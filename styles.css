@@ -1079,3 +1079,44 @@ select { min-height: 44px; }
 #app input[type=radio]:checked, .modal input[type=radio]:checked { border-color: var(--cta); background: radial-gradient(circle, var(--cta) 0 5px, var(--surface) 5.5px); }
 #app input[type=checkbox]:disabled, .modal input[type=checkbox]:disabled, #app input[type=radio]:disabled, .modal input[type=radio]:disabled { background-color: var(--surface-sunken); border-color: var(--border); cursor: default; }
 #app input[type=checkbox]:disabled:checked, .modal input[type=checkbox]:disabled:checked { background-color: var(--cta-disabled); border-color: var(--cta-disabled); }
+
+/* v2.77 P4 이의 — 회원 말·선생님 말 나란히(사방 같은 얇은 테두리 + 배경 톤, 한쪽 색 띠 없음) */
+.dv-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+.dv-grid:has(> .dv:only-child) { grid-template-columns: 1fr; }
+.dv, .dv-center { background: var(--surface-sunken); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.dv-center { margin-top: 8px; background: var(--surface-blue); }
+.dv-h { display: block; font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 4px; }
+.dv-q { font-size: 14px; line-height: 1.45; color: var(--text); word-break: keep-all; overflow-wrap: anywhere; }
+.dv-none { font-size: 13px; color: var(--text-disabled); }
+.dv-at { display: block; font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+.modal .field textarea, .field textarea { min-height: 64px; resize: vertical; }
+/* v2.77 (선생님 I2): 요청 카드 «그 시간 내가 비었나» */
+.free-line { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; margin-top: 6px; }
+.free-line .ic, .free-line svg { width: 16px; height: 16px; flex: 0 0 16px; }
+.free-line.ok { color: #047857; }
+.free-line.busy { color: var(--danger); }
+.free-opt { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin-top: 4px; }
+.free-opt .fo-t { font-size: 13px; color: var(--text); font-weight: 600; }
+.free-opt .free-line { margin-top: 0; }
+.tl-item.just { background: var(--surface-rose); border-radius: 12px; }
+/* v2.77 (선생님 I15): 회원 한 줄 + 쓸 멤버십 칩 */
+.pk-grp { cursor: default; align-items: flex-start; }
+.pk-grp:active { background: inherit; }
+.pk-grp .chips { gap: 6px; }
+/* v2.77 (센터 I21): 예약 가능 회원 세 칸 — 이름 + 설명 한 줄(세로) */
+.seg.seg-col { flex-direction: column; }
+.seg.seg-col button { text-align: left; padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; }
+.seg.seg-col button b { font-size: 14px; color: inherit; }
+.seg.seg-col .sg-d { font-size: 12.5px; font-weight: 500; color: var(--text-muted); line-height: 1.4; }
+.pk-warn { display: flex; gap: 6px; align-items: flex-start; flex-basis: 100%; width: 100%; background: var(--warning-surface); color: var(--warning); border: 1px solid #f6d58a; border-radius: 10px; padding: 8px 10px; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+.pk-warn svg { width: 16px; height: 16px; flex: 0 0 16px; margin-top: 2px; }
+/* v2.77 회원 I9·I10 */
+.linkish { background: none; border: 0; padding: 0; min-height: 0; color: var(--link); font-weight: 700; font-size: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.pass-wait { background: var(--surface-sunken); border: 1px solid var(--border); }
+/* v2.77 회원 I21·선생님 I20: PC(마우스)에선 옆으로 미는 칩 줄을 접어 다 보이게, 작은 글자는 한 단계 키운다 */
+@media (min-width: 1024px) and (hover: hover) {
+  .flt-cats, .cb-frow { flex-wrap: wrap; overflow-x: visible; row-gap: 8px; }
+  .shell.role-m .small, .shell.role-t .small, .shell.role-m .field .hint, .shell.role-t .field .hint { font-size: 13px; }
+  .shell.role-m .badge, .shell.role-t .badge { font-size: 12px; }
+}
+.ctr-sum { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px; font-weight: 600; }
