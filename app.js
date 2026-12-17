@@ -3178,8 +3178,8 @@
         : `<div class="banner warn">${icb("ban")}<span>${g.msg}</span></div>
            <a class="btn primary" href="#/m/shop">멤버십 구매하러 가기</a>`}
         ${myArrs.length ? `<div class="sec-title">보낸 요청</div><div class="card flat">${myArrs.map((a) => `
-          <div class="slot"><span class="grow"><b>${dlabel(a.date)} ${t12(a.time)}</b><div class="muted small">선생님 답 기다림</div></span>
-          <span class="badge b-warn">대기</span>
+          <div class="slot"><span class="grow"><b>${dlabel(a.date)} ${t12(a.time)}</b><div class="muted small">선생님 답을 기다리고 있어요</div></span>
+          <span class="badge b-warn">답 기다림</span>
           <button class="btn sm ghost" onclick="App.arrangeCancel('${a.id}')">요청 취소</button></div>`).join("")}</div>` : ""}`, { back: true });
     }
     const slots = DB.slots.filter((s) => s.classId === id && s.status === "scheduled" && !isPast(s));
@@ -3464,7 +3464,7 @@
       const s0 = slotOf(b.slotId); const c = cls(s0.classId) || { title: "(삭제된 수업)" };
       return { txt: `${esc(c.title)} ${slotTeacherName(s0)} ${dlabel(s0.date)} ${t12(s0.time)}`, date: s0.date,
         html: `<div class="cfm-row">
-        <div class="row"><span class="grow"><b style="font-size:15px">${esc(c.title)}</b></span><span class="badge b-warn">대기</span></div>
+        <div class="row"><span class="grow"><b style="font-size:15px">${esc(c.title)}</b></span><span class="badge b-warn">확인 기다림</span></div>
         <div class="muted small mt4">${dlabel(s0.date)} ${t12(s0.time)} · ${slotTeacherName(s0)} 선생님${subTag(s0)}</div>
         <div class="row mt12" style="gap:8px">
           ${DB.policy.methodApp
@@ -4231,13 +4231,14 @@
   // 착지 날짜를 넘겨 두고, 라우터의 상태 초기화가 끝난 뒤(각 화면 렌더 시작 지점) 소비한다.
   let ccLandDate = null;
   const takeLandDate = () => { const d = ccLandDate; ccLandDate = null; return d; };
-  function ccDone(role, msg, landDate) {
+  function ccDone(role, msg, landDate, landHash) {
     delete pickers["qk-member"]; delete pickers["nc-mems"];
     ccUI = null;
     ccLandDate = landDate || null;
     closeModal(true);
     toast(msg);
-    location.hash = role === "c" ? "#/c/classes" : "#/t/schedule"; // v2.43: 예약 현황 세그(캘린더) — 새 회차를 바로 확인
+    // v2.74 (센터 I1): 매주 같은 시간으로 만든 새 수업은 그 수업 상세(«앞으로 수업» 목록)로 — 몇 주치가 생겼는지 바로 보이게
+    location.hash = landHash || (role === "c" ? "#/c/classes" : "#/t/schedule"); // v2.43: 예약 현황 세그(캘린더) — 새 회차를 바로 확인
   }
   // «회원 지정해서 바로 확정» — 통합 전 «바로 확정»과 동일 규칙: 자격은 회원별 검증, 전원 통과해야 확정(부분 확정 없음)
   function ccAssign(role, c, isNew) {
@@ -4347,7 +4348,7 @@
       const sl = { id: nid("s"), classId: c.id, date: d, time: t, status: "scheduled", adhoc: true };
       DB.slots.push(sl);
       const rc = ccMakeRecur(role, c, sl);
-      ccDone(role, `«${esc(c.title)}» ${dlabel(d)} ${t12(t)} 자리를 열었어요. 조건에 맞는 회원이 «수업 예약»에서 신청할 수 있어요.${ccRecurMsg(rc)}`, d);
+      ccDone(role, `«${esc(c.title)}» ${dlabel(d)} ${t12(t)} 자리를 열었어요. 조건에 맞는 회원이 «수업 예약»에서 신청할 수 있어요.${ccRecurMsg(rc)}`, d, rc && role === "c" ? "#/c/class/" + c.id : null);
     };
     const hits = overlapSlots(c.teacherId, d, t, c.duration || DEFAULT_DURATION_MIN, []);
     if (hits.length) { overlapAsk(hits, finish); return; }
@@ -4378,7 +4379,7 @@
         <div class="muted small mt4">${r.slotId ? slotDesc(slot(r.slotId)) : r.desc}</div>${subHtml(bd)}${action || ""}</span></div>`;
     };
     const qrBtn = (r) => `<div class="btn-row"><button class="btn sm ghost" onclick="App.qrStart('${r.id}')">현장 QR 확인 (회원 폰 스캔)</button></div>`;
-    const srow = (sl) => `<div class="tl-item"><span class="grow"><b>${attendeeNames(sl.id).join(", ") || "참석자"}</b> <span class="badge b-warn">대기</span>
+    const srow = (sl) => `<div class="tl-item"><span class="grow"><b>${attendeeNames(sl.id).join(", ") || "참석자"}</b> <span class="badge b-warn">보고 필요</span>
       <div class="muted small mt4">${slotDesc(sl)}</div>
       <div class="row-sub">수업이 끝났어요 · 수업 끝 보고를 해야 회원 확인·정산으로 넘어가요</div>
       <div class="btn-row"><button class="btn sm primary" onclick="App.reportAsk('${sl.id}')">수업 끝 보고</button></div></span></div>`;
@@ -5288,6 +5289,16 @@
     return shell(role, "내 수업", classListHtml(role), { back: true });
   }
   // B1+시정①: 수업 수정·폐강 — 선생님은 본인 수업 + 권한 있을 때만
+  // v2.74: 수업 상세 «앞으로 수업» — 매주 같은 시간 수업이 몇 주치 열려 있는지 한눈에(앞 10개 + 나머지 수)
+  function futureSlotsHtml(future, role) {
+    if (!future.length) return "";
+    const list = future.slice().sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+    const c = cls(list[0].classId);
+    const rows = list.slice(0, 10).map((s) => `<a class="slot" href="#/${role}/slot/${s.id}"><span class="grow"><b>${dlabel(s.date)} ${t12(s.time)}</b>
+      ${s.recurId ? ' <span class="muted small">🔁</span>' : ""}</span><span class="badge b-blue">${seatCount(s.id)}/${c ? c.capacity : "-"}명</span></a>`).join("");
+    return `<div class="sec-title">앞으로 수업 ${list.length}개</div><div class="card flat">${rows}
+      ${list.length > 10 ? `<div class="muted small mt8">그 뒤로 ${list.length - 10}개 더 · 마지막 ${dlabel(list[list.length - 1].date)}</div>` : ""}</div>`;
+  }
   function vClassManage(role, id) {
     const c = cls(id);
     if (!c) return vClasses(role);
@@ -5301,6 +5312,7 @@
     }
     return shell(role, c.title, `
       <div class="card flat"><div class="muted small">${esc(tName(c.teacherId))} 선생님 · ${c.scheduleLabel} · ${c.kind === "private" ? "개인 1:1" : `그룹 정원 ${c.capacity}명`} · 예정 수업 ${future.length}개 · 예약 ${affected}건</div></div>
+      ${futureSlotsHtml(future, role)}
       ${tchPanelHtml(c, role)}
       <div class="sec-title">수업 정보 수정</div>
       <div class="card">
