@@ -3231,7 +3231,7 @@
       const chgLine = canChange
         ? (pcS ? `<div class="card flat mt8"><div class="muted small">${pcS.initiator === "member"
             ? "보낸 변경 요청에 선생님이 답하기를 기다리는 중이에요. «내 예약» «보낸 요청»에서 취소할 수 있어요."
-            : "선생님이 보낸 «시간 제안»이 있어요. «내 예약» «답변 필요»에서 답해 주세요."}</div></div>`
+            : "선생님이 보낸 «시간 제안»이 있어요. «내 예약» «해야 할 일»에서 답해 주세요."}</div></div>`
           : `<button class="btn ghost mt8" onclick="App.mchAsk('${mine.id}')">시간 변경 요청하기</button>`)
         : canCancel && mine.status === "booked" ? `<p class="muted small mt8">${CHANGE_GROUP_HINT}</p>` : "";
       // v2.71 H4: 내 예약을 열었는데 «중복 예약은 안 돼요» 경고가 뜨던 문제 — 예약된 사실을 초록으로 말한다
@@ -3324,7 +3324,7 @@
       const chgBtn = canAct && b.status === "booked" && priv && !pc
         ? `<button class="btn sm ghost" onclick="App.mchAsk('${b.id}')">변경 요청</button>` : "";
       const chgNote = pc ? (pc.initiator === "member" ? "보낸 변경 요청에 선생님이 답하기를 기다리는 중이에요."
-          : "선생님이 보낸 «시간 제안»이 위 «답변 필요»에 있어요.")
+          : "선생님이 보낸 «시간 제안»이 위 «해야 할 일»에 있어요.")
         : canAct && b.status === "booked" && !priv ? CHANGE_GROUP_HINT : "";
       // 버튼이 2개 붙으면 좁은 화면에서 본문 칸이 눌린다 — 그때만 액션을 아랫줄로 내린다(.slot2)
       const just = mJustBooked === b.id;
@@ -4139,7 +4139,7 @@
       <div class="card">
         <div class="toggle-row" style="padding-top:2px"><span><div class="tl">매주 같은 시간으로 계속 열기</div>
           <div class="td">${U.rep ? `켜져 있어요 — 앞으로 <b>${ROLL_WEEKS}주치</b> 수업을 미리 만들어 두고, 한 주가 지나면 뒤에 한 주를 자동으로 더해요.` : `꺼져 있어요 — <b>이 날 한 번만</b> 수업이 생겨요.`}</div></span>
-          <button class="sw${U.rep ? " on" : ""}" onclick="App.ccRep('${r}')" aria-label="매주 반복" aria-pressed="${!!U.rep}"></button></div>
+          <button class="sw${U.rep ? " on" : ""}" onclick="App.ccRep('${r}')" aria-label="매주 같은 시간으로 계속 열기" aria-pressed="${!!U.rep}"></button></div>
         ${U.rep ? `
         <div class="divider"></div>
         <div class="field"><label>반복 요일</label>
@@ -5166,7 +5166,7 @@
             ${r.active ? `<div class="rc-holi">${holiPickHtml(holiHits(r.startDate, r.weekdays, r.endMode, r.endDate), r.skips || [], `App.recurHoli('${r.id}','${role}',`)}</div>` : ""}`;
         }).join("")}
         `
-        : `<p class="muted">아직 반복 수업이 없어요. «수업 만들기»에서 <b>매주 반복</b>을 켜면 여기에 나타나요.</p>`}
+        : `<p class="muted">아직 매주 같은 시간 수업이 없어요. «수업 만들기»에서 <b>매주 같은 시간</b>을 고르면 여기에 나타나요.</p>`}
       </div>`;
   }
   // v2.42 B안: «수업 관리» 상단은 한 줄 요약 진입점만 — 실제 설정은 «설정» 탭(#/c/policy/recur).
@@ -5192,7 +5192,7 @@
     const notOwner = role === "t" && c0 && c0.teacherId !== DB.me.teacher;
     return `
       <div class="card">
-        <div class="row"><span class="grow"><b>🔁 매주 반복으로 만들어진 수업이에요</b>
+        <div class="row"><span class="grow"><b>🔁 매주 같은 시간 수업이에요</b>
           <div class="muted small mt4">${recurLabel(r)} · ${recurEndLabel(r)}${r.active ? "" : " · 지금은 중단됨"}</div>
           ${sl.detached ? `<div class="muted small mt4">이 수업만 따로 옮긴 수업이에요 — 앞으로의 일괄 변경에 휩쓸리지 않아요.</div>` : ""}</span></div>
         ${isHoli(sl.date) ? `<div class="hint mt8"><b>${esc(holiName(sl.date))}</b> 공휴일이지만 수업은 <b>그대로 진행</b>돼요 — 쉬려면 «이 회차 쉬기»를 눌러 주세요.</div>` : ""}
