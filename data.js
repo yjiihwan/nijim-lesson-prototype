@@ -968,7 +968,7 @@ window.DB = {
     schedule: "arranged", scheduleLabel: "회원과 일정 맞춤", duration: 50,
     eligibility: "list", eligibleProductIds: ["pr2c3"], memberIds: ["m21"], status: "active" });
   D.slots.push(
-    { id: "sC2a", classId: "cC2", date: "2026-08-14", time: "20:00", status: "done", adhoc: true },
+    { id: "sC2a", classId: "cC2", date: "2026-08-15", time: "20:00", status: "done", adhoc: true },
     { id: "sC2b", classId: "cC2", date: "2026-08-21", time: "20:00", status: "scheduled", adhoc: true },
     { id: "sC2c", classId: "cC2", date: "2026-08-24", time: "20:00", status: "scheduled", adhoc: true },
   );
@@ -978,13 +978,13 @@ window.DB = {
     { id: "bkC2c", slotId: "sC2c", memberId: "m21", usedBy: "m21", passId: "psC2b", status: "booked", policySnap: SNAP },
   );
   D.reports.push({ id: "rpC2a", slotId: "sC2a", bookingId: "bkC2a", passId: "psC2b", memberId: "m21", member: "정다은",
-    status: "confirmed", method: "app", label: "확인 완료", at: "8/14 21:10 확인", deducted: true, lineId: "slC2a" });
-  D.slines.push({ id: "slC2a", bookingId: "bkC2a", slotId: "sC2a", lessonDate: "2026-08-14", lessonTime: "20:00", classTitle: "PT 1:1 (코어핏)",
+    status: "confirmed", method: "app", label: "확인 완료", at: "8/15 21:10 확인", deducted: true, lineId: "slC2a" });
+  D.slines.push({ id: "slC2a", bookingId: "bkC2a", slotId: "sC2a", lessonDate: "2026-08-15", lessonTime: "20:00", classTitle: "PT 1:1 (코어핏)",
     teacherId: "t1", memberId: "m21", member: "정다은", passId: "psC2b", passName: "PT 10회",
-    desc: "8/14 (금) 20:00 PT 1:1 (코어핏)", unitPrice: 90000, listPrice: 900000, listUnitPrice: 90000, method: "app", auto: false, status: "eligible", pushed: false, pushId: null });
+    desc: "8/15 (토) 20:00 PT 1:1 (코어핏)", unitPrice: 90000, listPrice: 900000, listUnitPrice: 90000, method: "app", auto: false, status: "eligible", pushed: false, pushId: null });
   D.ledger.push(
     { passId: "psC2b", delta: +10, reason: "purchase", detail: "PT 10회 · 900,000원", at: "2026-07-01 12:00" },
-    { passId: "psC2b", delta: -1, reason: "attend", detail: "8/14 (금) PT 1:1 (코어핏) · 앱 확인", at: "2026-08-14 21:10" },
+    { passId: "psC2b", delta: -1, reason: "attend", detail: "8/15 (토) PT 1:1 (코어핏) · 앱 확인", at: "2026-08-15 21:10" },
   );
 })();
 
