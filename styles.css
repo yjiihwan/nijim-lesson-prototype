@@ -955,3 +955,18 @@ select { min-height: 44px; }
 .todo-wait .todo-row { opacity: .72; }
 .seg button[type=button] { cursor: pointer; }
 .pd summary { cursor: pointer; }
+
+/* v2.74 (12-16 «추천대로»): 쉬기·그만하기 통보 행 — «확인했어요»를 누를 때까지 «확인이 필요한 일»에 남는다.
+   한쪽 색 띠 금지 규칙: 배경 톤·사방 같은 얇은 테두리로만 구분한다. */
+.todo-row.off-row { align-items: flex-start; background: var(--surface-rose); cursor: default; }
+.todo-row.off-row:active { transform: none; background: var(--surface-rose); }
+.todo-row.off-row .ic { color: #a3003f; padding-top: 2px; }
+.todo-row.off-row .tr-t { white-space: normal; overflow: visible; }
+.todo-row.off-row .off-body { display: block; margin-top: 4px; font-size: 13px; font-weight: 500; color: var(--text-muted); line-height: 1.45; }
+.todo-row.off-row .off-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.todo-row.off-row .off-acts .btn { width: auto; flex: 0 0 auto; }
+/* 쉬기·그만하기 창의 영향 한 줄 — «예약한 N명에게 알림 · 횟수 그대로» */
+.off-impact { display: flex; align-items: center; gap: 8px; margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--surface-sunken); border: 1px solid var(--border); font-size: 14px; font-weight: 600; line-height: 1.4; }
+.off-impact svg { width: 18px; height: 18px; flex-shrink: 0; color: var(--text-muted); }
+/* 방금 예약한 행 */
+.slot.just { background: var(--surface-rose); border-radius: 12px; }

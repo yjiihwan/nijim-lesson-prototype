@@ -81,14 +81,14 @@ window.DB = {
   // 수업권 원장 (append-only) — m1 것만 시드
   ledger: [
     { passId: "ps1", delta: +10, reason: "purchase", detail: "PT 10회 · 1,000,000원", at: "2026-07-30 14:02" },
-    { passId: "ps_sub1", delta: +8, reason: "purchase", detail: "PT 월 8회 (구독) · 1회차 결제 · 480,000원", at: "2026-08-11 09:30" },
+    { passId: "ps_sub1", delta: +8, reason: "purchase", detail: "PT 월 8회 (구독) · 1번째 결제 · 480,000원", at: "2026-08-11 09:30" },
     { passId: "ps_sh1", delta: +20, reason: "purchase", detail: "가족 공유 PT 20회 · 1,800,000원", at: "2026-08-11 09:35" },
     { passId: "ps1", delta: -1, reason: "attend", detail: "8/2 (일) PT · 앱 확인", at: "2026-08-02 12:10" },
     { passId: "ps1", delta: -1, reason: "attend", detail: "8/6 (목) PT · 앱 확인", at: "2026-08-06 12:05" },
     { passId: "ps1", delta: -1, reason: "late_cancel_forfeit", detail: "8/9 (일) PT · 21시간 전 취소", at: "2026-08-08 14:00" },
     { passId: "ps1", delta: -1, reason: "attend", detail: "8/13 (목) PT · QR 확인", at: "2026-08-13 12:03" },
     { passId: "ps2", delta: +10, reason: "purchase", detail: "필라테스 그룹 10회 · 350,000원", at: "2026-08-01 10:11" },
-    { passId: "ps2", delta: -1, reason: "attend", detail: "8/5 (수) 필라테스 · 자동확정", at: "2026-08-06 10:00" },
+    { passId: "ps2", delta: -1, reason: "attend", detail: "8/5 (수) 필라테스 · 자동 확인", at: "2026-08-06 10:00" },
     { passId: "ps2", delta: -1, reason: "attend", detail: "8/12 (수) 필라테스 · 앱 확인", at: "2026-08-12 11:20" },
     { passId: "ps3", delta: +20, reason: "purchase", detail: "필라테스 그룹 20회 · 600,000원", at: "2026-05-12 11:00" },
     { passId: "ps13", delta: +20, reason: "purchase", detail: "필라테스 그룹 20회 · 480,000원 (정가 600,000원 · 재등록 할인)", at: "2026-08-14 10:20" },
@@ -181,14 +181,14 @@ window.DB = {
 
   // 완료 보고·수강확인 (회차×회원 1행) — deducted=차감 성립 여부, lineId=정산 라인
   reports: [
-    { id: "rp1", slotId: "s7", bookingId: "bk3", passId: "ps1", memberId: "m1", member: "김지은", status: "pending", method: null, label: "회원 확인 대기", at: "8/16 12:01 보고", deducted: false, lineId: null },
-    { id: "rp5", slotId: "s10", bookingId: "bkA21", passId: "ps6", memberId: "m3", member: "이하늘", status: "pending", method: null, label: "회원 확인 대기", at: "8/17 10:05 보고", deducted: false, lineId: null },
+    { id: "rp1", slotId: "s7", bookingId: "bk3", passId: "ps1", memberId: "m1", member: "김지은", status: "pending", method: null, label: "회원 확인 기다림", at: "8/16 12:01 보고", deducted: false, lineId: null },
+    { id: "rp5", slotId: "s10", bookingId: "bkA21", passId: "ps6", memberId: "m3", member: "이하늘", status: "pending", method: null, label: "회원 확인 기다림", at: "8/17 10:05 보고", deducted: false, lineId: null },
     { id: "rp2", slotId: null, bookingId: null, passId: "ps4", memberId: "m2", member: "박서준", desc: "8/13 (목) 19:00 PT", status: "confirmed", method: "qr", label: "확인 완료", at: "8/13 20:12 확인", deducted: true, lineId: "sl3" },
-    { id: "rp3", slotId: null, bookingId: null, passId: "ps6", memberId: "m3", member: "이하늘", desc: "8/12 (수) 18:00 PT", status: "auto", method: "auto", label: "자동확정", at: "8/13 18:00", deducted: true, lineId: "sl4" },
-    { id: "rp4", slotId: null, bookingId: null, passId: "ps8", memberId: "m4", member: "최민아", desc: "8/11 (화) 06:30 크로스핏", status: "disputed", method: null, label: "이의제기", at: "8/12 09:30 접수", deducted: true, lineId: "sl12" },
+    { id: "rp3", slotId: null, bookingId: null, passId: "ps6", memberId: "m3", member: "이하늘", desc: "8/12 (수) 18:00 PT", status: "auto", method: "auto", label: "자동 확인", at: "8/13 18:00", deducted: true, lineId: "sl4" },
+    { id: "rp4", slotId: null, bookingId: null, passId: "ps8", memberId: "m4", member: "최민아", desc: "8/11 (화) 06:30 크로스핏", status: "disputed", method: null, label: "이의", at: "8/12 09:30 접수", deducted: true, lineId: "sl12" },
     // 노쇼 데모 시드 (형 확정 08-17) — noshow=이의 시 센터 중재 분기, teacherId·date·unitPrice=보상 정산·기한 계산용
-    { id: "rp6", slotId: null, bookingId: null, passId: "ps10", memberId: "m6", member: "한소라", desc: "8/5 (수) 10:00 필라테스 기구 초급", teacherId: "t2", date: "2026-08-05", lessonTime: "10:00", classTitle: "필라테스 기구 초급", unitPrice: 35000, noshow: true, status: "noshow_final", method: "auto", autoFinal: true, label: "노쇼 확정 · 이의 없이 자동확정", at: "8/5 11:05 보고 · 8/12 이의 없이 자동확정", deducted: true, lineId: null },
-    { id: "rp7", slotId: null, bookingId: null, passId: "ps11", memberId: "m7", member: "오세훈", desc: "8/12 (수) 10:00 필라테스 기구 초급", teacherId: "t2", date: "2026-08-12", lessonTime: "10:00", classTitle: "필라테스 기구 초급", unitPrice: 30000, noshow: true, status: "noshow_wait", method: null, label: "노쇼 보고 · 이의기간", at: "8/12 11:10 보고", deducted: false, lineId: null },
+    { id: "rp6", slotId: null, bookingId: null, passId: "ps10", memberId: "m6", member: "한소라", desc: "8/5 (수) 10:00 필라테스 기구 초급", teacherId: "t2", date: "2026-08-05", lessonTime: "10:00", classTitle: "필라테스 기구 초급", unitPrice: 35000, noshow: true, status: "noshow_final", method: "auto", autoFinal: true, label: "결석(노쇼) 처리 · 이의 없이 자동 확인", at: "8/5 11:05 보고 · 8/12 이의 없이 자동 확인", deducted: true, lineId: null },
+    { id: "rp7", slotId: null, bookingId: null, passId: "ps11", memberId: "m7", member: "오세훈", desc: "8/12 (수) 10:00 필라테스 기구 초급", teacherId: "t2", date: "2026-08-12", lessonTime: "10:00", classTitle: "필라테스 기구 초급", unitPrice: 30000, noshow: true, status: "noshow_wait", method: null, label: "결석(노쇼) 보고 · 이의기간", at: "8/12 11:10 보고", deducted: false, lineId: null },
   ],
 
   // 센터 정책 (02 문서) — 예약·수업권엔 스냅샷으로 소급 안 됨
@@ -580,20 +580,20 @@ window.DB = {
   D.reports.push(
     { id: "rp8", slotId: null, bookingId: null, passId: "ps8", memberId: "m4", member: "최민아", desc: "8/13 (목) 10:00 필라테스 기구 초급",
       teacherId: "t2", date: "2026-08-13", lessonTime: "10:00", classTitle: "필라테스 기구 초급", unitPrice: 30000, noshow: true, status: "disputed", method: null,
-      disputeReason: "당일 아침에 미리 연락드렸어요", label: "노쇼 이의제기 · 센터 판단 대기",
+      disputeReason: "당일 아침에 미리 연락드렸어요", label: "결석(노쇼) 이의 · 센터 판단 대기",
       at: "8/13 11:00 보고 · 8/14 09:12 이의 접수", deducted: false, lineId: null },
     { id: "rp9", slotId: null, bookingId: null, passId: "ps5", memberId: "m2", member: "박서준", desc: "8/4 (화) 06:30 새벽 버닝 크로스핏",
-      status: "resolved", method: null, label: "이의 인정 · 횟수 복원", at: "8/4 10:12 이의 접수 · 8/5 이의 인정",
+      status: "resolved", method: null, label: "이의 받아들임 · 횟수 복원", at: "8/4 10:12 이의 접수 · 8/5 이의 받아들임",
       deducted: false, lineId: "sl31" },
     { id: "rp10", slotId: null, bookingId: null, passId: "ps9", memberId: "m5", member: "정우람", desc: "8/7 (금) 10:00 필라테스 기구 초급",
       teacherId: "t2", date: "2026-08-07", lessonTime: "10:00", classTitle: "필라테스 기구 초급", unitPrice: 24000, noshow: true, status: "resolved", method: null,
-      label: "이의 인정 · 노쇼 취소", at: "8/7 11:20 보고 · 8/9 이의 인정", deducted: false, lineId: null },
+      label: "이의 받아들임 · 결석(노쇼) 취소", at: "8/7 11:20 보고 · 8/9 이의 받아들임", deducted: false, lineId: null },
     { id: "rp11", slotId: "s11", bookingId: "bkB1", passId: "ps2", memberId: "m1", member: "김지은", teacherId: "t2",
       date: "2026-08-03", unitPrice: 35000, noshow: true, status: "noshow_final", method: "auto", autoFinal: true,
-      label: "노쇼 확정 · 이의 없이 자동확정", at: "8/3 11:02 보고 · 8/10 이의 없이 자동확정", deducted: true, lineId: null },
+      label: "결석(노쇼) 처리 · 이의 없이 자동 확인", at: "8/3 11:02 보고 · 8/10 이의 없이 자동 확인", deducted: true, lineId: null },
     { id: "rp12", slotId: "s18", bookingId: "bkB8", passId: "ps2", memberId: "m1", member: "김지은", teacherId: "t1",
       date: "2026-08-14", unitPrice: 35000, noshow: true, status: "noshow_wait", method: null,
-      label: "노쇼 보고 · 이의기간", at: "8/14 07:40 보고", deducted: false, lineId: null },
+      label: "결석(노쇼) 보고 · 이의기간", at: "8/14 07:40 보고", deducted: false, lineId: null },
     // bkB3(수강 완료)의 확인 기록 — 이의기간 내 이의 시 lineId(sl32)로 정산 라인 보류가 걸리는 경로용
     { id: "rp13", slotId: "s13", bookingId: "bkB3", passId: "ps1", memberId: "m1", member: "김지은",
       status: "confirmed", method: "app", label: "확인 완료", at: "8/14 12:30 확인", deducted: true, lineId: "sl32" },
@@ -611,7 +611,7 @@ window.DB = {
 
   // 원장(m1): 위 케이스와 잔여 횟수가 맞아떨어지게 — ps1=10-5, ps2=10-3+1, ps15=10-10 (전 회차 기록)
   D.ledger.push(
-    { passId: "ps2", delta: -1, reason: "noshow_forfeit_auto", detail: "8/3 (월) 필라테스 기구 초급 · 이의 없이 자동확정", at: "2026-08-10 10:00" },
+    { passId: "ps2", delta: -1, reason: "noshow_forfeit_auto", detail: "8/3 (월) 필라테스 기구 초급 · 이의 없이 자동 확인", at: "2026-08-10 10:00" },
     { passId: "ps2", delta: -1, reason: "attend", detail: "8/10 (월) 필라테스 기구 초급 · 앱 확인", at: "2026-08-10 11:05" },
     { passId: "ps2", delta: +1, reason: "dispute_restore", detail: "8/10 (월) 필라테스 기구 초급 · 센터 판단", at: "2026-08-12 15:30" },
     { passId: "ps1", delta: -1, reason: "attend", detail: "8/14 (금) PT · 앱 확인", at: "2026-08-14 12:30" },
@@ -629,7 +629,7 @@ window.DB = {
   // ps15 소진 이력 — 6/3~8/5 주 1회 수강 10회 전부 기록 (마지막 회차에 소진 표기)
   ["06-03", "06-10", "06-17", "06-24", "07-01", "07-08", "07-15", "07-22", "07-29", "08-05"].forEach((d, i) => {
     D.ledger.push({ passId: "ps15", delta: -1, reason: "attend",
-      detail: `${Number(d.slice(0, 2))}/${Number(d.slice(3))} 필라테스 · 앱 확인${i === 9 ? " — 마지막 회차, 횟수 소진" : ""}`,
+      detail: `${Number(d.slice(0, 2))}/${Number(d.slice(3))} 필라테스 · 앱 확인${i === 9 ? " — 마지막 수업, 횟수 소진" : ""}`,
       at: `2026-${d} 11:00` });
   });
 })();
@@ -752,12 +752,12 @@ window.DB = {
   // 이의 기각 후 센터가 확정한 기록 — 보고 «기록» 카테고리의 빨간 «기각» 배지 + 수단 «센터 기각 확정»
   D.reports.push({ id: "rp14", slotId: null, bookingId: null, passId: "ps10", memberId: "m6", member: "한소라",
     desc: "8/16 (일) 10:00 필라테스 기구 초급", status: "confirmed", method: "center_override",
-    label: "확인 완료 · 이의 기각(센터 확정)", at: "8/16 14:20 센터 처리", deducted: true, lineId: "sl42" });
+    label: "확인 완료 · 이의 받아들이지 않음", at: "8/16 14:20 센터 처리", deducted: true, lineId: "sl42" });
 
   // 원장(m1·ps2): 자동확정 차감 → 센터가 자동확정 취소 · 복원 — 합계 0이라 잔여 7 불변 («잔여=Σ원장» 유지)
   D.ledger.push(
-    { passId: "ps2", delta: -1, reason: "attend", detail: "8/7 (금) 필라테스 기구 초급 · 자동확정", at: "2026-08-08 10:00" },
-    { passId: "ps2", delta: +1, reason: "auto_cancel_restore", detail: "8/7 (금) 필라테스 기구 초급 · 센터가 자동확정 취소", at: "2026-08-09 15:20" },
+    { passId: "ps2", delta: -1, reason: "attend", detail: "8/7 (금) 필라테스 기구 초급 · 자동 확인", at: "2026-08-08 10:00" },
+    { passId: "ps2", delta: +1, reason: "auto_cancel_restore", detail: "8/7 (금) 필라테스 기구 초급 · 센터가 이 수업 차감 취소 (회원 1회 돌려줌)", at: "2026-08-09 15:20" },
   );
 
   // P2-2b «빈 범위 — 지정 가능 회원 없음» 라벨 (범위만 custom이고 아무도 안 고른 상태)
@@ -785,9 +785,9 @@ window.DB = {
     { id: "bkC3", slotId: "s22", memberId: "m1", passId: "ps2", status: "confirm_wait", policySnap: SNAP },
   );
   D.reports.push(
-    { id: "rpC1", slotId: "s20", bookingId: "bkC1", memberId: "m1", member: "김지은", status: "pending", method: null, label: "회원 확인 대기", at: "8/16 18:40 보고", deducted: false, lineId: null },
-    { id: "rpC2", slotId: "s21", bookingId: "bkC2", memberId: "m1", member: "김지은", status: "pending", method: null, label: "회원 확인 대기", at: "8/16 20:10 보고", deducted: false, lineId: null },
-    { id: "rpC3", slotId: "s22", bookingId: "bkC3", memberId: "m1", member: "김지은", status: "pending", method: null, label: "회원 확인 대기", at: "8/17 08:30 보고", deducted: false, lineId: null },
+    { id: "rpC1", slotId: "s20", bookingId: "bkC1", memberId: "m1", member: "김지은", status: "pending", method: null, label: "회원 확인 기다림", at: "8/16 18:40 보고", deducted: false, lineId: null },
+    { id: "rpC2", slotId: "s21", bookingId: "bkC2", memberId: "m1", member: "김지은", status: "pending", method: null, label: "회원 확인 기다림", at: "8/16 20:10 보고", deducted: false, lineId: null },
+    { id: "rpC3", slotId: "s22", bookingId: "bkC3", memberId: "m1", member: "김지은", status: "pending", method: null, label: "회원 확인 기다림", at: "8/17 08:30 보고", deducted: false, lineId: null },
   );
 })();
 
