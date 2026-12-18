@@ -7005,7 +7005,7 @@
       const off = s.status === "canceled"; const ended = !off && (s.status === "done" || isPast(s));
       const top = ((x.st - h0 * 60) / 60) * CG_HOUR_PX; const h = Math.max(22, ((x.en - x.st) / 60) * CG_HOUR_PX - 2);
       const n = seatCount(s.id);
-      return `<button type="button" class="cg-blk tone${cgTone(slotTeacher(s))}${off ? " off" : ""}${ended ? " past" : ""}${h < 44 ? " short" : ""}"
+      return `<button type="button" class="cg-blk tone${cgTone(slotTeacher(s))}${off ? " off" : ""}${ended ? " past" : ""}${slotNeedsReport(s) ? " rp" : ""}${h < 44 ? " short" : ""}"
         style="top:${top}px;height:${h}px;left:calc(${(x.lane / x.n) * 100}% + 2px);width:calc(${100 / x.n}% - 4px)"
         onclick="location.hash='#/c/slot/${s.id}'" aria-label="${esc(dlabel(s.date))} ${t12(s.time)} ${esc(c.title)} ${esc(tName(slotTeacher(s)))} 선생님">
         <span class="cg-tm">${t12(s.time)}${off || ended || slotNeedsReport(s) ? ` ${slotStateBadge(s)}` : ""}</span><span class="cg-t">${esc(c.title)}</span>

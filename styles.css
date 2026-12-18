@@ -1191,3 +1191,4 @@ i.cg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; m
 @media (max-width: 767px) { .cg-wrap { min-width: calc(52px + var(--cols) * 128px); } }
 .cg-blk .cg-tm .badge { margin-left: 2px; vertical-align: 1px; }
 .cg-blk.off .cg-tm .badge { text-decoration: none; display: inline-block; }
+.cg-blk.rp { border-color: var(--warning) !important; box-shadow: inset 0 0 0 1px var(--warning); opacity: 1; }
