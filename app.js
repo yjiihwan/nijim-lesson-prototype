@@ -6854,6 +6854,19 @@
   //   켜고끄기(calOn)는 «어느 화면 함수를 부를지»만 바꾼다. 끄면 v2.77 화면 함수가 한 글자도 안 바뀐 채 그대로 그려진다.
   //   [SERVER] 실서비스: 기본값 = 원격 설정(역할별 3개), 기기별 덮어쓰기는 내부 시험용. 데이터 쪽 분기 없음.
   // ═══════════════════════════════════════════════════════════════════════════════
+  // 달력 안 날짜 계산은 «기기 시간대와 무관하게 한국 날짜»로 — dlabel·monthCells·mbWeekStart 는 기기 시간대의 요일을 읽어서
+  // 해외 시간대 기기에선 하루 밀린다(v2.77 공용 함수, 옛 화면은 그대로 둠). 문자열 YYYY-MM-DD 를 UTC 정오로 읽어 요일을 구한다.
+  const calDow = (d) => new Date(d + "T12:00:00Z").getUTCDay();
+  const calLabel = (d) => { const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)), dd = Number(d.slice(8, 10));
+    return y === Number(DB.TODAY.slice(0, 4)) ? `${m}/${dd} (${DOW[calDow(d)]})` : `${y}. ${m}. ${dd} (${DOW[calDow(d)]})`; };
+  const calWeekStart = (d) => addDays(d, -((calDow(d) + 6) % 7));
+  function calCells(ym) {
+    const [y, m] = ym.split("-").map(Number);
+    const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const cells = [...Array((calDow(`${ym}-01`) + 6) % 7).fill(null), ...Array.from({ length: dim }, (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`)];
+    while (cells.length % 7) cells.push(null);
+    return cells;
+  }
   const CAL_ROLES = ["m", "t", "c"];
   const CAL_STORE = "nijim.lesson.calendar";
   const CAL_DEFAULT = Object.assign({ m: true, t: true, c: true }, (window.LESSON_UI_FLAGS || {}).calendar || {});
@@ -6893,18 +6906,18 @@
         <button class="mb-nav" onclick="App.${o.fn}Month(1)" aria-label="다음 달">›</button>
       </div>
       <div class="cb-dow">${["월", "화", "수", "목", "금", "토", "일"].map((w) => `<span>${w}</span>`).join("")}</div>
-      <div class="cb-grid lc-grid ${o.fn}-grid">${monthCells(ym).map((d) => {
+      <div class="cb-grid lc-grid ${o.fn}-grid">${calCells(ym).map((d) => {
         if (!d) return `<span class="cb-day blank"></span>`;
         const dots = o.dots(d);
-        return `<button type="button" class="cb-day${d === o.sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.${o.fn}Day('${d}')" aria-label="${dlabel(d)}${dots.length ? ` · 수업 ${dots.length}건` : ""}${d === DB.TODAY ? " · 오늘" : ""}">
+        return `<button type="button" class="cb-day${d === o.sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.${o.fn}Day('${d}')" aria-label="${calLabel(d)}${dots.length ? ` · 수업 ${dots.length}건` : ""}${d === DB.TODAY ? " · 오늘" : ""}">
           <span class="dn">${Number(d.slice(8))}</span><span class="mb-dots lc-dots">${calDotsHtml(dots)}</span></button>`;
       }).join("")}</div>
       <div class="mb-legend cb-legend">${o.legend}${o.sel.slice(0, 7) !== DB.TODAY.slice(0, 7) || o.sel !== DB.TODAY ? `<button type="button" class="lc-today" onclick="App.${o.fn}Day('${DB.TODAY}')">오늘로</button>` : ""}</div>
     </div>`;
   }
-  const calDayTitle = (d, what) => `<div class="sec-title">${dlabel(d)} ${what}${d === DB.TODAY ? ' <span class="badge b-rose">오늘</span>' : ""}</div>`;
+  const calDayTitle = (d, what) => `<div class="sec-title">${calLabel(d)} ${what}${d === DB.TODAY ? ' <span class="badge b-rose">오늘</span>' : ""}</div>`;
   const calEmpty = (msg, near, fn) => `<div class="card flat mb-empty"><div class="em">${IC.empty}</div><p class="muted mt8">${msg}</p>
-    ${near ? `<button class="btn ghost mt12" onclick="App.${fn}Day('${near}')">수업 있는 가장 가까운 날 ${dlabel(near)}로 이동</button>` : ""}</div>`;
+    ${near ? `<button class="btn ghost mt12" onclick="App.${fn}Day('${near}')">수업 있는 가장 가까운 날 ${calLabel(near)}로 이동</button>` : ""}</div>`;
 
   // ── 회원: 예약 › 내 예약 맨 위 ──
   let mCalSel = null;
@@ -6988,13 +7001,13 @@
   function cGridBody() {
     const view = ccView || "week";
     const sel = (cbUI.sel = takeLandDate() || cbUI.sel || DB.TODAY);
-    const days = view === "day" ? [sel] : Array.from({ length: 7 }, (_, i) => addDays(mbWeekStart(sel), i));
+    const days = view === "day" ? [sel] : Array.from({ length: 7 }, (_, i) => addDays(calWeekStart(sel), i));
     const inView = cbSlots({ withOff: true }).filter((s) => days.includes(s.date));
     // 일 보기 = 선생님별 칸, 주 보기 = 요일별 칸
     const cols = view === "day"
       ? [...new Set(inView.map(slotTeacher))].map((tid) => ({ key: tid, head: `<i class="cg-dot tone${cgTone(tid)}"></i>${esc(tName(tid))} 선생님`, list: inView.filter((s) => slotTeacher(s) === tid) }))
-      : days.map((d) => { const dt = new Date(d + "T12:00:00+09:00");
-          return { key: d, d, head: `<span class="cg-dw">${DOW[dt.getDay()]}</span><span class="cg-dn">${dt.getDate()}</span>${isHoli(d) ? `<span class="cg-holi">${esc(holiName(d))}</span>` : ""}`, list: inView.filter((s) => s.date === d) }; });
+      : days.map((d) => {
+          return { key: d, d, head: `<span class="cg-dw">${DOW[calDow(d)]}</span><span class="cg-dn">${Number(d.slice(8))}</span>${isHoli(d) ? `<span class="cg-holi">${esc(holiName(d))}</span>` : ""}`, list: inView.filter((s) => s.date === d) }; });
     let h0 = 7, h1 = 21;
     inView.forEach((s) => { const st = cgMin(s.time); h0 = Math.min(h0, Math.floor(st / 60)); h1 = Math.max(h1, Math.ceil(Math.min(MIN_PER_DAY, st + ((cls(s.classId) || {}).duration || DEFAULT_DURATION_MIN)) / 60)); });
     cgH0 = h0;
@@ -7007,12 +7020,12 @@
       const n = seatCount(s.id);
       return `<button type="button" class="cg-blk tone${cgTone(slotTeacher(s))}${off ? " off" : ""}${ended ? " past" : ""}${slotNeedsReport(s) ? " rp" : ""}${h < 44 ? " short" : ""}"
         style="top:${top}px;height:${h}px;left:calc(${(x.lane / x.n) * 100}% + 2px);width:calc(${100 / x.n}% - 4px)"
-        onclick="location.hash='#/c/slot/${s.id}'" aria-label="${esc(dlabel(s.date))} ${t12(s.time)} ${esc(c.title)} ${esc(tName(slotTeacher(s)))} 선생님">
+        onclick="location.hash='#/c/slot/${s.id}'" aria-label="${esc(calLabel(s.date))} ${t12(s.time)} ${esc(c.title)} ${esc(tName(slotTeacher(s)))} 선생님">
         <span class="cg-tm">${t12(s.time)}${off || ended || slotNeedsReport(s) ? ` ${slotStateBadge(s)}` : ""}</span><span class="cg-t">${esc(c.title)}</span>
         <span class="cg-s">${isSub(s) ? `<span class="badge b-rose">대강</span> ` : ""}${view === "day" ? "" : `${esc(tName(slotTeacher(s)))}${off ? "" : " · "}`}${off ? "" : `${n}/${c.capacity}명`}${s.recurId ? " 🔁" : ""}</span></button>`;
     };
     const step = view === "day" ? 1 : 7;
-    const rangeLabel = view === "day" ? dlabel(sel) : `${dlabel(days[0])} – ${dlabel(days[6])}`;
+    const rangeLabel = view === "day" ? calLabel(sel) : `${calLabel(days[0])} – ${calLabel(days[6])}`;
     const nowMin = cgMin(kstTimeOf(NOW));
     return `
       ${cgFiltersHtml()}
@@ -7025,7 +7038,7 @@
           <span class="cg-sum muted small">수업 ${inView.filter((s) => s.status !== "canceled").length}건${inView.some((s) => s.status === "canceled") ? ` · 쉬어요·취소 ${inView.filter((s) => s.status === "canceled").length}건` : ""}</span>
         </div>
         ${cols.length ? `<div class="cg-scroll"><div class="cg-wrap" style="--cols:${cols.length}">
-          <div class="cg-colhead"><span></span>${cols.map((c) => `<button type="button" class="cg-ch${c.d === DB.TODAY ? " today" : ""}${c.d && c.d === sel && view === "week" ? " on" : ""}" ${c.d ? `onclick="App.cgDay('${c.d}')" aria-label="${dlabel(c.d)} 일 보기"` : "disabled"}>${c.head}</button>`).join("")}</div>
+          <div class="cg-colhead"><span></span>${cols.map((c) => `<button type="button" class="cg-ch${c.d === DB.TODAY ? " today" : ""}${c.d && c.d === sel && view === "week" ? " on" : ""}" ${c.d ? `onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 일 보기"` : "disabled"}>${c.head}</button>`).join("")}</div>
           <div class="cg-body" style="height:${H}px">
             <div class="cg-hours">${hours.map((h) => `<span style="top:${(h - h0) * CG_HOUR_PX}px">${t12(`${String(h).padStart(2, "0")}:00`).replace(":00", "시")}</span>`).join("")}</div>
             ${cols.map((c) => `<div class="cg-col${c.d === DB.TODAY ? " today" : ""}">${hours.map((h) => `<i class="cg-line" style="top:${(h - h0) * CG_HOUR_PX}px"></i>`).join("")}
@@ -7047,7 +7060,7 @@
       const first = gr.filter((x) => x.lane === 0).map((x) => blk(Object.assign({}, x, { n: 2 }))).join("");
       const rest = gr.filter((x) => x.lane > 0);
       const st = Math.min(...rest.map((x) => x.st));
-      return `${first}<button type="button" class="cg-more" style="top:${((st - cgH0 * 60) / 60) * CG_HOUR_PX}px" onclick="App.cgDay('${c.d}')" aria-label="${dlabel(c.d)} 겹친 수업 ${rest.length}건 더 — 그날 선생님별 보기">+${rest.length}<span>더 보기</span></button>`;
+      return `${first}<button type="button" class="cg-more" style="top:${((st - cgH0 * 60) / 60) * CG_HOUR_PX}px" onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 겹친 수업 ${rest.length}건 더 — 그날 선생님별 보기">+${rest.length}<span>더 보기</span></button>`;
     }).join("");
   }
   let cgH0 = 7;
