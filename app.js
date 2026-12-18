@@ -7008,8 +7008,8 @@
       return `<button type="button" class="cg-blk tone${cgTone(slotTeacher(s))}${off ? " off" : ""}${ended ? " past" : ""}${h < 44 ? " short" : ""}"
         style="top:${top}px;height:${h}px;left:calc(${(x.lane / x.n) * 100}% + 2px);width:calc(${100 / x.n}% - 4px)"
         onclick="location.hash='#/c/slot/${s.id}'" aria-label="${esc(dlabel(s.date))} ${t12(s.time)} ${esc(c.title)} ${esc(tName(slotTeacher(s)))} 선생님">
-        <span class="cg-tm">${t12(s.time)}</span><span class="cg-t">${esc(c.title)}</span>
-        <span class="cg-s">${view === "day" ? "" : `${esc(tName(slotTeacher(s)))} · `}${off ? "" : `${n}/${c.capacity}명`}${off || ended || slotNeedsReport(s) ? ` ${slotStateBadge(s)}` : ""}${isSub(s) ? ` <span class="badge b-rose">대강</span>` : ""}${s.recurId ? " 🔁" : ""}</span></button>`;
+        <span class="cg-tm">${t12(s.time)}${off || ended || slotNeedsReport(s) ? ` ${slotStateBadge(s)}` : ""}</span><span class="cg-t">${esc(c.title)}</span>
+        <span class="cg-s">${isSub(s) ? `<span class="badge b-rose">대강</span> ` : ""}${view === "day" ? "" : `${esc(tName(slotTeacher(s)))}${off ? "" : " · "}`}${off ? "" : `${n}/${c.capacity}명`}${s.recurId ? " 🔁" : ""}</span></button>`;
     };
     const step = view === "day" ? 1 : 7;
     const rangeLabel = view === "day" ? dlabel(sel) : `${dlabel(days[0])} – ${dlabel(days[6])}`;
