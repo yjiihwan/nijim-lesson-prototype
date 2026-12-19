@@ -1,4 +1,6 @@
 /* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요)
+   v2.78 (2026-12-19 내 레슨 달력 보기): 회원 «내 예약» 월 달력+그날 목록 · 선생님 «일정 › 달력» 월 달력 · 센터 «예약 현황» 일·주·월(주=시간표 격자).
+        보기 전용 — DB 변경 0·쓰기 0, 상태는 기존 함수(bkBadge·mBkBadge·slotStateBadge). 켜고끄기 calOn(flags.js·첫 화면 스위치·?cal=) → 끄면 v2.77 화면 그대로. [구역 v2.78] 검색.
    v2.77 (2026-12-17 UX 고치기 4/4): 이의 — 선생님 «내 의견 보내기»(teacherNote) · 센터 카드·결정 창에 회원 말/선생님 말 나란히 · 결과 «받아들임 / 받아들이지 않음 (1회 빠짐)» + 센터 한마디(centerNote).
      선생님 단발 회차 «이 회차 쉬기»(운영자 시정 A안 — 센터 승인 없음, 그 회차만 취소, 예약 회원·센터에 알림 DB.cAlerts, 횟수 그대로) · 요청 답할 때 «이 시간 비어 있어요/겹쳐요» · 좋아요 확인 창·«방금»
      · 결석 보고 확인 창+메모 칩 · 정산 명세 날짜·시간·센터별 수업료 · 센터 현장 판매 확인 창(상품 비어 시작) · 달 중간 샐리 보내기 안내 · 수업 만들기 선생님 칩·«＋ 새 수업 만들기» 버튼
@@ -466,9 +468,9 @@
   function dlabel(dateStr) {
     const ds = String(dateStr || "").slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(ds)) return String(dateStr || "");
-    const d = new Date(ds + "T00:00:00+09:00");
-    const y = d.getFullYear(); const thisY = Number(String((window.DB && DB.TODAY) || "").slice(0, 4)) || new Date().getFullYear();
-    return y === thisY ? `${d.getMonth() + 1}/${d.getDate()} (${DOW[d.getDay()]})` : `${y}. ${d.getMonth() + 1}. ${d.getDate()} (${DOW[d.getDay()]})`;
+    const d = new Date(ds + "T12:00:00+09:00");
+    const y = d.getUTCFullYear(); const thisY = Number(String((window.DB && DB.TODAY) || "").slice(0, 4)) || new Date().getFullYear();
+    return y === thisY ? `${d.getUTCMonth() + 1}/${d.getUTCDate()} (${DOW[d.getUTCDay()]})` : `${y}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()} (${DOW[d.getUTCDay()]})`;
   }
   // 연도 없는 «M/D»·«MM-DD» 를 오늘에서 가장 가까운 해로 붙인다(기록 문자열은 해가 빠져 있다).
   function ymdNear(m, d) {
@@ -519,9 +521,9 @@
   const nid = (p) => p + seq++;
   // v2.50: 실제 현재시각 · v2.58 QA: 로드 시각이 아니라 «기록하는 순간»의 시각을 찍는다(함수화)
   const p2 = (n) => String(n).padStart(2, "0");
-  const stampOf = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const stampOf = () => { const d = new Date(); return `${kstDateOf(d)} ${kstTimeOf(d)}`; }; // 기기 시간대와 무관하게 한국 시각
   // v2.55: 보고·확인 행의 짧은 표시용 시각 ("M/D HH:MM") — 시드의 표기 규칙과 동일
-  const shortOf = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const shortOf = () => { const k = kstDateOf(new Date()); return `${+k.slice(5, 7)}/${+k.slice(8, 10)} ${kstTimeOf(new Date())}`; };
 
   // ══ v2.62 (형 확정 09-15 ①) — 시각 표기 SSOT ══
   // 화면에 보이는 모든 시각은 t12/t12span/t12text 셋 중 하나를 반드시 지난다. 화면마다 문자열을 따로
@@ -1813,7 +1815,7 @@
   // ④ 공휴일·휴무는 «이번만 건너뛰기»(skips), 수정은 «이 회차만/앞으로 전부» 선택. ⑤ 회차엔 🔁 배지.
   const ROLL_WEEKS = 8;
   const RECUR_MAX_DAYS = 400; // 생성 루프 상한 — 규칙이 잘못돼도 무한 루프가 되지 않게
-  const dowOf = (d) => new Date(d + "T12:00:00+09:00").getDay();
+  const dowOf = (d) => new Date(d + "T12:00:00+09:00").getUTCDay();
   const recur = (id) => DB.recurs.find((r) => r.id === id);
   const recurOf = (s) => (s && s.recurId ? recur(s.recurId) : null);
   const recurBadge = (s) => (s && s.recurId ? `<span class="badge b-rc">🔁 반복</span>` : "");
@@ -2804,6 +2806,7 @@
         <span class="em">💪</span><span><span class="rt">선생님</span><span class="rd">수업 개설·관리 · 일정·요청 · 수업 끝 보고 · 정산</span></span><span class="arrow">›</span></button>
       <button class="role-card" onclick="location.hash='#/c/home'">
         <span class="em">🏢</span><span><span class="rt">센터 (사장·관리자)</span><span class="rd">상품·수업 개설 · 수업 그만하기 · 정책 · 예약 · 정산</span></span><span class="arrow">›</span></button>
+      ${calFlagsCardHtml()}
     </main>`;
   }
 
@@ -2992,7 +2995,7 @@
   // 일정 요청(arranged) 수업은 날짜 필터에 묻히지 않게 캘린더 아래 상시 섹션.
   let mBookSel = null; // 선택 날짜 — 화면 이탈 시 초기화(render)
   const MB_MINE = ["booked", "waitlisted", "confirm_wait"]; // 캘린더 «내 예약» 점 판정
-  function mbWeekStart(d) { const dt = new Date(d + "T12:00:00+09:00"); return addDays(d, -((dt.getDay() + 6) % 7)); }
+  function mbWeekStart(d) { const dt = new Date(d + "T12:00:00+09:00"); return addDays(d, -((dt.getUTCDay() + 6) % 7)); }
   // v2.34: «예약 가능 회원 = 회원 지정»(eligibility "list") 수업은 지정 회원에게만 목록에 보인다.
   // 대체 경로(②신청받기 + 회원 지정)로 만든 «전용 반복»이 남의 캘린더에 뜨면 전용 슬롯이 아니게 된다.
   // bookGuard는 «예약»만 막지 «보이는 것»은 막지 않아서 여기서 한 겹 더 거른다. list 외 모드(pass·both)는 종전대로.
@@ -3035,7 +3038,7 @@
   function monthCells(ym) {
     const [y, m] = ym.split("-").map(Number);
     const dim = new Date(y, m, 0).getDate();
-    const lead = (new Date(`${ym}-01T12:00:00+09:00`).getDay() + 6) % 7;
+    const lead = (new Date(`${ym}-01T12:00:00+09:00`).getUTCDay() + 6) % 7;
     const cells = [...Array(lead).fill(null), ...Array.from({ length: dim }, (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`)];
     while (cells.length % 7) cells.push(null);
     return cells;
@@ -3172,7 +3175,7 @@
       <button type="button" class="btn sm ghost" onclick="location.hash='#/m/book/pick'">바꾸기</button></div></div>`;
   }
   function vMBook() {
-    if (mBookTab === "mine") return shell("m", "예약", vMBookSeg() + mBookingsBody());
+    if (mBookTab === "mine") return shell("m", "예약", vMBookSeg() + (calOn("m") ? mConfirmCardHtml() + mCalHtml() + mBookingsBody({ noCard: true }) : mBookingsBody())); // v2.78 달력(끄면 v2.77 그대로)
     // v2.77 회원 I17: 처음 열 때 «오늘 이후 예약할 수 있는 수업이 있는 첫날» — 오늘 남은 게 지난 회차뿐이면 다음 날로
     const sel = mBookSel || (mBookSel = DB.slots.filter((x) => mbBookable(x) && !isPast(x) && x.date >= DB.TODAY).map((x) => x.date).sort()[0] || DB.TODAY);
     const days = Array.from({ length: 7 }, (_, i) => addDays(mbWeekStart(sel), i));
@@ -3224,14 +3227,14 @@
       <div class="card mb-cal">
         <div class="mb-head">
           <button class="mb-nav" onclick="App.mbWeek(-1)" aria-label="이전 주">‹</button>
-          <button class="mb-month" onclick="App.mbMonthSheet()">${selDt.getFullYear()}년 ${selDt.getMonth() + 1}월 <span class="car">▾</span></button>
+          <button class="mb-month" onclick="App.mbMonthSheet()">${selDt.getUTCFullYear()}년 ${selDt.getUTCMonth() + 1}월 <span class="car">▾</span></button>
           <button class="mb-nav" onclick="App.mbWeek(1)" aria-label="다음 주">›</button>
         </div>
         <div class="mb-strip">${days.map((d) => {
           const dt = new Date(d + "T12:00:00+09:00");
           const avail = DB.slots.some((s) => s.date === d && mbBookable(s) && (!selP || passFits(selP, cls(s.classId), s.date)));
           return `<button type="button" class="mb-day${d === sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.mbDay('${d}')">
-            <span class="dw">${DOW[dt.getDay()]}</span><span class="dn">${dt.getDate()}</span>
+            <span class="dw">${DOW[dt.getUTCDay()]}</span><span class="dn">${dt.getUTCDate()}</span>
             <span class="mb-dots">${mbMineOn(d) ? `<i class="mine"></i>` : ""}${avail ? `<i class="av"></i>` : ""}</span></button>`;
         }).join("")}</div>
         <div class="mb-legend"><span><i class="av"></i>예약 가능한 수업</span><span><i class="mine"></i>내 예약</span></div>
@@ -3401,7 +3404,7 @@
   const CHANGE_GROUP_HINT = "그룹 수업은 시간 변경이 어려워요. 취소 후 다시 예약해 주세요.";
   // v2.37 (형 확정 A안): 별도 「예약 내역」 화면을 없애고, 이 4섹션 본문을
   // 예약 탭 [캘린더 | 내 예약] 세그먼트가 그대로 그린다. 렌더는 이 함수 한 벌뿐 — 축소판 복제 금지.
-  function mBookingsBody() {
+  function mBookingsBody(o) {
     const mine = myBk();
     const act = myUpcoming();
     const ended = myEnded();
@@ -3517,7 +3520,7 @@
     // v2.46: 순서 = 강조 카드(있을 때) → 안내 한 줄 → 카테고리·검색. 시급한 액션이 항상 첫 화면이다.
     return `
       <div id="m-need"></div>
-      ${mConfirmCardHtml()}
+      ${o && o.noCard ? "" : mConfirmCardHtml()}
       ${fltHtml("m-mine", { cats, ph: "수업명·선생님 검색", initial: () => { const l = mLandCat; mLandCat = null; return l || (needCount ? "need" : "act"); } })}`;
   }
   function vMConfirm(id) {
@@ -3655,7 +3658,7 @@
   // [구역 16] 화면 — 선생님(vT*)
   //   모바일 390 기준. 오늘·일정·요청·보고·내 정산.
   // ═══════════════════════════════════════════════════════════════════════════════
-  function tSlots() { return DB.slots.filter((s) => s.status !== "canceled" && slotTeacher(s) === DB.me.teacher); }
+  function tSlots(o) { return DB.slots.filter((s) => (s.status !== "canceled" || (o && o.withOff)) && slotTeacher(s) === DB.me.teacher); } // v2.78: withOff = 달력에 쉬어요·취소도 보이기
   // v2.66 QA: 앞으로의 회차 중 «남의 수업인데 내가 진행» / «내 수업인데 남이 진행» — 대강 귀속의 양방향.
   const tSubIn = () => DB.slots.filter((s) => s.status !== "canceled" && !isPast(s)
     && s.teacherId === DB.me.teacher && (cls(s.classId) || {}).teacherId !== DB.me.teacher);
@@ -3695,7 +3698,7 @@
     const n = tPendingArrs().length;
     const btn = (key, label, extra) => `<button role="tab" aria-selected="${tSchedTab === key}" class="${tSchedTab === key ? "on" : ""}" onclick="App.tsTab('${key}')">${label}${extra || ""}</button>`;
     return `<div class="seg book-seg" id="ts-seg" role="tablist">
-      ${btn("cal", "주간 일정")}
+      ${btn("cal", calOn("t") ? "달력" : "주간 일정")}
       ${btn("classes", "내 수업")}
       ${btn("reqs", "요청", n ? ` <i class="seg-n" aria-label="답변 기다리는 요청 ${n}건">${n}</i>` : "")}
     </div>`;
@@ -3703,6 +3706,7 @@
   function vTSchedule() {
     if (tSchedTab === "classes") return shell("t", "일정", vTSchedSeg() + classListHtml("t"));
     if (tSchedTab === "reqs") return shell("t", "일정", vTSchedSeg() + vTRequests());
+    if (calOn("t")) return shell("t", "일정", vTSchedSeg() + tCalBody()); // v2.78 달력(끄면 아래 v2.77 주간 띠 그대로)
     // v2.29 §A5 (U4): 이번 주 7일 고정 칩 → 회원 «수업 예약» 캘린더와 같은 문법(주 이동 ‹ › + 월 라벨 → 월 시트 + 스와이프).
     // 컴포넌트는 새로 만들지 않고 mb-cal / monthCells / monthSheet를 그대로 재사용한다.
     const sel = (tSchedDay = takeLandDate() || tSchedDay || DB.TODAY); // v2.59: 방금 만든 회차 날짜가 있으면 그 주간으로
@@ -3715,14 +3719,14 @@
       <div class="card mb-cal">
         <div class="mb-head">
           <button class="mb-nav" onclick="App.tsWeek(-1)" aria-label="이전 주">‹</button>
-          <button class="mb-month" onclick="App.tsMonthSheet()">${selDt.getFullYear()}년 ${selDt.getMonth() + 1}월 <span class="car">▾</span></button>
+          <button class="mb-month" onclick="App.tsMonthSheet()">${selDt.getUTCFullYear()}년 ${selDt.getUTCMonth() + 1}월 <span class="car">▾</span></button>
           <button class="mb-nav" onclick="App.tsWeek(1)" aria-label="다음 주">›</button>
         </div>
         <div class="mb-strip ts-strip">${days.map((d) => {
           const dt = new Date(d + "T12:00:00+09:00");
           const ss = onDay(d);
           return `<button type="button" class="mb-day${d === sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.schedDay('${d}')" aria-label="${dlabel(d)}${ss.length ? ` · 수업 ${ss.length}건` : ""}">
-            <span class="dw">${DOW[dt.getDay()]}</span><span class="dn">${dt.getDate()}</span>
+            <span class="dw">${DOW[dt.getUTCDay()]}</span><span class="dn">${dt.getUTCDate()}</span>
             <span class="mb-dots">${ss.length ? `<i class="av"></i>` : ""}${ss.some((x) => slotOverlaps(x).length) ? `<i class="ov"></i>` : ""}${ss.some(slotNeedsReport) ? `<i class="rp"></i>` : ""}</span></button>`;
         }).join("")}</div>
         <div class="mb-legend"><span><i class="av"></i>수업 있음</span><span><i class="ov"></i>시간 겹침</span><span><i class="rp"></i>보고 필요</span></div>
@@ -4074,7 +4078,7 @@
   const SP = {};
   const SP_TABS = [["dawn", "새벽", 0], ["am", "오전", 6 * 60], ["pm", "오후", 12 * 60], ["eve", "저녁", 18 * 60]];
   const spTabOf = (t) => { const m = hm2m(t); return m < 360 ? "dawn" : m < 720 ? "am" : m < 1080 ? "pm" : "eve"; };
-  const spWkStart = (d) => addDays(d, -new Date(d + "T12:00:00+09:00").getDay()); // 일요일 시작(일정 탭 주간 스트립과 같음)
+  const spWkStart = (d) => addDays(d, -new Date(d + "T12:00:00+09:00").getUTCDay()); // 일요일 시작(일정 탭 주간 스트립과 같음)
   // 한 칸의 상태 — 지난 시간은 못 누름, 선생님 수업이 있으면 «수업 있음»(누르면 경고만, 막지 않음: 08-19 형 확정 «경고 후 강행»)
   function spCell(S, d, t) {
     const past = !!d && ccPastAt(d, t);
@@ -4119,14 +4123,14 @@
     const nextOk = !S.max || addDays(ws, 7) <= S.max;
     const dateHtml = S.noDate ? "" : `<div class="sp-head">
         <button type="button" class="mb-nav" onclick="App.spWeek('${key}',-1)" aria-label="이전 주"${prevOk ? "" : " disabled"}>‹</button>
-        <b class="sp-month">${vd.getFullYear()}년 ${vd.getMonth() + 1}월</b>
+        <b class="sp-month">${vd.getUTCFullYear()}년 ${vd.getUTCMonth() + 1}월</b>
         <button type="button" class="mb-nav" onclick="App.spWeek('${key}',1)" aria-label="다음 주"${nextOk ? "" : " disabled"}>›</button></div>
       <div class="sp-days" role="group" aria-label="날짜">${days.map((x) => {
         const dt = new Date(x + "T12:00:00+09:00");
         const off = (S.min && x < S.min) || (S.max && x > S.max);
         const has = spPicks(S).some((p) => p.date === x);
         return `<button type="button" class="sp-day${x === S.view ? " on" : ""}${x === DB.TODAY ? " today" : ""}${off ? " past" : ""}${has ? " has" : ""}" data-d="${x}"${off ? " disabled" : ""}
-          onclick="App.spDay('${key}','${x}')" aria-label="${dlabel(x)}${off ? " · 고를 수 없는 날" : ""}" aria-pressed="${x === S.view}"><span class="dw">${DOW[dt.getDay()]}</span><span class="dn">${dt.getDate()}</span><i class="sp-dot"></i></button>`;
+          onclick="App.spDay('${key}','${x}')" aria-label="${dlabel(x)}${off ? " · 고를 수 없는 날" : ""}" aria-pressed="${x === S.view}"><span class="dw">${DOW[dt.getUTCDay()]}</span><span class="dn">${dt.getUTCDate()}</span><i class="sp-dot"></i></button>`;
       }).join("")}</div>`;
     const tabsHtml = `<div class="sp-tabs" role="tablist" aria-label="시간대">${SP_TABS.map((x) => {
       const n = freeIn(x);
@@ -4183,7 +4187,7 @@
     const S = DP[key];
     if (!S) return "";
     const first = S.month + "-01";
-    const lead = new Date(first + "T12:00:00+09:00").getDay();
+    const lead = new Date(first + "T12:00:00+09:00").getUTCDay();
     const cells = [];
     for (let i = 0; i < 42; i++) {
       const x = addDays(first, i - lead);
@@ -4309,14 +4313,14 @@
       <div class="card mb-cal">
         <div class="mb-head">
           <button class="mb-nav" onclick="App.ccWeek(-1)" aria-label="이전 주">‹</button>
-          <button class="mb-month" onclick="App.ccMonthSheet()">${selDt.getFullYear()}년 ${selDt.getMonth() + 1}월 <span class="car">▾</span></button>
+          <button class="mb-month" onclick="App.ccMonthSheet()">${selDt.getUTCFullYear()}년 ${selDt.getUTCMonth() + 1}월 <span class="car">▾</span></button>
           <button class="mb-nav" onclick="App.ccWeek(1)" aria-label="다음 주">›</button>
         </div>
         <div class="mb-strip cc-strip">${days.map((d) => {
           const dt = new Date(d + "T12:00:00+09:00");
           const ss = onDay(d);
           return `<button type="button" class="mb-day${d === sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.ccDay('${d}')" aria-label="${dlabel(d)}${ss.length ? ` · 수업 ${ss.length}건` : ""}">
-            <span class="dw">${DOW[dt.getDay()]}</span><span class="dn">${dt.getDate()}</span>
+            <span class="dw">${DOW[dt.getUTCDay()]}</span><span class="dn">${dt.getUTCDate()}</span>
             <span class="mb-dots">${ss.length ? `<i class="av"></i>` : ""}${ss.some((x) => slotOverlaps(x).length) ? `<i class="ov"></i>` : ""}${ss.some(slotNeedsReport) ? `<i class="rp"></i>` : ""}</span></button>`;
         }).join("")}</div>
         <div class="mb-legend"><span><i class="av"></i>수업 있음</span><span><i class="ov"></i>시간 겹침</span><span><i class="rp"></i>보고 필요</span></div>
@@ -5741,9 +5745,9 @@
   // v2.20 (형 지시 08-18): 센터 «예약 현황» — 월간 캘린더+선택 날짜 리스트 혼합(회원 예약 캘린더와 같은 문법).
   // 날짜 셀=수업 수+상태 점(예정·정원 마감·지난 수업), 일정 요청 희망일=주황 표식. 선생님·수업 필터 공통 적용.
   let cbUI = { sel: null, teacher: "all", cls: "all" };
-  function cbSlots() {
+  function cbSlots(o) { // v2.78: withOff = 달력에 쉬어요·취소 회차도 보이기
     return DB.slots.filter((s) => {
-      if (s.status === "canceled") return false;
+      if (s.status === "canceled" && !(o && o.withOff)) return false;
       const c = cls(s.classId);
       if (!c || c.status === "closed") return false;
       if (classCenter(c) !== DB.center.id) return false; // v2.67 QA② C-T1·C-T3: 센터 화면은 우리 센터 회차만
@@ -5847,7 +5851,7 @@
     </div>`;
   }
   function vCClasses() {
-    return shell("c", "수업", vCClsSeg() + (cClsTab === "manage" ? classListHtml("c") : cBookingsBody()));
+    return shell("c", "수업", vCClsSeg() + (cClsTab === "manage" ? classListHtml("c") : calOn("c") ? cCalTab() : cBookingsBody())); // v2.78 일·주·월(끄면 v2.77 월 달력 그대로)
   }
   function vCSlot(id) {
     const s = slot(id);
@@ -6843,6 +6847,249 @@
   // [구역 23] 액션(App) — 화면에서 부르는 모든 동작
   //   인라인 onclick 276곳이 window.App 을 부른다. 이식 시 이벤트 핸들러/서버 액션으로 대체.
   // ═══════════════════════════════════════════════════════════════════════════════
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // [구역 v2.78] 내 레슨 달력 보기 (형 12-19) — «보기 전용»
+  //   데이터·상태 판정은 새로 만들지 않는다. 회원 = myBk()·myEnded()·mBkBadge / 선생님 = tSlots()·slotStateBadge·slotNeedsReport
+  //   / 센터 = cbSlots()·slotStateBadge·seatCount. 표·칸 추가 0, 쓰기 0 — 날짜로 «거르고 그리기»만 한다.
+  //   켜고끄기(calOn)는 «어느 화면 함수를 부를지»만 바꾼다. 끄면 v2.77 화면 함수가 한 글자도 안 바뀐 채 그대로 그려진다.
+  //   [SERVER] 실서비스: 기본값 = 원격 설정(역할별 3개), 기기별 덮어쓰기는 내부 시험용. 데이터 쪽 분기 없음.
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // 달력 안 날짜 계산은 «기기 시간대와 무관하게 한국 날짜»로 — dlabel·monthCells·mbWeekStart 는 기기 시간대의 요일을 읽어서
+  // 해외 시간대 기기에선 하루 밀린다(v2.77 공용 함수, 옛 화면은 그대로 둠). 문자열 YYYY-MM-DD 를 UTC 정오로 읽어 요일을 구한다.
+  const calDow = (d) => new Date(d + "T12:00:00Z").getUTCDay();
+  const calLabel = (d) => { const y = Number(d.slice(0, 4)), m = Number(d.slice(5, 7)), dd = Number(d.slice(8, 10));
+    return y === Number(DB.TODAY.slice(0, 4)) ? `${m}/${dd} (${DOW[calDow(d)]})` : `${y}. ${m}. ${dd} (${DOW[calDow(d)]})`; };
+  const calWeekStart = (d) => addDays(d, -((calDow(d) + 6) % 7));
+  function calCells(ym) {
+    const [y, m] = ym.split("-").map(Number);
+    const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const cells = [...Array((calDow(`${ym}-01`) + 6) % 7).fill(null), ...Array.from({ length: dim }, (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`)];
+    while (cells.length % 7) cells.push(null);
+    return cells;
+  }
+  const CAL_ROLES = ["m", "t", "c"];
+  const CAL_STORE = "nijim.lesson.calendar";
+  const CAL_DEFAULT = Object.assign({ m: true, t: true, c: true }, (window.LESSON_UI_FLAGS || {}).calendar || {});
+  // 우선순위: 주소 ?cal= (on|off|m0,t1,c1) > 이 기기 저장값(첫 화면 스위치) > flags.js 기본값
+  function calFlags() {
+    const f = { ...CAL_DEFAULT };
+    try {
+      const s = JSON.parse(localStorage.getItem(CAL_STORE) || "null");
+      if (s) CAL_ROLES.forEach((r) => { if (typeof s[r] === "boolean") f[r] = s[r]; });
+    } catch (e) { /* 저장소를 못 쓰는 브라우저 = 기본값 */ }
+    const q = new URLSearchParams(location.search).get("cal");
+    if (q === "on" || q === "off") CAL_ROLES.forEach((r) => { f[r] = q === "on"; });
+    else if (q) q.split(",").forEach((x) => { const m = /^([mtc])([01])$/.exec(x.trim()); if (m) f[m[1]] = m[2] === "1"; });
+    return f;
+  }
+  const calOn = (role) => !!calFlags()[role];
+  const calQuery = () => new URLSearchParams(location.search).get("cal");
+  function calFlagsCardHtml() {
+    const f = calFlags(); const q = calQuery();
+    return `<div class="card flat cal-flags mt16">
+      <div class="cf-head"><b>새 달력 화면</b><span class="muted small">v2.78 · 끄면 v2.77 목록 화면 그대로</span></div>
+      ${CAL_ROLES.map((r) => `<div class="toggle-row"><div><div class="tl">${ROLE_LABEL[r]} 달력</div>
+        <div class="td">${r === "m" ? "예약 › 내 예약 맨 위 월 달력" : r === "t" ? "일정 › 달력(주간 띠 대신 월 달력)" : "수업 › 예약 현황 일·주·월 보기"}</div></div>
+        <button type="button" class="sw${f[r] ? " on" : ""}" role="switch" aria-checked="${f[r]}" aria-label="${ROLE_LABEL[r]} 달력 화면" onclick="App.calFlag('${r}')"></button></div>`).join("")}
+      ${q ? `<p class="muted small mt8">지금은 주소의 <b>?cal=${esc(q)}</b> 값이 먼저 적용돼요.</p>` : ""}
+    </div>`;
+  }
+  const calDotsHtml = (ds) => ds.slice(0, 3).map((k) => `<i class="${k}"></i>`).join("") + (ds.length > 3 ? `<b class="lc-more">+${ds.length - 3}</b>` : "");
+  // 월 달력 한 장 — 회원·선생님 공용. 칸·요일 머리·월 이동 시트는 센터 월 달력(monthCells·monthSheet)을 그대로 쓴다(월요일 시작)
+  function calMonthHtml(o) {
+    const ym = o.sel.slice(0, 7);
+    const [y, m] = ym.split("-").map(Number);
+    return `<div class="card mb-cal lc-cal">
+      <div class="mb-head">
+        <button class="mb-nav" onclick="App.${o.fn}Month(-1)" aria-label="이전 달">‹</button>
+        <button class="mb-month" onclick="App.${o.fn}MonthSheet()">${y}년 ${m}월 <span class="car">▾</span></button>
+        <button class="mb-nav" onclick="App.${o.fn}Month(1)" aria-label="다음 달">›</button>
+      </div>
+      <div class="cb-dow">${["월", "화", "수", "목", "금", "토", "일"].map((w) => `<span>${w}</span>`).join("")}</div>
+      <div class="cb-grid lc-grid ${o.fn}-grid">${calCells(ym).map((d) => {
+        if (!d) return `<span class="cb-day blank"></span>`;
+        const dots = o.dots(d);
+        return `<button type="button" class="cb-day${d === o.sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.${o.fn}Day('${d}')" aria-label="${calLabel(d)}${dots.length ? ` · 수업 ${dots.length}건` : ""}${d === DB.TODAY ? " · 오늘" : ""}">
+          <span class="dn">${Number(d.slice(8))}</span><span class="mb-dots lc-dots">${calDotsHtml(dots)}</span></button>`;
+      }).join("")}</div>
+      <div class="mb-legend cb-legend">${o.legend}${o.sel.slice(0, 7) !== DB.TODAY.slice(0, 7) || o.sel !== DB.TODAY ? `<button type="button" class="lc-today" onclick="App.${o.fn}Day('${DB.TODAY}')">오늘로</button>` : ""}</div>
+    </div>`;
+  }
+  const calDayTitle = (d, what) => `<div class="sec-title">${calLabel(d)} ${what}${d === DB.TODAY ? ' <span class="badge b-rose">오늘</span>' : ""}</div>`;
+  const calEmpty = (msg, near, fn) => `<div class="card flat mb-empty"><div class="em">${IC.empty}</div><p class="muted mt8">${msg}</p>
+    ${near ? `<button class="btn ghost mt12" onclick="App.${fn}Day('${near}')">수업 있는 가장 가까운 날 ${calLabel(near)}로 이동</button>` : ""}</div>`;
+
+  // ── 회원: 예약 › 내 예약 맨 위 ──
+  let mCalSel = null;
+  const mCalOff = (b) => ["canceled", "class_closed"].includes(b.status); // 쉬기·수업 끝·취소 = 흐리게(배지 글자는 mBkBadge)
+  function mCalHtml() {
+    const sel = mCalSel || (mCalSel = DB.TODAY);
+    const ended = new Set(myEnded().map((b) => b.id));
+    const by = {};
+    myBk().forEach((b) => { const s = slot(b.slotId); if (s) (by[s.date] = by[s.date] || []).push(b); });
+    const badgeOf = (b) => mBkBadge(b, ended.has(b.id));
+    const dotOf = (b) => (mCalOff(b) ? "off" : badgeOf(b).tier === "bad" ? "bad" : "mine");
+    const list = (by[sel] || []).slice().sort((a, b) => slot(a.slotId).time.localeCompare(slot(b.slotId).time));
+    const row = (b) => {
+      const s = slot(b.slotId); const c = cls(s.classId) || { title: "(삭제된 수업)", duration: DEFAULT_DURATION_MIN };
+      const bd = badgeOf(b); const off = mCalOff(b);
+      return `<div class="slot tapable lc-row${off ? " off" : ""}" role="button" tabindex="0" onclick="location.hash='#/m/slot/${s.id}'">
+        <span class="time">${t12(s.time)}</span>
+        <span class="grow"><span class="t">${esc(c.title)}${subTag(s)} ${recurBadge(s)}</span>
+          <div class="muted small">${slotTeacherName(s)} 선생님 · ${c.duration || DEFAULT_DURATION_MIN}분</div>${subHtml(bd)}</span>
+        <span class="badge ${bd.badge}">${bkBadge(b, ended.has(b.id)).label}</span><span class="chev" aria-hidden="true">›</span></div>`; // 색=회원 4종(mBkBadge), 글자=상태 그대로(bkBadge) — 달력에선 «결석·늦은 취소·쉬어요»를 글자로 가른다
+    };
+    const near = list.length ? null : nearestDate(Object.keys(by), sel);
+    return `${calMonthHtml({ fn: "mc", sel, dots: (d) => (by[d] || []).map(dotOf),
+        legend: `<span><i class="mine"></i>내 수업</span><span><i class="bad"></i>결석·늦은 취소</span><span><i class="off"></i>쉬어요·취소</span>` })}
+      ${calDayTitle(sel, "내 수업")}
+      ${list.length ? `<div class="card flat">${list.map(row).join("")}</div>` : calEmpty("이 날은 내 수업이 없어요.", near, "mc")}
+      <div class="sec-title lc-all">전체 목록</div>`;
+  }
+
+  // ── 선생님: 일정 › 달력 ──
+  function tCalBody() {
+    const sel = (tSchedDay = takeLandDate() || tSchedDay || DB.TODAY);
+    const all = tSlots({ withOff: true });
+    const onDay = (d) => dayList(all, d);
+    const dotOf = (s) => (s.status === "canceled" ? "off" : slotNeedsReport(s) ? "rp" : slotOverlaps(s).length ? "ov" : "av"); // 색은 v2.77 주간 띠와 같은 뜻(av=수업 있음)
+    const list = onDay(sel);
+    const row = (sl) => `<div class="slot tapable lc-row${sl.status === "canceled" ? " off" : ""}" role="button" tabindex="0" onclick="location.hash='#/t/slot/${sl.id}'"><span class="time">${t12(sl.time)}</span>
+        <span class="grow"><span class="t">${esc(clsTitle(sl.classId))}${subTag(sl)} ${recurBadge(sl)}</span><div class="muted small">${slotCenterTag(sl)}${seatCount(sl.id)}명</div></span>
+        ${carryBadge(sl, sel)}${sl.status === "canceled" ? "" : overlapBadge(sl)}${slotNeedsReport(sl) ? `<span class="badge b-warn">보고 필요</span>` : slotStateBadge(sl)}<span class="chev" aria-hidden="true">›</span></div>`;
+    const near = list.length ? null : nearestDate(all.map((s) => s.date), sel);
+    return `${calMonthHtml({ fn: "tc", sel, dots: (d) => onDay(d).filter((s) => s.date === d).map(dotOf),
+        legend: `<span><i class="av"></i>수업</span><span><i class="rp"></i>보고 필요</span><span><i class="ov"></i>시간 겹침</span><span><i class="off"></i>쉬어요·취소</span>` })}
+      ${calDayTitle(sel, "일정")}
+      ${list.length ? `<div class="card flat">${list.map(row).join("")}</div>` : calEmpty("이 날은 잡힌 수업이 없어요.", near, "tc")}
+      ${sel >= DB.TODAY ? `<button class="btn ghost mt8" onclick="App.ccFromDay('${sel}')">${ici("plus")}이 날 수업 만들기</button>` : ""}`;
+  }
+
+  // ── 센터: 수업 › 예약 현황 [일 | 주 | 월] ──
+  let ccView = null; // null = 주(기본)
+  const CG_HOUR_PX = 64;
+  const CG_TONES = 5; // 선생님별 옅은 바탕 5가지 — 사방 같은 얇은 테두리만(한쪽 색 띠 없음)
+  const cgTone = (tid) => Math.max(0, DB.teachers.findIndex((t) => t.id === tid)) % CG_TONES;
+  const cgMin = (t) => { const [h, mi] = String(t || "0:0").split(":").map(Number); return h * 60 + mi; };
+  // 같은 칸 안에서 시간이 겹치는 수업은 나란히 — 겹치는 묶음마다 줄 수를 따로 센다
+  function cgLanes(list) {
+    const items = list.map((s) => { const st = cgMin(s.time); return { s, st, en: Math.min(MIN_PER_DAY, st + ((cls(s.classId) || {}).duration || DEFAULT_DURATION_MIN)) }; })
+      .sort((a, b) => a.st - b.st || a.en - b.en);
+    let group = [], gEnd = -1, g = 0;
+    const flush = () => { const n = Math.max(1, ...group.map((x) => x.lane + 1)); group.forEach((x) => { x.n = n; x.g = g; }); group = []; g++; };
+    items.forEach((x) => {
+      if (group.length && x.st >= gEnd) flush();
+      const used = new Set(group.filter((g) => g.en > x.st).map((g) => g.lane));
+      let lane = 0; while (used.has(lane)) lane++;
+      x.lane = lane; group.push(x); gEnd = Math.max(gEnd, x.en);
+    });
+    if (group.length) flush();
+    return items;
+  }
+  function cgFiltersHtml() {
+    const fchip = (label, on, fn, tone) => `<button type="button" class="cb-chip${on ? " on" : ""}" onclick="${fn}">${tone != null ? `<i class="cg-dot tone${tone}"></i>` : ""}${label}</button>`;
+    const teachers = DB.teachers.filter((t) => DB.classes.some((c) => c.status !== "closed" && c.teacherId === t.id));
+    return `<div class="cb-filters">
+      <div class="cb-frow"><span class="cb-flabel">선생님</span>${fchip("전체", cbUI.teacher === "all", "App.cbTeacher('all')")}${teachers.map((t) => fchip(`${esc(t.name)} 선생님`, cbUI.teacher === t.id, `App.cbTeacher('${t.id}')`, cgTone(t.id))).join("")}</div>
+      <div class="cb-frow"><span class="cb-flabel">수업</span>${fchip("전체", cbUI.cls === "all", "App.cbClass('all')")}${DB.classes.filter((c) => c.status !== "closed" && classCenter(c) === DB.center.id).map((c) => fchip(esc(c.title), cbUI.cls === c.id, `App.cbClass('${c.id}')`)).join("")}</div>
+    </div>`;
+  }
+  function cgViewSegHtml(view) {
+    const b = (k, l) => `<button type="button" role="tab" aria-selected="${view === k}" class="${view === k ? "on" : ""}" onclick="App.ccView('${k}')">${l}</button>`;
+    return `<div class="seg cg-views" role="tablist" aria-label="보기">${b("day", "일")}${b("week", "주")}${b("month", "월")}</div>`;
+  }
+  function cGridBody() {
+    const view = ccView || "week";
+    const sel = (cbUI.sel = takeLandDate() || cbUI.sel || DB.TODAY);
+    const days = view === "day" ? [sel] : Array.from({ length: 7 }, (_, i) => addDays(calWeekStart(sel), i));
+    const inView = cbSlots({ withOff: true }).filter((s) => days.includes(s.date));
+    // 일 보기 = 선생님별 칸, 주 보기 = 요일별 칸
+    const cols = view === "day"
+      ? [...new Set(inView.map(slotTeacher))].map((tid) => ({ key: tid, head: `<i class="cg-dot tone${cgTone(tid)}"></i>${esc(tName(tid))} 선생님`, list: inView.filter((s) => slotTeacher(s) === tid) }))
+      : days.map((d) => {
+          return { key: d, d, head: `<span class="cg-dw">${DOW[calDow(d)]}</span><span class="cg-dn">${Number(d.slice(8))}</span>${isHoli(d) ? `<span class="cg-holi">${esc(holiName(d))}</span>` : ""}`, list: inView.filter((s) => s.date === d) }; });
+    let h0 = 7, h1 = 21;
+    inView.forEach((s) => { const st = cgMin(s.time); h0 = Math.min(h0, Math.floor(st / 60)); h1 = Math.max(h1, Math.ceil(Math.min(MIN_PER_DAY, st + ((cls(s.classId) || {}).duration || DEFAULT_DURATION_MIN)) / 60)); });
+    cgH0 = h0;
+    const H = (h1 - h0) * CG_HOUR_PX;
+    const hours = Array.from({ length: h1 - h0 }, (_, i) => h0 + i);
+    const blk = (x) => {
+      const s = x.s; const c = cls(s.classId) || { title: "(삭제된 수업)", capacity: 0 };
+      const off = s.status === "canceled"; const ended = !off && (s.status === "done" || isPast(s));
+      const top = ((x.st - h0 * 60) / 60) * CG_HOUR_PX; const h = Math.max(22, ((x.en - x.st) / 60) * CG_HOUR_PX - 2);
+      const n = seatCount(s.id);
+      return `<button type="button" class="cg-blk tone${cgTone(slotTeacher(s))}${off ? " off" : ""}${ended ? " past" : ""}${slotNeedsReport(s) ? " rp" : ""}${h < 44 ? " short" : ""}"
+        style="top:${top}px;height:${h}px;left:calc(${(x.lane / x.n) * 100}% + 2px);width:calc(${100 / x.n}% - 4px)"
+        onclick="location.hash='#/c/slot/${s.id}'" aria-label="${esc(calLabel(s.date))} ${t12(s.time)} ${esc(c.title)} ${esc(tName(slotTeacher(s)))} 선생님">
+        <span class="cg-tm">${t12(s.time)}${off || ended || slotNeedsReport(s) ? ` ${slotStateBadge(s)}` : ""}</span><span class="cg-t">${esc(c.title)}</span>
+        <span class="cg-s">${isSub(s) ? `<span class="badge b-rose">대강</span> ` : ""}${view === "day" ? "" : `${esc(tName(slotTeacher(s)))}${off ? "" : " · "}`}${off ? "" : `${n}/${c.capacity}명`}${s.recurId ? " 🔁" : ""}</span></button>`;
+    };
+    const step = view === "day" ? 1 : 7;
+    const rangeLabel = view === "day" ? calLabel(sel) : `${calLabel(days[0])} – ${calLabel(days[6])}`;
+    const nowMin = cgMin(kstTimeOf(NOW));
+    return `
+      ${cgFiltersHtml()}
+      <div class="card cg-card">
+        <div class="cg-head">
+          <button class="mb-nav" onclick="App.cgMove(-${step})" aria-label="이전">‹</button>
+          <b class="cg-range">${rangeLabel}</b>
+          <button class="mb-nav" onclick="App.cgMove(${step})" aria-label="다음">›</button>
+          ${days.includes(DB.TODAY) ? "" : `<button type="button" class="lc-today" onclick="App.cbDay('${DB.TODAY}')">오늘로</button>`}
+          <span class="cg-sum muted small">수업 ${inView.filter((s) => s.status !== "canceled").length}건${inView.some((s) => s.status === "canceled") ? ` · 쉬어요·취소 ${inView.filter((s) => s.status === "canceled").length}건` : ""}</span>
+        </div>
+        ${cols.length ? `<div class="cg-scroll"><div class="cg-wrap" style="--cols:${cols.length}">
+          <div class="cg-colhead"><span></span>${cols.map((c) => `<button type="button" class="cg-ch${c.d === DB.TODAY ? " today" : ""}${c.d && c.d === sel && view === "week" ? " on" : ""}" ${c.d ? `onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 일 보기"` : "disabled"}>${c.head}</button>`).join("")}</div>
+          <div class="cg-body" style="height:${H}px">
+            <div class="cg-hours">${hours.map((h) => `<span style="top:${(h - h0) * CG_HOUR_PX}px">${t12(`${String(h).padStart(2, "0")}:00`).replace(":00", "시")}</span>`).join("")}</div>
+            ${cols.map((c) => `<div class="cg-col${c.d === DB.TODAY ? " today" : ""}">${hours.map((h) => `<i class="cg-line" style="top:${(h - h0) * CG_HOUR_PX}px"></i>`).join("")}
+              ${(c.d === DB.TODAY || (view === "day" && sel === DB.TODAY)) && nowMin >= h0 * 60 && nowMin <= h1 * 60 ? `<i class="cg-now" style="top:${((nowMin - h0 * 60) / 60) * CG_HOUR_PX}px"></i>` : ""}
+              ${cgColHtml(c, view, blk)}</div>`).join("")}
+          </div></div></div>`
+        : calEmpty(view === "day" ? "이 날은 수업이 없어요." : "이 주에는 수업이 없어요.", nearestDate(cbSlots().map((s) => s.date), sel), "cb")}
+        <div class="mb-legend cb-legend"><span>칸을 누르면 수업 상세</span>${view === "week" ? "<span>· 요일을 누르면 그날 선생님별 보기</span>" : "<span>· 선생님별로 나눠 보여요</span>"}<span class="cg-off-lg"><i class="off"></i>쉬어요·취소</span></div>
+      </div>`;
+  }
+  // 주 보기에서 한 시간대에 3개 이상 겹치면 칸이 좁아 글자가 안 읽힌다 — 첫 줄만 그리고 나머지는 «+N» (누르면 그날 선생님별 보기)
+  function cgColHtml(c, view, blk) {
+    const items = cgLanes(c.list);
+    if (view !== "week") return items.map(blk).join("");
+    const groups = {};
+    items.forEach((x) => (groups[x.g] = groups[x.g] || []).push(x));
+    return Object.values(groups).map((gr) => {
+      if (gr[0].n <= 2) return gr.map(blk).join("");
+      const first = gr.filter((x) => x.lane === 0).map((x) => blk(Object.assign({}, x, { n: 2 }))).join("");
+      const rest = gr.filter((x) => x.lane > 0);
+      const st = Math.min(...rest.map((x) => x.st));
+      return `${first}<button type="button" class="cg-more" style="top:${((st - cgH0 * 60) / 60) * CG_HOUR_PX}px" onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 겹친 수업 ${rest.length}건 더 — 그날 선생님별 보기">+${rest.length}<span>더 보기</span></button>`;
+    }).join("");
+  }
+  let cgH0 = 7;
+  function cCalTab() {
+    const view = ccView || "week";
+    return `<div class="cg-top">${cgViewSegHtml(view)}</div>${view === "month" ? cBookingsBody() : cGridBody()}`;
+  }
+
+  const CAL_APP = {
+    calFlag(r) {
+      const f = calFlags(); let s = {};
+      try { s = JSON.parse(localStorage.getItem(CAL_STORE) || "{}") || {}; } catch (e) { s = {}; }
+      s[r] = !f[r];
+      try { localStorage.setItem(CAL_STORE, JSON.stringify(s)); } catch (e) { toast("이 브라우저는 설정을 저장할 수 없어요 — 주소에 ?cal= 를 붙여 주세요."); }
+      render();
+    },
+    mcDay(d) { mCalSel = d; render(); },
+    mcMonth(delta) { mCalSel = monthSel(mCalSel || DB.TODAY, delta); render(); },
+    mcMonthSheet() { monthSheet((mCalSel || DB.TODAY).slice(0, 7), "mcGoto", { months: myBk().map((b) => (slot(b.slotId) || {}).date).filter(Boolean).map((d) => d.slice(0, 7)) }); },
+    mcGoto(d) { mCalSel = d; closeModal(); render(); },
+    tcDay(d) { tSchedDay = d; render(); },
+    tcMonth(delta) { tSchedDay = monthSel(tSchedDay || DB.TODAY, delta); render(); },
+    tcMonthSheet() { monthSheet((tSchedDay || DB.TODAY).slice(0, 7), "tcGoto"); },
+    tcGoto(d) { tSchedDay = d; closeModal(); render(); },
+    ccView(v) { ccView = v; render(); },
+    cgMove(n) { cbUI.sel = addDays(cbUI.sel || DB.TODAY, n); render(); },
+    cgDay(d) { cbUI.sel = d; ccView = "day"; render(); },
+  };
+
   const App = {
     closeModal,
     // v2.66 QA: 빈 상태 버튼은 «어디로 가면 되는지»까지 데려간다 — 같은 화면 안이면 그 입력으로 스크롤·포커스.
@@ -8598,7 +8845,7 @@
       if (S.min && addDays(v, 6) < S.min) return;
       if (S.min && v < S.min) v = S.min;
       // 주를 넘기면 그 주의 같은 요일을 보여 준다 — 고른 값(날짜·시간)은 칩을 누르기 전엔 그대로다.
-      const dow = new Date((S.view || DB.TODAY) + "T12:00:00+09:00").getDay();
+      const dow = new Date((S.view || DB.TODAY) + "T12:00:00+09:00").getUTCDay();
       const same = addDays(spWkStart(v), dow);
       S.view = S.min && same < S.min ? S.min : S.max && same > S.max ? S.max : same;
       S.tab = null; spRefresh(key); },
@@ -9651,6 +9898,7 @@
     },
     // v2.14: PC 마우스 드래그 스와이프 — 터치는 네이티브 스크롤(스냅)에 맡김
   };
+  Object.assign(App, CAL_APP); // v2.78 달력 보기 조작
   window.App = App;
   // v2.64 §4: 롤링 수동 트리거 — 실서비스 배치(매일 04:00 KST)가 호출하는 진입점이자 QA·인계용 훅이다.
   // 멱등이라 몇 번을 불러도 회차가 늘지 않는다. 사양 전문 = handoff/recur_batch_spec.md
@@ -9725,6 +9973,8 @@
     // 일정 탭 하위 뷰 — 수업 상세(수정·폐강)를 다녀와도 «내 수업»에 그대로 돌아온다
     { key: "tSchedTab", keepOn: (h) => h.startsWith("#/t/schedule") || h.startsWith("#/t/class/"), reset: () => { tSchedTab = "cal"; } },
     { key: "ccUI", keepOn: (h) => h === "#/t/create" || h === "#/c/create", reset: () => { ccUI = null; } },
+    { key: "mCalSel", keepOn: (h) => h === "#/m/book/mine" || h.startsWith("#/m/slot/"), reset: () => { mCalSel = null; } }, // v2.78
+    { key: "ccView", keepOn: (h) => h === "#/c/classes" || h === "#/c/classes/manage" || h.startsWith("#/c/slot/"), reset: () => { ccView = null; } }, // v2.78
     { key: "mBookSel", keepOn: (h) => h === "#/m/book" || h === "#/m/book/mine", reset: () => { mBookSel = null; } },
     { key: "mJustBooked", keepOn: (h) => h === "#/m/book/mine" || h.startsWith("#/m/slot/"), reset: () => { mJustBooked = null; } }, // v2.74 I3
     // 센터 캘린더 — 회차 상세를 다녀와도 날짜·필터 유지, 그 밖으로 나가면 초기화
@@ -9832,7 +10082,7 @@
   let mbSw = null, mbSwipedAt = 0;
   document.addEventListener("pointerdown", (e) => {
     const cal = e.target.closest(".mb-strip, .cb-grid");
-    mbSw = cal ? { x: e.clientX, y: e.clientY, fn: cal.classList.contains("cs-grid") ? "csMonth" : cal.classList.contains("cb-grid") ? "cbMonth" : cal.classList.contains("ts-strip") ? "tsWeek" : cal.classList.contains("cc-strip") ? "ccWeek" : "mbWeek" } : null;
+    mbSw = cal ? { x: e.clientX, y: e.clientY, fn: cal.classList.contains("mc-grid") ? "mcMonth" : cal.classList.contains("tc-grid") ? "tcMonth" : cal.classList.contains("cs-grid") ? "csMonth" : cal.classList.contains("cb-grid") ? "cbMonth" : cal.classList.contains("ts-strip") ? "tsWeek" : cal.classList.contains("cc-strip") ? "ccWeek" : "mbWeek" } : null;
   }, { passive: true });
   document.addEventListener("pointerup", (e) => {
     if (!mbSw) return;
