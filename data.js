@@ -391,7 +391,7 @@ window.DB = {
     const d = new Date(date + "T12:00:00+09:00");
     L.push({ id, bookingId: null, slotId: null, lessonDate: date, lessonTime: time, classTitle: title,
       teacherId: tid, memberId: mid, member: name, passId: pid, passName: p.name,
-      desc: `${d.getMonth() + 1}/${d.getDate()} (${DOWK[d.getDay()]})${time ? ` ${time}` : ""} ${title}`,
+      desc: `${d.getUTCMonth() + 1}/${d.getUTCDate()} (${DOWK[d.getUTCDay()]})${time ? ` ${time}` : ""} ${title}`,
       unitPrice: p.unitPrice, listPrice: p.listPrice != null ? p.listPrice : null,
       listUnitPrice: p.listPrice != null ? Math.floor(p.listPrice / p.total) : null,
       method, auto, status, pushed: !!pushId, pushId: pushId || null });

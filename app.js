@@ -468,9 +468,9 @@
   function dlabel(dateStr) {
     const ds = String(dateStr || "").slice(0, 10);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(ds)) return String(dateStr || "");
-    const d = new Date(ds + "T00:00:00+09:00");
-    const y = d.getFullYear(); const thisY = Number(String((window.DB && DB.TODAY) || "").slice(0, 4)) || new Date().getFullYear();
-    return y === thisY ? `${d.getMonth() + 1}/${d.getDate()} (${DOW[d.getDay()]})` : `${y}. ${d.getMonth() + 1}. ${d.getDate()} (${DOW[d.getDay()]})`;
+    const d = new Date(ds + "T12:00:00+09:00");
+    const y = d.getUTCFullYear(); const thisY = Number(String((window.DB && DB.TODAY) || "").slice(0, 4)) || new Date().getFullYear();
+    return y === thisY ? `${d.getUTCMonth() + 1}/${d.getUTCDate()} (${DOW[d.getUTCDay()]})` : `${y}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()} (${DOW[d.getUTCDay()]})`;
   }
   // 연도 없는 «M/D»·«MM-DD» 를 오늘에서 가장 가까운 해로 붙인다(기록 문자열은 해가 빠져 있다).
   function ymdNear(m, d) {
@@ -521,9 +521,9 @@
   const nid = (p) => p + seq++;
   // v2.50: 실제 현재시각 · v2.58 QA: 로드 시각이 아니라 «기록하는 순간»의 시각을 찍는다(함수화)
   const p2 = (n) => String(n).padStart(2, "0");
-  const stampOf = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const stampOf = () => { const d = new Date(); return `${kstDateOf(d)} ${kstTimeOf(d)}`; }; // 기기 시간대와 무관하게 한국 시각
   // v2.55: 보고·확인 행의 짧은 표시용 시각 ("M/D HH:MM") — 시드의 표기 규칙과 동일
-  const shortOf = () => { const d = new Date(); return `${d.getMonth() + 1}/${d.getDate()} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  const shortOf = () => { const k = kstDateOf(new Date()); return `${+k.slice(5, 7)}/${+k.slice(8, 10)} ${kstTimeOf(new Date())}`; };
 
   // ══ v2.62 (형 확정 09-15 ①) — 시각 표기 SSOT ══
   // 화면에 보이는 모든 시각은 t12/t12span/t12text 셋 중 하나를 반드시 지난다. 화면마다 문자열을 따로
@@ -1815,7 +1815,7 @@
   // ④ 공휴일·휴무는 «이번만 건너뛰기»(skips), 수정은 «이 회차만/앞으로 전부» 선택. ⑤ 회차엔 🔁 배지.
   const ROLL_WEEKS = 8;
   const RECUR_MAX_DAYS = 400; // 생성 루프 상한 — 규칙이 잘못돼도 무한 루프가 되지 않게
-  const dowOf = (d) => new Date(d + "T12:00:00+09:00").getDay();
+  const dowOf = (d) => new Date(d + "T12:00:00+09:00").getUTCDay();
   const recur = (id) => DB.recurs.find((r) => r.id === id);
   const recurOf = (s) => (s && s.recurId ? recur(s.recurId) : null);
   const recurBadge = (s) => (s && s.recurId ? `<span class="badge b-rc">🔁 반복</span>` : "");
@@ -2995,7 +2995,7 @@
   // 일정 요청(arranged) 수업은 날짜 필터에 묻히지 않게 캘린더 아래 상시 섹션.
   let mBookSel = null; // 선택 날짜 — 화면 이탈 시 초기화(render)
   const MB_MINE = ["booked", "waitlisted", "confirm_wait"]; // 캘린더 «내 예약» 점 판정
-  function mbWeekStart(d) { const dt = new Date(d + "T12:00:00+09:00"); return addDays(d, -((dt.getDay() + 6) % 7)); }
+  function mbWeekStart(d) { const dt = new Date(d + "T12:00:00+09:00"); return addDays(d, -((dt.getUTCDay() + 6) % 7)); }
   // v2.34: «예약 가능 회원 = 회원 지정»(eligibility "list") 수업은 지정 회원에게만 목록에 보인다.
   // 대체 경로(②신청받기 + 회원 지정)로 만든 «전용 반복»이 남의 캘린더에 뜨면 전용 슬롯이 아니게 된다.
   // bookGuard는 «예약»만 막지 «보이는 것»은 막지 않아서 여기서 한 겹 더 거른다. list 외 모드(pass·both)는 종전대로.
@@ -3038,7 +3038,7 @@
   function monthCells(ym) {
     const [y, m] = ym.split("-").map(Number);
     const dim = new Date(y, m, 0).getDate();
-    const lead = (new Date(`${ym}-01T12:00:00+09:00`).getDay() + 6) % 7;
+    const lead = (new Date(`${ym}-01T12:00:00+09:00`).getUTCDay() + 6) % 7;
     const cells = [...Array(lead).fill(null), ...Array.from({ length: dim }, (_, i) => `${ym}-${String(i + 1).padStart(2, "0")}`)];
     while (cells.length % 7) cells.push(null);
     return cells;
@@ -3227,14 +3227,14 @@
       <div class="card mb-cal">
         <div class="mb-head">
           <button class="mb-nav" onclick="App.mbWeek(-1)" aria-label="이전 주">‹</button>
-          <button class="mb-month" onclick="App.mbMonthSheet()">${selDt.getFullYear()}년 ${selDt.getMonth() + 1}월 <span class="car">▾</span></button>
+          <button class="mb-month" onclick="App.mbMonthSheet()">${selDt.getUTCFullYear()}년 ${selDt.getUTCMonth() + 1}월 <span class="car">▾</span></button>
           <button class="mb-nav" onclick="App.mbWeek(1)" aria-label="다음 주">›</button>
         </div>
         <div class="mb-strip">${days.map((d) => {
           const dt = new Date(d + "T12:00:00+09:00");
           const avail = DB.slots.some((s) => s.date === d && mbBookable(s) && (!selP || passFits(selP, cls(s.classId), s.date)));
           return `<button type="button" class="mb-day${d === sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.mbDay('${d}')">
-            <span class="dw">${DOW[dt.getDay()]}</span><span class="dn">${dt.getDate()}</span>
+            <span class="dw">${DOW[dt.getUTCDay()]}</span><span class="dn">${dt.getUTCDate()}</span>
             <span class="mb-dots">${mbMineOn(d) ? `<i class="mine"></i>` : ""}${avail ? `<i class="av"></i>` : ""}</span></button>`;
         }).join("")}</div>
         <div class="mb-legend"><span><i class="av"></i>예약 가능한 수업</span><span><i class="mine"></i>내 예약</span></div>
@@ -3719,14 +3719,14 @@
       <div class="card mb-cal">
         <div class="mb-head">
           <button class="mb-nav" onclick="App.tsWeek(-1)" aria-label="이전 주">‹</button>
-          <button class="mb-month" onclick="App.tsMonthSheet()">${selDt.getFullYear()}년 ${selDt.getMonth() + 1}월 <span class="car">▾</span></button>
+          <button class="mb-month" onclick="App.tsMonthSheet()">${selDt.getUTCFullYear()}년 ${selDt.getUTCMonth() + 1}월 <span class="car">▾</span></button>
           <button class="mb-nav" onclick="App.tsWeek(1)" aria-label="다음 주">›</button>
         </div>
         <div class="mb-strip ts-strip">${days.map((d) => {
           const dt = new Date(d + "T12:00:00+09:00");
           const ss = onDay(d);
           return `<button type="button" class="mb-day${d === sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.schedDay('${d}')" aria-label="${dlabel(d)}${ss.length ? ` · 수업 ${ss.length}건` : ""}">
-            <span class="dw">${DOW[dt.getDay()]}</span><span class="dn">${dt.getDate()}</span>
+            <span class="dw">${DOW[dt.getUTCDay()]}</span><span class="dn">${dt.getUTCDate()}</span>
             <span class="mb-dots">${ss.length ? `<i class="av"></i>` : ""}${ss.some((x) => slotOverlaps(x).length) ? `<i class="ov"></i>` : ""}${ss.some(slotNeedsReport) ? `<i class="rp"></i>` : ""}</span></button>`;
         }).join("")}</div>
         <div class="mb-legend"><span><i class="av"></i>수업 있음</span><span><i class="ov"></i>시간 겹침</span><span><i class="rp"></i>보고 필요</span></div>
@@ -4078,7 +4078,7 @@
   const SP = {};
   const SP_TABS = [["dawn", "새벽", 0], ["am", "오전", 6 * 60], ["pm", "오후", 12 * 60], ["eve", "저녁", 18 * 60]];
   const spTabOf = (t) => { const m = hm2m(t); return m < 360 ? "dawn" : m < 720 ? "am" : m < 1080 ? "pm" : "eve"; };
-  const spWkStart = (d) => addDays(d, -new Date(d + "T12:00:00+09:00").getDay()); // 일요일 시작(일정 탭 주간 스트립과 같음)
+  const spWkStart = (d) => addDays(d, -new Date(d + "T12:00:00+09:00").getUTCDay()); // 일요일 시작(일정 탭 주간 스트립과 같음)
   // 한 칸의 상태 — 지난 시간은 못 누름, 선생님 수업이 있으면 «수업 있음»(누르면 경고만, 막지 않음: 08-19 형 확정 «경고 후 강행»)
   function spCell(S, d, t) {
     const past = !!d && ccPastAt(d, t);
@@ -4123,14 +4123,14 @@
     const nextOk = !S.max || addDays(ws, 7) <= S.max;
     const dateHtml = S.noDate ? "" : `<div class="sp-head">
         <button type="button" class="mb-nav" onclick="App.spWeek('${key}',-1)" aria-label="이전 주"${prevOk ? "" : " disabled"}>‹</button>
-        <b class="sp-month">${vd.getFullYear()}년 ${vd.getMonth() + 1}월</b>
+        <b class="sp-month">${vd.getUTCFullYear()}년 ${vd.getUTCMonth() + 1}월</b>
         <button type="button" class="mb-nav" onclick="App.spWeek('${key}',1)" aria-label="다음 주"${nextOk ? "" : " disabled"}>›</button></div>
       <div class="sp-days" role="group" aria-label="날짜">${days.map((x) => {
         const dt = new Date(x + "T12:00:00+09:00");
         const off = (S.min && x < S.min) || (S.max && x > S.max);
         const has = spPicks(S).some((p) => p.date === x);
         return `<button type="button" class="sp-day${x === S.view ? " on" : ""}${x === DB.TODAY ? " today" : ""}${off ? " past" : ""}${has ? " has" : ""}" data-d="${x}"${off ? " disabled" : ""}
-          onclick="App.spDay('${key}','${x}')" aria-label="${dlabel(x)}${off ? " · 고를 수 없는 날" : ""}" aria-pressed="${x === S.view}"><span class="dw">${DOW[dt.getDay()]}</span><span class="dn">${dt.getDate()}</span><i class="sp-dot"></i></button>`;
+          onclick="App.spDay('${key}','${x}')" aria-label="${dlabel(x)}${off ? " · 고를 수 없는 날" : ""}" aria-pressed="${x === S.view}"><span class="dw">${DOW[dt.getUTCDay()]}</span><span class="dn">${dt.getUTCDate()}</span><i class="sp-dot"></i></button>`;
       }).join("")}</div>`;
     const tabsHtml = `<div class="sp-tabs" role="tablist" aria-label="시간대">${SP_TABS.map((x) => {
       const n = freeIn(x);
@@ -4187,7 +4187,7 @@
     const S = DP[key];
     if (!S) return "";
     const first = S.month + "-01";
-    const lead = new Date(first + "T12:00:00+09:00").getDay();
+    const lead = new Date(first + "T12:00:00+09:00").getUTCDay();
     const cells = [];
     for (let i = 0; i < 42; i++) {
       const x = addDays(first, i - lead);
@@ -4313,14 +4313,14 @@
       <div class="card mb-cal">
         <div class="mb-head">
           <button class="mb-nav" onclick="App.ccWeek(-1)" aria-label="이전 주">‹</button>
-          <button class="mb-month" onclick="App.ccMonthSheet()">${selDt.getFullYear()}년 ${selDt.getMonth() + 1}월 <span class="car">▾</span></button>
+          <button class="mb-month" onclick="App.ccMonthSheet()">${selDt.getUTCFullYear()}년 ${selDt.getUTCMonth() + 1}월 <span class="car">▾</span></button>
           <button class="mb-nav" onclick="App.ccWeek(1)" aria-label="다음 주">›</button>
         </div>
         <div class="mb-strip cc-strip">${days.map((d) => {
           const dt = new Date(d + "T12:00:00+09:00");
           const ss = onDay(d);
           return `<button type="button" class="mb-day${d === sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.ccDay('${d}')" aria-label="${dlabel(d)}${ss.length ? ` · 수업 ${ss.length}건` : ""}">
-            <span class="dw">${DOW[dt.getDay()]}</span><span class="dn">${dt.getDate()}</span>
+            <span class="dw">${DOW[dt.getUTCDay()]}</span><span class="dn">${dt.getUTCDate()}</span>
             <span class="mb-dots">${ss.length ? `<i class="av"></i>` : ""}${ss.some((x) => slotOverlaps(x).length) ? `<i class="ov"></i>` : ""}${ss.some(slotNeedsReport) ? `<i class="rp"></i>` : ""}</span></button>`;
         }).join("")}</div>
         <div class="mb-legend"><span><i class="av"></i>수업 있음</span><span><i class="ov"></i>시간 겹침</span><span><i class="rp"></i>보고 필요</span></div>
@@ -8845,7 +8845,7 @@
       if (S.min && addDays(v, 6) < S.min) return;
       if (S.min && v < S.min) v = S.min;
       // 주를 넘기면 그 주의 같은 요일을 보여 준다 — 고른 값(날짜·시간)은 칩을 누르기 전엔 그대로다.
-      const dow = new Date((S.view || DB.TODAY) + "T12:00:00+09:00").getDay();
+      const dow = new Date((S.view || DB.TODAY) + "T12:00:00+09:00").getUTCDay();
       const same = addDays(spWkStart(v), dow);
       S.view = S.min && same < S.min ? S.min : S.max && same > S.max ? S.max : same;
       S.tab = null; spRefresh(key); },
