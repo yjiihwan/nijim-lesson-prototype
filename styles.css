@@ -889,7 +889,10 @@ button.stat:active { transform: scale(.97); }
    모달 안 버튼이 «클릭 불가»가 된다(create2step 게이트가 59줄에서 타임아웃 — 실측 회귀).
    사람이 하는 스크롤(휠·터치)은 overflow:hidden 으로 막힌다. window.scrollTo 같은 프로그램 스크롤까지
    막을 필요는 없다 — 그건 앱 자신이 하는 이동이다. */
-html.modal-open, body.modal-open { overflow: hidden; overscroll-behavior: none; }
+/* v2.83 [ui-motion-smooth-v1]: body 에까지 overflow:hidden 을 걸면 body 가 따로 스크롤 상자가 돼, 화면을 내린 채 창을 열면
+   붙어 있는 머리줄(.hd sticky)이 내린 만큼 위로 튀었다(실측 60px). 잠금은 html 한 곳으로 — 화면 스크롤은 그대로 막힌다. */
+html.modal-open { overflow: hidden; overscroll-behavior: none; }
+body.modal-open { overscroll-behavior: none; }
 
 /* E-2: 터치 타깃 44px — v2.66 F-8 이 .btn 계열만 올리고 칩·스위치·필터가 남아 있었다.
    글자 크기·패딩은 그대로 두고 «히트 영역»만 넓힌다(목록 밀도를 지키려고 ::before 를 쓴다). */
@@ -1245,3 +1248,57 @@ button.mh-pick:active { transform: scale(.985); background: var(--surface-2, #f6
 a.btn + .demo-box { margin-top: 20px; }
 /* v2.82 선생님 설정 탭 — «소속 센터» 줄의 받은 초대 숫자(탭 배지 .tab-dot 과 같은 빨간 숫자) */
 .pol-row .row-n { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin: 0 8px 0 6px; border-radius: 999px; background: var(--danger, #e5484d); color: #fff; font-size: 11px; font-weight: 800; font-style: normal; line-height: 18px; flex: none; }
+
+/* ══ v2.83 (형 12-20 D안) 1:1 레슨 «담당 선생님» ══
+   구분은 사방 같은 얇은 테두리·바탕색만(한쪽 색 띠 X). 고르기 창 움직임은 공용 modal() 스프링(transform·opacity). */
+.asg-card { display: flex; align-items: center; gap: 12px; }
+.asg-card-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; text-align: left; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.asg-nm { font-size: 15px; line-height: 1.35; overflow-wrap: anywhere; }
+.asg-card .btn { flex-shrink: 0; }
+.asg-big { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; }
+.asg-pass .row { align-items: center; gap: 12px; }
+.asg-pass .row .btn { flex-shrink: 0; }
+.asg-hist-t { font-size: 12px; font-weight: 700; color: var(--text-muted); margin-bottom: 6px; }
+.asg-hist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.asg-hist li { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-sunken); }
+.asg-h-nm { font-size: 14px; font-weight: 700; }
+.asg-sub { margin: -6px 0 12px; }
+.asg-av { flex-shrink: 0; width: 40px; height: 40px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; background: var(--surface-rose); color: var(--cta); font-weight: 800; font-size: 16px; }
+.asg-av svg { width: 20px; height: 20px; }
+.asg-av.lg { width: 56px; height: 56px; font-size: 22px; }
+.asg-av.lg svg { width: 26px; height: 26px; }
+.asg-av.none, .asg-mrow.none .asg-av { background: var(--surface-sunken); color: var(--text-muted); }
+.asg-row.cur { opacity: .6; }
+.asg-row[hidden], .mh-grp[hidden], .mh-rows[hidden], .asg-mem[hidden] { display: none; }
+.asg-ck { width: 22px; height: 22px; border-radius: 999px; border: 1.5px solid var(--border-strong); display: inline-block; position: relative; transition: background .15s ease, border-color .15s ease; }
+.asg-row.on .asg-ck { background: var(--cta); border-color: var(--cta); }
+.asg-row.on .asg-ck::after { content: ""; position: absolute; left: 7px; top: 3px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.asg-move { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface-sunken); }
+#asg-go:disabled { opacity: .45; pointer-events: none; }
+.asg-entry { width: 100%; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
+.asg-mem .row { gap: 8px; align-items: center; }
+.asg-mem .row .badge { flex-shrink: 0; }
+.asg-dl { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin: 10px 0 0; }
+.asg-dl div { min-width: 0; }
+.asg-dl dt { font-size: 11.5px; color: var(--text-muted); font-weight: 600; }
+.asg-dl dd { margin: 2px 0 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.asg-dl dd a { font-weight: 700; color: var(--cta); }
+.asg-find { height: 44px; }
+.asg-mcard { padding: 4px 0; }
+.asg-mrow { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 14px; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+.asg-mrow:last-child { border-bottom: 0; }
+.asg-mrow:active { background: var(--surface-sunken); }
+.asg-m-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.asg-m-nm { font-size: 15px; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+.asg-m-sub { font-size: 12.5px; color: var(--text-muted); line-height: 1.4; overflow-wrap: anywhere; }
+.asg-mrow .chev { color: var(--text-disabled); flex-shrink: 0; }
+.asg-bookline { margin-bottom: 12px; }
+.asg-tcard { display: flex; align-items: center; gap: 14px; }
+@media (min-width: 900px) { .asg-dl { grid-template-columns: repeat(4, 1fr); } }
+.asg-mps { padding: 4px 16px; }
+.asg-mp { padding: 12px 0; border-bottom: 1px solid var(--border); }
+.asg-mp:last-child { border-bottom: 0; }
+/* 찾기로 목록이 줄어도 창 높이가 그대로 — 높이가 바뀌면 바닥에 붙은 창의 위 끝이 한 번에 튄다 */
+.modal:has(.asg-sheet) { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.modal:has(.asg-sheet) .modal-body { height: calc(100vh - 150px); height: calc(100dvh - 150px); }
+@media (min-width: 900px) { .role-c .modal:has(.asg-sheet) .modal-body { height: min(640px, calc(100dvh - 150px)); } }

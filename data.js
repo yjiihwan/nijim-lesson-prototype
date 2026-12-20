@@ -1019,6 +1019,43 @@ window.DB = {
   });
 })();
 
+// ── v2.83 (형 12-20 D안) 1:1 레슨 «담당 선생님» 기록 시드 ──
+// 담당은 «회원 × 1:1 레슨 멤버십(kind=private)» 단위. 한 표(assigns)에 지금 담당(to 없음)·지난 담당(to 있음)이 함께 산다.
+//   { id, passId, memberId, teacherId, centerId, from, to, endReason, by, byName }
+//   endReason: changed(센터가 바꿈) | expired(기간 끝) | exhausted(횟수 다 씀) | refunded | teacher_left — 상태 변화·퇴사는 다음 조각이 이 칸을 쓴다.
+// 데모 장면: ① 김지은 «PT 월 8회(구독)» = 담당 없음(배정 중) ② 박서준 PT 20회 = 박코치 → 손도결로 바뀜(잡힌 예약은 박코치 그대로)
+//   ③ 담당 없는 멤버십 몇 장 → 센터 할 일 «담당을 정해 주세요» ④ 박코치 «끝난 회원»(기간 끝·담당 바뀜)
+(function seedAssigns() {
+  const D = window.DB;
+  D.assigns = [];
+  let n = 0;
+  const row = (p, tid, from, extra) => D.assigns.push(Object.assign({ id: "as" + (++n), passId: p.id, memberId: p.memberId, teacherId: tid,
+    centerId: p.centerId || "ct1", from, to: null, endReason: null, by: "center", byName: "엔짐 개봉점 사장님" }, extra || {}));
+  const ps = (id) => D.passes.find((p) => p.id === id);
+  // 담당 시작 = 구매 시각. 구매 기록이 없는 대량 시드는 «만료일 − 상품 유효일수»(오늘보다 늦으면 오늘)로 어림한다.
+  const addD = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const buy = (p) => { const l = D.ledger.find((x) => x.passId === p.id && x.reason === "purchase"); if (l) return l.at;
+    const pr = D.products.find((x) => x.id === p.productId) || {};
+    const d = p.expiresAt && pr.validityDays ? addD(p.expiresAt, -pr.validityDays) : "2026-07-01";
+    return `${d < D.TODAY ? d : D.TODAY} 10:00`; };
+  const expired = (p) => !!p.expiresAt && p.expiresAt < D.TODAY;
+  const endOf = (p) => (expired(p) ? { to: `${p.expiresAt} 23:59`, endReason: "expired" } : p.remaining <= 0 ? { to: `${D.TODAY} 00:00`, endReason: "exhausted" } : {});
+  // 손으로 정한 장면
+  ["ps1", "ps_sh1", "ps14", "ps6", "ps16", "psC2a", "psC2b"].forEach((id) => { const p = ps(id); if (p) row(p, "t1", buy(p), endOf(p)); });
+  const p4 = ps("ps4");
+  if (p4) { row(p4, "t1", "2026-07-01 10:00", { to: "2026-08-14 18:20", endReason: "changed" }); row(p4, "gt5", "2026-08-14 18:20", { note: "회원이 저녁 시간대 선생님을 원함" }); }
+  // 나머지 1:1 멤버십 — 이 센터 재직 PT 선생님에게 나눠 둔다(박코치는 40장 중 1장꼴). 담당 없음 3장을 일부러 남긴다.
+  const PT = D.teachers.filter((t) => t.subject === "PT" && t.id !== "t1" && D.affils.some((a) => a.memberId === t.memberId && a.role === "teacher" && a.status === "active" && a.centerId === "ct1"));
+  const done = new Set(D.assigns.map((a) => a.passId).concat(["ps_sub1"]));
+  let i = 0, left = 0;
+  D.passes.filter((p) => p.kind === "private" && !done.has(p.id) && (p.centerId || "ct1") === "ct1").forEach((p) => {
+    i++;
+    if (left < 3 && i % 97 === 5 && !expired(p) && p.remaining > 0) { left++; return; }
+    const tid = i % 40 === 3 ? "t1" : (PT[i % PT.length] || { id: "t1" }).id;
+    row(p, tid, buy(p), endOf(p));
+  });
+})();
+
 // ── v2.50: 기준일 하드코딩 제거 — 로드 시 전체 시드를 «실제 오늘» 기준으로 시프트 ──
 // 시드 코드는 기준일(2026-08-17) 그대로 유지(상대 관계·요일 설계 보존), 여기서 한 번에
 // (실제 오늘 − 기준일)일만큼 모든 날짜를 이동한다. 반드시 data.js의 «마지막» IIFE여야 한다.
