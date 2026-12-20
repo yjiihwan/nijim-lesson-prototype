@@ -3174,6 +3174,7 @@
       <div class="muted small">${esc(centerNameOf(passCenter(sp)))} · ${passLine(sp)}</div></span>
       <button type="button" class="btn sm ghost" onclick="location.hash='#/m/book/pick'">바꾸기</button></div></div>`;
   }
+  const mbAvailOn = (d, selP) => DB.slots.some((s) => s.date === d && mbBookable(s) && (!selP || passFits(selP, cls(s.classId), s.date)));
   function vMBook() {
     if (mBookTab === "mine") return shell("m", "예약", vMBookSeg() + (calOn("m") ? mConfirmCardHtml() + mCalHtml() + mBookingsBody({ noCard: true }) : mBookingsBody())); // v2.78 달력(끄면 v2.77 그대로)
     // v2.77 회원 I17: 처음 열 때 «오늘 이후 예약할 수 있는 수업이 있는 첫날» — 오늘 남은 게 지난 회차뿐이면 다음 날로
@@ -3224,7 +3225,8 @@
       ${mTodoHintHtml()}
       ${arrMine ? arrangedHtml : ""}
       ${arrMine ? `<div class="sec-title">시간표에서 고르는 수업</div>` : ""}
-      <div class="card mb-cal">
+      ${calOn("m") ? calMonthHtml({ fn: "mb", sel, count: (d) => mbSlotsOn(d).length, dots: (d) => [...(mbMineOn(d) ? ["mine"] : []), ...(mbAvailOn(d, selP) ? ["av"] : [])],
+          legend: `<span><i class="av"></i>예약 가능한 수업</span><span><i class="mine"></i>내 예약</span>` }) : `<div class="card mb-cal">
         <div class="mb-head">
           <button class="mb-nav" onclick="App.mbWeek(-1)" aria-label="이전 주">‹</button>
           <button class="mb-month" onclick="App.mbMonthSheet()">${selDt.getUTCFullYear()}년 ${selDt.getUTCMonth() + 1}월 <span class="car">▾</span></button>
@@ -3232,13 +3234,13 @@
         </div>
         <div class="mb-strip">${days.map((d) => {
           const dt = new Date(d + "T12:00:00+09:00");
-          const avail = DB.slots.some((s) => s.date === d && mbBookable(s) && (!selP || passFits(selP, cls(s.classId), s.date)));
+          const avail = mbAvailOn(d, selP);
           return `<button type="button" class="mb-day${d === sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.mbDay('${d}')">
             <span class="dw">${DOW[dt.getUTCDay()]}</span><span class="dn">${dt.getUTCDate()}</span>
             <span class="mb-dots">${mbMineOn(d) ? `<i class="mine"></i>` : ""}${avail ? `<i class="av"></i>` : ""}</span></button>`;
         }).join("")}</div>
         <div class="mb-legend"><span><i class="av"></i>예약 가능한 수업</span><span><i class="mine"></i>내 예약</span></div>
-      </div>
+      </div>`}
       <div class="sec-title">${dlabel(sel)} 수업</div>
       ${list.length ? `<div class="card flat">${list.map(item).join("")}</div>`
         : `<div class="card flat mb-empty"><div class="em">${IC.empty}</div>
@@ -3698,7 +3700,7 @@
     const n = tPendingArrs().length;
     const btn = (key, label, extra) => `<button role="tab" aria-selected="${tSchedTab === key}" class="${tSchedTab === key ? "on" : ""}" onclick="App.tsTab('${key}')">${label}${extra || ""}</button>`;
     return `<div class="seg book-seg" id="ts-seg" role="tablist">
-      ${btn("cal", calOn("t") ? "달력" : "주간 일정")}
+      ${btn("cal", calOn("t") ? "일정" : "주간 일정")}
       ${btn("classes", "내 수업")}
       ${btn("reqs", "요청", n ? ` <i class="seg-n" aria-label="답변 기다리는 요청 ${n}건">${n}</i>` : "")}
     </div>`;
@@ -4310,7 +4312,8 @@
         ? "먼저 <b>어느 선생님 일정을 기준으로</b> 할지 고르고, 그 다음 <b>언제 할지</b> 골라요. 지난 일시로는 만들 수 없어요."
         : "먼저 <b>언제 할지</b> 골라요. 내 주간 일정에서 빈 시간을 확인하고 고르면 돼요. 지난 일시로는 만들 수 없어요."}</p>
       ${tPickHtml}
-      <div class="card mb-cal">
+      ${calOn(r) ? calMonthHtml({ fn: "cc", sel, count: (d) => onDay(d).filter((x) => x.date === d).length, dots: (d) => { const ss = onDay(d); return [...(ss.length ? ["av"] : []), ...(ss.some((x) => slotOverlaps(x).length) ? ["ov"] : []), ...(ss.some(slotNeedsReport) ? ["rp"] : [])]; },
+          legend: `<span><i class="av"></i>수업 있음</span><span><i class="ov"></i>시간 겹침</span><span><i class="rp"></i>보고 필요</span>` }) : `<div class="card mb-cal">
         <div class="mb-head">
           <button class="mb-nav" onclick="App.ccWeek(-1)" aria-label="이전 주">‹</button>
           <button class="mb-month" onclick="App.ccMonthSheet()">${selDt.getUTCFullYear()}년 ${selDt.getUTCMonth() + 1}월 <span class="car">▾</span></button>
@@ -4324,7 +4327,7 @@
             <span class="mb-dots">${ss.length ? `<i class="av"></i>` : ""}${ss.some((x) => slotOverlaps(x).length) ? `<i class="ov"></i>` : ""}${ss.some(slotNeedsReport) ? `<i class="rp"></i>` : ""}</span></button>`;
         }).join("")}</div>
         <div class="mb-legend"><span><i class="av"></i>수업 있음</span><span><i class="ov"></i>시간 겹침</span><span><i class="rp"></i>보고 필요</span></div>
-      </div>
+      </div>`}
       <div class="sec-title">${dlabel(sel)} 타임라인${sel === DB.TODAY ? ' <span class="badge b-rose">오늘</span>' : ""}${
         chosenT ? ` <span class="cc-basis">${esc(chosenT.name)} 선생님 기준</span>` : ""}</div>
       ${ready
@@ -6887,9 +6890,9 @@
   function calFlagsCardHtml() {
     const f = calFlags(); const q = calQuery();
     return `<div class="card flat cal-flags mt16">
-      <div class="cf-head"><b>새 달력 화면</b><span class="muted small">v2.78 · 끄면 v2.77 목록 화면 그대로</span></div>
+      <div class="cf-head"><b>새 달력 화면</b><span class="muted small">v2.79 · 끄면 v2.77 목록 화면 그대로</span></div>
       ${CAL_ROLES.map((r) => `<div class="toggle-row"><div><div class="tl">${ROLE_LABEL[r]} 달력</div>
-        <div class="td">${r === "m" ? "예약 › 내 예약 맨 위 월 달력" : r === "t" ? "일정 › 달력(주간 띠 대신 월 달력)" : "수업 › 예약 현황 일·주·월 보기"}</div></div>
+        <div class="td">${r === "m" ? "예약 › 내 예약·예약하기 월 달력" : r === "t" ? "일정 탭·수업 만들기 1단계 월 달력" : "수업 › 예약 현황 일·주·월 보기"}</div></div>
         <button type="button" class="sw${f[r] ? " on" : ""}" role="switch" aria-checked="${f[r]}" aria-label="${ROLE_LABEL[r]} 달력 화면" onclick="App.calFlag('${r}')"></button></div>`).join("")}
       ${q ? `<p class="muted small mt8">지금은 주소의 <b>?cal=${esc(q)}</b> 값이 먼저 적용돼요.</p>` : ""}
     </div>`;
@@ -6908,8 +6911,8 @@
       <div class="cb-dow">${["월", "화", "수", "목", "금", "토", "일"].map((w) => `<span>${w}</span>`).join("")}</div>
       <div class="cb-grid lc-grid ${o.fn}-grid">${calCells(ym).map((d) => {
         if (!d) return `<span class="cb-day blank"></span>`;
-        const dots = o.dots(d);
-        return `<button type="button" class="cb-day${d === o.sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.${o.fn}Day('${d}')" aria-label="${calLabel(d)}${dots.length ? ` · 수업 ${dots.length}건` : ""}${d === DB.TODAY ? " · 오늘" : ""}">
+        const dots = o.dots(d); const n = o.count ? o.count(d) : dots.length; // 점이 «종류»인 달력(예약하기·수업 만들기)은 건수를 따로 센다
+        return `<button type="button" class="cb-day${d === o.sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.${o.fn}Day('${d}')" aria-label="${calLabel(d)}${n ? ` · 수업 ${n}건` : ""}${d === DB.TODAY ? " · 오늘" : ""}">
           <span class="dn">${Number(d.slice(8))}</span><span class="mb-dots lc-dots">${calDotsHtml(dots)}</span></button>`;
       }).join("")}</div>
       <div class="mb-legend cb-legend">${o.legend}${o.sel.slice(0, 7) !== DB.TODAY.slice(0, 7) || o.sel !== DB.TODAY ? `<button type="button" class="lc-today" onclick="App.${o.fn}Day('${DB.TODAY}')">오늘로</button>` : ""}</div>
@@ -8814,6 +8817,7 @@
     ccDay(d) { ccState(ccRole()).wkSel = d; render(); },
     ccWeek(delta) { const U = ccState(ccRole()); U.wkSel = addDays(U.wkSel || DB.TODAY, delta * 7); render(); },
     ccGoto(d) { ccState(ccRole()).wkSel = d; closeModal(); render(); },
+    ccMonth(delta) { const U = ccState(ccRole()); U.wkSel = monthSel(U.wkSel || DB.TODAY, delta); render(); }, // v2.79 월 달력
     ccMonthSheet() { monthSheet((ccState(ccRole()).wkSel || DB.TODAY).slice(0, 7), "ccGoto"); },
     // 시간 선택 — 겹치면 «일정 탭 시간 겹침» 점과 같은 판정으로 확인 모달. 기본은 취소(모달을 닫으면 아무 일도 없다).
     ccPick(role, t) {
@@ -9873,6 +9877,7 @@
       mBookSel = avail || (days.includes(DB.TODAY) ? DB.TODAY : wk); render(); },
     mbGoto(d) { mBookSel = d; closeModal(); render(); },
     mbMonthSheet() { monthSheet((mBookSel || DB.TODAY).slice(0, 7), "mbGoto"); },
+    mbMonth(delta) { mBookSel = monthSel(mBookSel || DB.TODAY, delta); render(); }, // v2.79 월 달력: 다른 달 = 1일, 이번 달 = 오늘
     // v2.20: 센터 예약 캘린더 — 날짜 선택·월 이동·월 시트·선생님/수업 필터
     cbDay(d) { cbUI.sel = d; render(); },
     cbMonth(delta) { cbUI.sel = monthSel(cbUI.sel || DB.TODAY, delta); render(); }, // v2.30 C1
@@ -10082,7 +10087,7 @@
   let mbSw = null, mbSwipedAt = 0;
   document.addEventListener("pointerdown", (e) => {
     const cal = e.target.closest(".mb-strip, .cb-grid");
-    mbSw = cal ? { x: e.clientX, y: e.clientY, fn: cal.classList.contains("mc-grid") ? "mcMonth" : cal.classList.contains("tc-grid") ? "tcMonth" : cal.classList.contains("cs-grid") ? "csMonth" : cal.classList.contains("cb-grid") ? "cbMonth" : cal.classList.contains("ts-strip") ? "tsWeek" : cal.classList.contains("cc-strip") ? "ccWeek" : "mbWeek" } : null;
+    mbSw = cal ? { x: e.clientX, y: e.clientY, fn: cal.classList.contains("mc-grid") ? "mcMonth" : cal.classList.contains("tc-grid") ? "tcMonth" : cal.classList.contains("mb-grid") ? "mbMonth" : cal.classList.contains("cc-grid") ? "ccMonth" : cal.classList.contains("cs-grid") ? "csMonth" : cal.classList.contains("cb-grid") ? "cbMonth" : cal.classList.contains("ts-strip") ? "tsWeek" : cal.classList.contains("cc-strip") ? "ccWeek" : "mbWeek" } : null;
   }, { passive: true });
   document.addEventListener("pointerup", (e) => {
     if (!mbSw) return;
