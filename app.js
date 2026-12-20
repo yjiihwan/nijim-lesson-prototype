@@ -298,6 +298,10 @@
    «일정 › 내 수업»(내 수업·그만한 수업·반복 수업)·«내 소속 센터»(초대 수락·거절·소속 목록·센터 상세)를 «설정» 탭(#/t/settings/*)으로 옮김,
    «알림 설정»·«내 정보» 새로 둠. 옛 주소(#/t/classes·#/t/schedule/classes·#/t/centers·#/t/center/:id)는 새 자리로 보낸다.
    받은 소속 초대 N건 = «설정» 탭 숫자 배지 + «소속 센터» 줄 숫자. 일정 탭은 [일정 | 요청 N] 두 칸.
+   v2.84 (형 12-20 «D로 가되 … 멤버십 상태변화에 따른 대응만» + 시정 «퇴사예정 이랑 즉시퇴사 둘다»): 상태 변화 반응을 passEvent(p, ev) 한 함수로
+   (새 1:1 멤버십·기간 추가·횟수 추가·만료·소진·다시 살아남·정지·풀림·정정·해지). 센터 멤버십 상세 «시연용: 상태 바꾸기», #/c/review 정리 필요 예약(자동 취소 안 함),
+   #/c/leave/:소속 퇴사 정리(즉시 퇴사·퇴사 예정일, 수업·담당 회원 일괄/개별 넘기기, 남은 예약, 정산 몫, 예정일 바꾸기·앞당기기·취소, 시연용 전날/다음 날),
+   #/t/leave/:소속 선생님 본인 퇴사(센터 알림 + 할 일). 판매·결제 화면은 손대지 않음 — 생긴 «뒤» 반응 passEvent({type:"created"}) 한 줄만 이었다. [구역 v2.84] 검색.
    v2.83 (형 12-20 «D로 가되 …»): 1:1 레슨 «담당 선생님» 기록(DB.assigns — 지금 담당·지난 담당·이력). 담당 없는 1:1 멤버십은
    선생님 지정 예약·회원 직접 예약·수업 요청 수락 전부 막고 «배정 중», 담당 아닌 선생님 수업엔 못 씀. 센터 할 일 «담당을 정해 주세요»→#/c/assign,
    멤버십 상세에서 담당 정하기/바꾸기(회원 알림·이력). 대타(slot.teacherId)는 담당을 안 바꿈. 선생님 «내 회원»(#/t/members)·회원 «내 담당 선생님»(#/m/teacher/:pid).
@@ -636,7 +640,7 @@
     const t = teacher(tid);
     if (!t || !teacherActive(t)) return { ok: false, msg: "이 센터에 재직 중인 선생님만 담당으로 정할 수 있어요." };
     const at = stampOf();
-    if (cur) { cur.to = at; cur.endReason = "changed"; cur.endBy = o.byName || "센터"; }
+    if (cur) { cur.to = at; cur.endReason = o.endReason || "changed"; cur.endBy = o.byName || "센터"; }
     const row = { id: nid("as"), passId: p.id, memberId: p.memberId, teacherId: tid, centerId: passCenter(p), from: at, to: null, endReason: null,
       by: o.by || "center", byName: o.byName || "센터", note: o.note || "" };
     (DB.assigns = DB.assigns || []).push(row);
@@ -659,6 +663,165 @@
     return cur;
   }
   const ASG_END = { changed: "담당 바뀜", expired: "기간 끝", exhausted: "횟수 다 씀", refunded: "해지", teacher_left: "선생님 퇴사" };
+
+  // ══ v2.84 (형 12-20 «멤버십 기간추가/만료 횟수추가/만료 등 멤버십 상태변화에 따른 대응만») ══
+  // 🧩 passEvent(p, ev) — 멤버십 상태 변화 «한 건»을 받아 담당·잡힌 예약·화면 반응을 한 곳에서 처리한다.
+  //   ⛔판매·결제·연장 구매 화면은 만들지 않는다 — 상태가 바뀐 «뒤» 반응만. 실서비스에선 판매·결제 쪽이 같은 이벤트를 부른다.
+  //   ev.type: created | extend{to} | add{n} | expire | exhaust | freeze{to} | unfreeze | correct{to?,cut?} | terminate
+  //   원칙(공통 지시 3번 표): 담당은 지우지 않고 «지난 담당»으로 닫는다 / 예약은 자동 취소보다 센터 할 일(해지만 예외 — 멤버십이 없어짐).
+  //   돌려주는 값 { ok, msg, before, after, asg: kept|ended|revived|inherited|none|-, review: 정리 필요로 올린 예약 수, canceled, dropWait }
+  // [SERVER] 실서비스 = 멤버십 변경 트랜잭션 안에서 같은 이벤트를 발행 → 이 반응을 서버가 처리(담당 표·예약·알림 아웃박스).
+  const PASS_EV = { created: "새 1:1 멤버십 생김", extend: "기간 추가", add: "횟수 추가", expire: "만료(기간 끝)", exhaust: "소진(횟수 다 씀)",
+    freeze: "일시정지", unfreeze: "정지 풀림", correct: "센터 정정(줄임)", terminate: "중도 해지" };
+  const passOpenSt = (st) => st === "active" || st === "frozen";
+  const lastClosedAsg = (p) => assignRowsOf(p.id).filter((a) => a.to).sort((x, y) => String(y.to).localeCompare(String(x.to)))[0] || null;
+  const tActiveById = (tid) => { const t = teacher(tid); return !!(t && teacherActive(t)); };
+  function cAlertPush(kind, title, body, go, goLabel, extra) {
+    (DB.cAlerts = DB.cAlerts || []).push(Object.assign({ id: nid("ca"), centerId: DB.center.id, kind, title, body, go, goLabel, at: stampOf(), ack: false }, extra || {}));
+  }
+  function tAlertPush(tid, kind, title, body, go) {
+    if (!tid) return;
+    (DB.tAlerts = DB.tAlerts || []).push({ id: nid("ta"), teacherId: tid, kind, title, body, go: go || "#/t/members", at: stampOf(), ack: false });
+  }
+  // 줄어든 범위 밖 예약 — 자동 취소하지 않고 «정리 필요» 표시만(센터 할 일). 이미 표시된 건 건너뛴다(멱등).
+  function passReviewMark(p, why) {
+    const futs = futureBookingsOfPass(p).filter((b) => b.status === "booked");
+    const out = new Map();
+    if (p.expiresAt && passBasis() === "class_date") futs.filter((b) => slot(b.slotId).date > p.expiresAt).forEach((b) => out.set(b.id, "range"));
+    if (why === "count") futs.slice(Math.max(0, p.remaining)).forEach((b) => { if (!out.has(b.id)) out.set(b.id, "count"); });
+    let n = 0;
+    out.forEach((reason, id) => { const b = DB.bookings.find((x) => x.id === id);
+      if (b.review && !b.review.done) return;
+      b.review = { reason, passId: p.id, at: stampOf(), done: null, expiresAt: p.expiresAt, remaining: p.remaining }; n++; });
+    return n;
+  }
+  // 기간·횟수가 다시 늘면 «정리 필요» 표시 중 이제 범위 안인 것은 지운다(센터가 처리할 필요가 없어짐)
+  function passReviewRefresh(p) {
+    const futs = futureBookingsOfPass(p).filter((b) => b.status === "booked");
+    let n = 0;
+    futs.forEach((b, i) => { if (!b.review || b.review.done) return;
+      const inRange = (!p.expiresAt || passBasis() !== "class_date" || slot(b.slotId).date <= p.expiresAt) && (b.review.reason !== "count" || i < p.remaining);
+      if (inRange && passOpenSt(passState(p))) { b.review.done = "resolved"; b.review.doneAt = stampOf(); n++; } });
+    return n;
+  }
+  // 대기 명단에서 빼기 — 쓸 수 없게 된 멤버십으로 걸어 둔 대기만(잡힌 예약은 그대로)
+  function passDropWait(p) {
+    let n = 0;
+    DB.bookings.filter((b) => b.passId === p.id && b.status === "waitlisted").forEach((b) => { b.status = "canceled"; b.cancelBy = "system"; b.cancelReason = "pass_ended"; n++; });
+    return n;
+  }
+  // 담당 반응 — 상태만 보고 정한다(어느 이벤트로 왔든 같은 답). 해지 > 닫힘 > 다시 열림 > 새로 생김
+  function passAsgReact(p, ev, before) {
+    if (!isLessonPass(p)) return "-";
+    const cur = assignNow(p), st = passState(p);
+    if (p.terminatedAt) { if (cur) assignEnd(p, "refunded", { byName: "센터" }); return cur ? "ended" : "-"; }
+    if (!passOpenSt(st)) { if (cur) { assignEnd(p, st === "expired" ? "expired" : "exhausted"); return "ended"; } return "-"; }
+    if (cur) return "kept";
+    if (ev.type === "created") {
+      // 같은 종류(같은 상품, 없으면 같은 센터의 1:1)의 직전 멤버십 담당이 재직 중이면 이어받는다
+      const mine = DB.passes.filter((x) => x.id !== p.id && x.memberId === p.memberId && isLessonPass(x) && passCenter(x) === passCenter(p));
+      const byNew = (a, b) => passBuyDate(b).localeCompare(passBuyDate(a));
+      const prevs = mine.filter((x) => x.productId && x.productId === p.productId).sort(byNew).concat(mine.filter((x) => !(x.productId && x.productId === p.productId)).sort(byNew));
+      let hit = null;
+      for (const x of prevs) { const a = assignNow(x) || lastClosedAsg(x); if (a) { hit = { x, a }; break; } }
+      if (hit && tActiveById(hit.a.teacherId)) {
+        assignSet(p, hit.a.teacherId, { by: "system", byName: "자동(직전 멤버십 담당)", note: "직전 멤버십 담당 이어받기" });
+        cAlertPush("asg_inherit", `${esc(memberName(p.memberId))} 회원 새 1:1 멤버십 — 담당을 이어받았어요`,
+          `«${esc(p.name)}» 담당을 직전 멤버십 담당 <b>${esc(tName(hit.a.teacherId))} 선생님</b>으로 이어 두었어요. 바꾸려면 멤버십 상세에서 «담당 바꾸기».`, `#/c/pass/${p.id}`, "멤버십 보기");
+        return "inherited";
+      }
+      return "none"; // 담당 없음 → cUnassigned() 가 센터 할 일 «담당을 정해 주세요»로 올린다
+    }
+    if (!passOpenSt(before)) {
+      // 만료·소진 뒤 다시 살아남 — 직전 담당이 «기간 끝/횟수 다 씀»으로 닫혔고 그 선생님이 재직 중일 때만 되살린다
+      const last = lastClosedAsg(p);
+      if (last && ["expired", "exhausted"].includes(last.endReason) && tActiveById(last.teacherId)) {
+        const at = stampOf();
+        DB.assigns.push({ id: nid("as"), passId: p.id, memberId: p.memberId, teacherId: last.teacherId, centerId: passCenter(p), from: at, to: null, endReason: null,
+          by: "system", byName: "자동(지난 담당 되살림)", note: "멤버십 다시 이용 — 지난 담당 이어서", revivedFrom: last.id });
+        DB._asgRev = (DB._asgRev || 0) + 1;
+        alertPush(p.memberId, "assign", "담당 선생님이 그대로 이어져요", `<b>${esc(p.name)}</b>을 다시 쓸 수 있어요. 담당은 그대로 <b>${esc(tName(last.teacherId))} 선생님</b>이에요.`, { passId: p.id });
+        audit("assign_revive", `${esc(memberName(p.memberId))} · ${esc(p.name)} 담당 되살림 — ${esc(tName(last.teacherId))}`, { passId: p.id, teacherId: last.teacherId });
+        return "revived";
+      }
+      if (last) cAlertPush("asg_none", `${esc(memberName(p.memberId))} 회원 멤버십이 다시 열렸어요 — 담당을 정해 주세요`,
+        `«${esc(p.name)}»의 지난 담당 ${esc(tName(last.teacherId))} 선생님이 ${tActiveById(last.teacherId) ? "다른 이유로 담당이 끝나" : "퇴사해서"} 이어 붙이지 않았어요.`, "#/c/assign", "담당 정하기");
+      return "none";
+    }
+    return "none";
+  }
+  function passEvent(p, ev) {
+    if (!p || !ev || !PASS_EV[ev.type]) return { ok: false, msg: "알 수 없는 상태 변화예요." };
+    if (p.terminatedAt && ev.type !== "created") return { ok: false, msg: "해지된 멤버십이에요." };
+    const before = passState(p);
+    const r = { ok: true, type: ev.type, before, review: 0, canceled: 0, dropWait: 0 };
+    switch (ev.type) {
+      case "created": break;
+      case "extend": {
+        if (!ev.to || (p.expiresAt && ev.to <= p.expiresAt)) return { ok: false, msg: "지금 만료일보다 뒤 날짜여야 해요." };
+        const old = p.expiresAt; p.expiresAt = ev.to;
+        audit("pass_extend", `${esc(p.name)} 기간 추가 — ${old ? dlabel(old) : "없음"} → ${dlabel(ev.to)}`, { passId: p.id, from: old, to: ev.to });
+        break; }
+      case "add": {
+        const n = Math.floor(Number(ev.n) || 0); if (n <= 0) return { ok: false, msg: "1회 이상 넣어 주세요." };
+        applyLedger(p, n, "count_add", `횟수 추가 ${n}회`); p.total += n; break; }
+      case "expire": { // 만료일이 지난 것과 같은 상태 — 실서비스에선 날짜가 지나면 스위퍼가 같은 이벤트를 낸다
+        if (before === "expired") return { ok: false, msg: "이미 기간이 끝났어요." };
+        if (isFrozen(p)) freezeEnd(p);
+        const old = p.expiresAt; p.expiresAt = addDays(DB.TODAY, -1);
+        audit("pass_expire", `${esc(p.name)} 기간 끝 — 만료일 ${old ? dlabel(old) : "없음"} → ${dlabel(p.expiresAt)}`, { passId: p.id, from: old });
+        break; }
+      case "exhaust": {
+        if (p.remaining <= 0) return { ok: false, msg: "이미 남은 횟수가 없어요." };
+        applyLedger(p, -p.remaining, "count_used_up", "남은 횟수를 다 씀"); break; }
+      case "freeze": { const res = freezeStart(p, ev.to, "other", "상태 변화"); if (!res.ok) return res; break; }
+      case "unfreeze": { const res = freezeEnd(p); if (!res.ok) return res; break; }
+      case "correct": {
+        const cut = Math.floor(Number(ev.cut) || 0);
+        if (!ev.to && cut <= 0) return { ok: false, msg: "줄일 만료일이나 횟수를 골라 주세요." };
+        if (ev.to && p.expiresAt && ev.to >= p.expiresAt) return { ok: false, msg: "정정은 만료일을 앞당길 때만 써요. 늘리려면 «기간 추가»." };
+        if (cut > p.remaining) return { ok: false, msg: `남은 ${p.remaining}회보다 많이 줄일 수 없어요.` };
+        const old = p.expiresAt;
+        if (ev.to) p.expiresAt = ev.to;
+        if (cut) applyLedger(p, -cut, "admin_adjust", `센터 정정 — 횟수 ${cut}회 줄임`);
+        audit("pass_correct", `${esc(p.name)} 센터 정정${ev.to ? ` — 만료일 ${old ? dlabel(old) : "없음"} → ${dlabel(ev.to)}` : ""}${cut ? ` — 횟수 −${cut}` : ""}`, { passId: p.id, to: ev.to || null, cut });
+        // 0 이 되면 만료·소진과 같다(잡힌 예약도 같은 규칙) — 그 전에는 범위 밖 예약만 정리 필요로
+        r.review = passReviewMark(p, cut ? "count" : "range");
+        break; }
+      case "terminate": {
+        if (isFrozen(p)) freezeEnd(p);
+        const futs = futureBookingsOfPass(p);
+        const tids = new Set();
+        futs.forEach((b) => { tids.add(slotTeacher(slot(b.slotId))); b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "pass_terminated"; });
+        r.canceled = futs.length;
+        if (p.remaining > 0) applyLedger(p, -p.remaining, "terminate", "중도 해지 — 멤버십 없어짐");
+        p.terminatedAt = stampOf();
+        const asgT = assigneeOf(p); if (asgT) tids.add(asgT);
+        if (!ev.viaRefund) alertPush(p.memberId, "refund", "멤버십이 해지됐어요", `<b>${esc(p.name)}</b>이 해지됐어요.${futs.length ? ` 앞으로 잡힌 수업 ${futs.length}건도 취소됐어요.` : ""}`, { passId: p.id, needAck: true });
+        tids.forEach((tid) => tAlertPush(tid, "pass_terminated", `${esc(memberName(p.memberId))} 회원 멤버십이 해지됐어요`,
+          `«${esc(p.name)}» 해지${futs.filter((b) => slotTeacher(slot(b.slotId)) === tid).length ? ` · 내 수업 예약 ${futs.filter((b) => slotTeacher(slot(b.slotId)) === tid).length}건 취소` : ""}`));
+        audit("pass_terminate", `${esc(memberName(p.memberId))} · ${esc(p.name)} 중도 해지${futs.length ? ` · 예약 ${futs.length}건 취소` : ""}`, { passId: p.id, canceled: futs.length });
+        break; }
+    }
+    r.after = passState(p);
+    if (["extend", "add", "unfreeze"].includes(ev.type)) r.cleared = passReviewRefresh(p);
+    r.asg = passAsgReact(p, ev, before);
+    if (!passOpenSt(r.after) && !p.terminatedAt) {
+      r.dropWait = passDropWait(p);
+      // 수업일 기준 센터: 만료일 뒤 잡힌 예약은 원래 생길 수 없다 — 정정·시연으로 생겼으면 자동 취소 말고 정리 필요로
+      if (r.after === "expired") r.review += passReviewMark(p, "range");
+    }
+    DB._asgRev = (DB._asgRev || 0) + 1;
+    return r;
+  }
+  // 날짜가 지나 저절로 만료·소진된 멤버십의 담당 닫기(실서비스 = 서버 스위퍼). 열린 담당 줄만 훑는다.
+  function sweepPassAssign() {
+    const idx = asgIdx();
+    const ends = [];
+    idx.forEach((a) => { const p = pass(a.passId); if (p && (p.terminatedAt || !passOpenSt(passState(p)))) ends.push(p); });
+    ends.forEach((p) => passAsgReact(p, { type: "sweep" }, passState(p)));
+    return ends.length;
+  }
 
   // ══ v2.65 ⭐ 회차 담당 선생님 = slot.teacherId override (설계서② 4-3 · 설계서① 3장 ①) ══
   // 🔴이 한 줄이 «대강»과 «담당 교체»가 공유하는 유일한 진실이다. 새 필드를 만들지 마라.
@@ -1126,6 +1289,7 @@
     // v2.65 (설계서② 2-3 · ERD 01_도메인모델_ERD.md:88 에 이미 예약돼 있던 코드값 — 신규 개념이 아니다)
     refund: "환불 · 남은 횟수 반납",
     admin_adjust: "센터 수기 조정",
+    count_add: "횟수 추가", count_used_up: "남은 횟수 다 씀", terminate: "중도 해지", // v2.84 멤버십 상태 변화
   };
   const CONFIRM_METHOD = { app: "앱 확인", qr: "QR 확인", auto: "자동 확인", attendance_check: "출석 체크", center_override: "이의 받아들이지 않음" };
   const ledgerLabel = (l) => LEDGER_REASON[l.reason] || l.reason || "";
@@ -1409,10 +1573,12 @@
   //   ③ D 이후 회차는 slot.teacherId = null 유지 → 신임 상속
   // ⛔②만 하고 ①을 빠뜨리면 회원 앱의 3월 수업 기록이 새 선생님으로 바뀐다. 이게 이 기능의 유일한 진짜 난점이다.
   const clsSlots = (cid) => DB.slots.filter((s) => s.classId === cid);
-  function tchImpact(c, fromDate, newTid) {
+  function tchImpact(c, fromDate, newTid, cutNow) {
     const all = clsSlots(c.id).filter((s) => s.status !== "canceled");
-    const past = all.filter((s) => s.date < fromDate);
-    const future = all.filter((s) => s.date >= fromDate);
+    // v2.84 cutNow(즉시 퇴사): 오늘 이미 시작한 회차도 «지난 회차» — 그 수업·정산은 원래 선생님 몫으로 못 박는다
+    const before = (s) => s.date < fromDate || (cutNow && s.date === fromDate && isPast(s));
+    const past = all.filter(before);
+    const future = all.filter((s) => !before(s));
     // 신임 강사 일정 겹침 — 교체 전 미래 회차 전건 사전 검사 (설계서② 4-4 #1)
     const clash = future.map((s) => ({ s, hits: overlapSlots(newTid, s.date, s.time, c.duration, [s.id]) })).filter((x) => x.hits.length);
     const bks = future.reduce((a, s) => a.concat(DB.bookings.filter((b) => b.slotId === s.id && ["booked", "waitlisted", "confirm_wait"].includes(b.status))), []);
@@ -1430,7 +1596,7 @@
     const o = opts || {};
     const prevTid = c.teacherId;
     if (newTid === prevTid) return { ok: false, msg: "이미 이 수업의 담당 선생님이에요." };
-    const im = tchImpact(c, fromDate, newTid);
+    const im = tchImpact(c, fromDate, newTid, o.cutNow);
     // ① 과거 고정 — 이미 override(대강)가 박힌 회차는 그대로 둔다(그 회차의 진실은 대강 선생님이다)
     let pinned = 0;
     im.past.forEach((s) => { if (!s.teacherId) { s.teacherId = prevTid; s.pinnedBy = "teacher_change"; pinned++; } });
@@ -1509,6 +1675,90 @@
     audit("scope_gc", `${(t || {}).name || tid} 선생님의 «지정 가능 회원 범위» 설정을 정리했어요 (담당 수업 없음)`, { teacherId: tid });
     return true;
   }
+  // ══ v2.84 선생님 퇴사 — 즉시 퇴사 / 퇴사 예정일 (형 12-20 «퇴사예정 이랑 즉시퇴사 둘다 가능한거지?») ══
+  //   즉시 퇴사 = 오늘로 끝. 지금 이후 수업·담당 회원은 바로 넘긴다(못 넘기면 담당 없음 → 예약 막힘 + 센터 할 일).
+  //   퇴사 예정일 = 그날(마지막 근무일)까지 수업 그대로, 다음 날부터 새 담당. 예정일 바꾸기·즉시 퇴사로 앞당기기·취소 가능.
+  //   넘기는 규칙은 기존 그대로: 수업 = tchChange(1:1 회원 동의, 무응답이면 그 회원 예약 취소·횟수 안 깎임 / 그룹은 통보),
+  //   담당 회원 = assignSet(알림), 수업은 안 넘겼는데 회원만 넘긴 1:1 예약 = 회차별 동의 요청(asgDo 와 같은 길).
+  //   정산 = 지난 회차는 원래 선생님(과거 회차에 못 박음), 넘긴 뒤 회차부터 새 선생님(slotTeacher 가 정산 라인 주인).
+  //   DB.leaves { id, affilId, teacherId, centerId, mode:"now"|"date", date(마지막 근무일), status:"planned"|"done"|"canceled",
+  //     by:"center"|"self", at, plan:{ cls:{classId:tid}, mem:{passId:tid} }, centerSeen, doneAt, endedOn, result }
+  // [SERVER] 예정일 처리 = 서버 스위퍼(마지막 근무일 다음 날 00:00 KST). 프론트 sweepLeaves 는 흉내.
+  const leaveRows = () => (DB.leaves = DB.leaves || []);
+  const leaveOfAffil = (aid) => leaveRows().filter((l) => l.affilId === aid && l.status !== "canceled").slice(-1)[0] || null;
+  const leavesPlanned = () => leaveRows().filter((l) => l.centerId === DB.center.id && l.status === "planned");
+  // 이 선생님이 넘겨야 할 것 — cut: 마지막 근무일(그날까지는 원래 선생님). null 이면 «지금» 기준
+  function tLeaveScope(tid, cut) {
+    const classes = DB.classes.filter((c) => c.teacherId === tid && c.status !== "closed" && classCenter(c) === DB.center.id);
+    const asgs = (DB.assigns || []).filter((a) => a.teacherId === tid && !a.to).map((a) => ({ a, p: pass(a.passId) }))
+      .filter((x) => x.p && passCenter(x.p) === DB.center.id && passOpenSt(passState(x.p)))
+      .sort((x, y) => memberName(x.p.memberId).localeCompare(memberName(y.p.memberId), "ko"));
+    const after = (s) => (cut ? s.date > cut : !isPast(s));
+    const bks = DB.bookings.filter((b) => ["booked", "confirm_wait", "waitlisted"].includes(b.status)).filter((b) => { const s = slot(b.slotId);
+      return s && s.status !== "canceled" && slotTeacher(s) === tid && classCenter(cls(s.classId) || {}) === DB.center.id && after(s); })
+      .sort((x, y) => slotAt(slot(x.slotId)) - slotAt(slot(y.slotId)));
+    return { classes, asgs, bks };
+  }
+  // 예약 하나가 어디로 가나 — 수업째 넘김(cls) > 1:1 담당 따라감(mem) > 넘길 사람 없음(none)
+  function leaveBkDest(plan, b) {
+    const s = slot(b.slotId), c = cls(s.classId);
+    const ct = plan.cls[c.id];
+    if (ct && !s.subReason) return { kind: "cls", tid: ct, consent: isPrivateCls(c) };
+    const p = b.passId && pass(b.passId);
+    const mt = p && isPrivateCls(c) ? plan.mem[p.id] : null;
+    if (mt) return { kind: "mem", tid: mt, consent: true };
+    return { kind: "none", tid: null };
+  }
+  function leaveRun(L) {
+    const a = affilById(L.affilId);
+    if (!a || L.status !== "planned") return null;
+    const now = L.mode === "now";
+    const E = now ? DB.TODAY : L.date, from = now ? DB.TODAY : addDays(E, 1);
+    const byName = L.by === "self" ? `${tName(L.teacherId)} 선생님(본인)` : "엔짐 개봉점 사장님";
+    const sc = tLeaveScope(L.teacherId, now ? null : E);
+    const dests = sc.bks.map((b) => ({ b, d: leaveBkDest(L.plan, b) }));
+    const res = { cls: 0, clsNone: 0, mem: 0, memNone: 0, bkCls: 0, bkMem: 0, bkNone: 0, from, endedOn: E };
+    // ① 수업 넘기기 — 과거 회차를 원래 선생님으로 못 박은 뒤 넘긴다(정산 몫이 넘긴 시점에서 갈린다)
+    sc.classes.forEach((c) => { const nt = L.plan.cls[c.id];
+      if (nt && nt !== c.teacherId && tActiveById(nt)) { const r = tchChange(c, nt, from, "resign", `${tName(L.teacherId)} 선생님 퇴사 인계`, { cutNow: now }); if (r.ok) res.cls++; else res.clsNone++; }
+      else res.clsNone++; });
+    // ② 담당 회원 넘기기 — 못 넘긴 회원은 «지난 담당»으로 닫고 담당 없음(예약 막힘 + 센터 할 일 «담당을 정해 주세요»)
+    sc.asgs.forEach(({ p }) => { const nt = L.plan.mem[p.id];
+      if (nt && nt !== L.teacherId && tActiveById(nt)) { const r = assignSet(p, nt, { byName, note: "퇴사 인계", endReason: "teacher_left" }); if (r.ok) { res.mem++; return; } }
+      assignEnd(p, "teacher_left", { byName });
+      alertPush(p.memberId, "assign", "담당 선생님이 퇴사했어요", `<b>${esc(p.name)}</b> 담당 ${esc(tName(L.teacherId))} 선생님이 ${now ? "퇴사했어요" : `${dlabel(E)}까지 근무했어요`}. 센터가 새 담당 선생님을 정하면 다시 예약할 수 있어요.`, { passId: p.id });
+      res.memNone++; });
+    // ③ 남은 예약 — 수업째 넘긴 건 tchChange 가 동의 요청·통보까지 했다. 담당만 따라가는 1:1 예약은 회차별 동의 요청.
+    dests.forEach(({ b, d }) => {
+      if (d.kind === "cls") { res.bkCls++; return; }
+      if (d.kind === "mem" && tActiveById(d.tid) && b.status === "booked") { const s = slot(b.slotId);
+        if (!tchPendingOfSlot(s.id)) DB.negos.push({ id: nid("tc"), initiator: "center", kind: "teacher_change", subKind: "sub", classId: s.classId, slotId: s.id, bookingId: b.id, memberId: b.memberId,
+          teacherId: d.tid, fromTeacherId: L.teacherId, date: s.date, time: s.time, reason: "assign", memo: `${tName(L.teacherId)} 선생님 퇴사 — 담당 따라 넘김`, at: stampOf(), status: "pending" });
+        res.bkMem++; return; }
+      res.bkNone++; });
+    // ④ 소속 끝 — 개설 권한 회수·정책 키 정리(기존 afRemove·tcLeave 와 같은 규칙)
+    a.status = "left"; a.endedAt = E; a.endedBy = L.by === "self" ? "self" : "center"; DB._affilRev = (DB._affilRev || 0) + 1;
+    const CA = DB.policy.classAuth.memberIds || []; const i = CA.indexOf(a.memberId); if (i >= 0) CA.splice(i, 1);
+    tchScopeGc(L.teacherId);
+    L.status = "done"; L.doneAt = stampOf(); L.endedOn = E; L.result = res;
+    audit("teacher_leave", `${esc(tName(L.teacherId))} 선생님 ${now ? "즉시 퇴사" : `퇴사(마지막 근무일 ${E})`} — 수업 ${res.cls}개·담당 회원 ${res.mem}명 넘김, 담당 없음 ${res.memNone}명, 넘길 사람 없는 예약 ${res.bkNone}건`,
+      { leaveId: L.id, teacherId: L.teacherId, ...res });
+    return res;
+  }
+  // 예정일이 지난 퇴사를 처리한다 — onDate 가 마지막 근무일 «다음 날» 이상이면 실행(그날까지는 아무것도 안 바뀐다)
+  function sweepLeaves(onDate) {
+    const due = leaveRows().filter((l) => l.status === "planned" && l.mode === "date" && l.date < onDate);
+    due.forEach(leaveRun);
+    return due.length;
+  }
+  // 퇴사한 선생님에게 남아 있는 앞으로 예약(넘길 사람이 없어 센터가 정리해야 하는 것)
+  function leaveOrphanBks(L) {
+    if (!L || L.status !== "done") return [];
+    return tLeaveScope(L.teacherId, L.mode === "now" ? null : L.endedOn).bks.filter((b) => !tchPendingOfSlot(b.slotId));
+  }
+  const leavesDone = () => leaveRows().filter((l) => l.centerId === DB.center.id && l.status === "done");
+  const leaveTodoN = () => leaveRows().filter((l) => l.centerId === DB.center.id && l.by === "self" && l.status !== "canceled" && !l.centerSeen).length
+    + leavesDone().reduce((a, l) => a + leaveOrphanBks(l).length, 0);
   // 무응답 자동 마감 — 회차 시작·적용일이 지나도 답이 없으면 «거절과 동일»하게 닫는다(침묵은 동의가 아니다).
   // [SERVER] 스위퍼 — 대강·담당교체 동의 거절/무응답 마감. 프론트 render() 훑기는 시늉 — 서버 크론 권위. 만료 판정은 서버 시각, 취소는 트랜잭션 + 알림 아웃박스.
   function sweepTeacherChange() {
@@ -1635,6 +1885,9 @@
     const led = applyLedger(p, -n, "refund", `${rf.kind === "full" ? "전체 해지" : "일부 반납"} ${n}회 · ${won(calc.refundAmount)}`);
     if (!led.ok) return led;
     (DB.refunds = DB.refunds || []).push(rf);
+    // v2.84: 전체 해지면 «중도 해지» 반응(담당 종료·앞으로 잡힌 예약 취소), 일부 반납이면 «횟수 줄임» 반응(범위 밖 예약은 정리 필요로)
+    if (rf.kind === "full") { passEvent(p, { type: "terminate", viaRefund: true }); }
+    else { const nRev = passReviewMark(p, "count"); if (nRev) rf.reviewMarked = nRev; }
     audit("refund", `${esc(p.name)} 환불 — ${n}회 반납 · ${won(calc.refundAmount)}${canceled.length ? ` · 예약 ${canceled.length}건 함께 취소` : ""}`,
       { passId: p.id, refundId: rf.id, settleEffect: 0 });
     // 회원 통보 — 기존 알림 인프라(DB.alerts) 재사용. ⛔동의 절차 없음(환불은 센터·회원 사이에 이미 합의된 일).
@@ -2052,7 +2305,7 @@
   const cOffRow = (a) => `<div class="todo-row off-row" data-coff="${a.id}"><span class="ic">${IC.cal}</span>
     <span class="tr-t"><b>${a.title}</b><span class="off-body">${a.body}</span>
     <span class="off-acts"><button type="button" class="btn sm primary" onclick="App.cOffAck('${a.id}')">확인했어요</button>
-    <a class="btn sm ghost" href="#/c/classes">수업 보기 ›</a></span></span></div>`;
+    <a class="btn sm ghost" href="${a.go || "#/c/classes"}">${a.goLabel || "수업 보기"} ›</a></span></span></div>`;
   // 회원 «확인이 필요한 일»에 «확인했어요»를 누를 때까지 남는 통보(쉬기·그만하기·센터 취소)
   const OFF_KINDS = ["recur_skip", "class_closed", "center_cancel"];
 
@@ -2712,7 +2965,7 @@
     c: [["#/c/home", "홈"], ["#/c/classes", "수업"], ["#/c/settlement", "정산"], ["#/c/policy", "설정"]],
   };
   // v2.82: 탭 밖 경로 중 «설정» 탭 소속인 것 — 수업 상세(내 수업에서 들어감)는 설정 탭이 켜진다
-  const TAB_OWNER = { "#/t/class": "#/t/settings", "#/t/members": "#/t/home", "#/m/teacher": "#/m/home", "#/c/assign": "#/c/home" };
+  const TAB_OWNER = { "#/t/class": "#/t/settings", "#/t/members": "#/t/home", "#/m/teacher": "#/m/home", "#/c/assign": "#/c/home", "#/c/review": "#/c/home", "#/c/leave": "#/c/policy", "#/t/leave": "#/t/settings" };
   const tabOwner = (cur) => TAB_OWNER[cur] || cur;
   // v2.10: 회원 탭 라인 아이콘 → v2.25 ④ 선생님·센터 탭도 같은 아이콘 체계로 통일(라벨 기준 공용 맵)
   const TAB_SVG = {
@@ -2816,6 +3069,7 @@
       add({ n: myUnseenAlerts().filter((a) => !(a.needAck && OFF_KINDS.includes(a.kind))).length, tier: "wait", rank: 5, icon: "bell", key: "alerts", info: true,
         text: "수업 일정이 바뀌었다는 알림이 있어요", go: "#/m/alerts" });
     } else if (role === "t") {
+      tAlertsOpen().forEach((a) => add({ n: 1, tier: "wait", rank: 0, icon: "bell", key: "ta_" + a.id, html: tAlertRow(a), text: a.title, go: a.go })); // v2.84
       add({ n: tPendingArrs().length, tier: "wait", rank: 4, icon: "mail", key: "arrs",
         text: "회원이 보낸 요청에 답해야 해요", go: "#/t/inbox" });
       // v2.71 H6: 선생님이 할 게 없는 «기다리는 일»이라 info — «해야 할 일» 숫자에서 빼고 아래 «진행 중»으로 내린다
@@ -2860,6 +3114,12 @@
       // v2.83 (D안): 담당 없는 1:1 멤버십 — 예약이 막혀 있으니 센터가 정해야 한다
       add({ n: cUnassigned().length, tier: "bad", rank: 2, icon: "users", key: "assign",
         text: "담당을 정해 주세요 (1:1 레슨 회원)", go: "#/c/assign" });
+      // v2.84: 정정으로 범위 밖이 된 예약(자동 취소 안 함) · 퇴사 정리(본인 퇴사 신청·넘길 사람 없는 예약) · 퇴사 예정
+      add({ n: cReviewBks().length, tier: "bad", rank: 2, icon: "cal", key: "review", text: "정리 필요 예약 (멤버십 정정·만료)", go: "#/c/review" });
+      { const ls = leaveRows().filter((l) => l.centerId === DB.center.id && l.status !== "canceled" && ((l.by === "self" && !l.centerSeen) || (l.status === "done" && leaveOrphanBks(l).length)));
+        add({ n: leaveTodoN(), tier: "bad", rank: 2, icon: "users", key: "leave", text: `퇴사 정리가 필요해요${ls[0] ? ` · ${tName(ls[0].teacherId)} 선생님` : ""}`, go: ls[0] ? `#/c/leave/${ls[0].affilId}` : "#/c/teachers" });
+        const lp = leavesPlanned();
+        add({ n: lp.length, tier: "wait", rank: 4, icon: "cal", key: "leaveplan", info: true, text: lp[0] ? `퇴사 예정 · ${tName(lp[0].teacherId)} 선생님 ${dlabel(lp[0].date)}까지${lp.length > 1 ? ` 외 ${lp.length - 1}명` : ""}` : "", go: lp[0] ? `#/c/leave/${lp[0].affilId}` : "#/c/teachers" }); }
       // v2.65 선행 결함 ② — 퇴사자 담당 수업의 반복은 자동 일시정지되고 «담당을 정해 주세요»로 올라온다
       add({ n: orphanRecurs().length, tier: "bad", rank: 3, icon: "users", key: "orphan",
         text: "담당 선생님이 없어 멈춘 반복 수업이 있어요", go: "#/c/classes/manage" });
@@ -5128,6 +5388,7 @@
   // 진입점: 설정 › 멤버십 관리. 지금까지 이 자리에는 «환불·이용정지는 호스트 앱(CRM)과 연동돼요»라는
   // 위임 문구만 있었다(구 app.js:3297) — 센터가 정지 요청을 받으면 처리할 방법 자체가 없었다.
   const passStBadge = (p) => {
+    if (p.terminatedAt) return `<span class="badge b-gray">해지됨</span>`; // v2.84
     const st = passState(p);
     return st === "active" ? `<span class="badge b-green">이용 중</span>`
       : st === "frozen" ? `<span class="badge b-warn">일시정지</span>`
@@ -5256,13 +5517,13 @@
   function tMyMembers(tid) {
     const on = [], done = [], seen = new Set();
     (DB.assigns || []).filter((a) => a.teacherId === tid && !a.to).forEach((a) => {
-      const p = pass(a.passId); if (!p) return;
+      const p = pass(a.passId); if (!p || p.terminatedAt) return;
       (asgOpenState(p) ? on : done).push({ a, p, end: asgOpenState(p) ? null : passState(p) });
       seen.add(p.id);
     });
     // 지난 담당(바뀜·기간 끝 등) — 같은 멤버십을 지금도 내가 맡고 있으면 «이용 중»에만 둔다
     (DB.assigns || []).filter((a) => a.teacherId === tid && a.to).sort((x, y) => String(y.to).localeCompare(String(x.to))).forEach((a) => {
-      if (seen.has(a.passId)) return; const p = pass(a.passId); if (!p) return;
+      if (seen.has(a.passId)) return; const p = pass(a.passId); if (!p || p.terminatedAt) return; // v2.84 해지 = 빠짐
       done.push({ a, p, end: a.endReason }); seen.add(p.id);
     });
     const nextAt = (x) => { const b = futureBookingsOfPass(x.p)[0]; return b ? slotAt(slot(b.slotId)).getTime() : Infinity; };
@@ -5362,6 +5623,300 @@
       { back: true, backTo: "#/m/home" });
   }
 
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // [구역 v2.84] 멤버십 상태 변화 반응 · 정리 필요 예약 · 선생님 퇴사 정리 (형 12-20 D안 2/2)
+  //   센터 멤버십 상세 «시연용: 상태 바꾸기»(passEvent 를 부른다) · #/c/review 정리 필요 예약
+  //   #/c/leave/<소속 id> 퇴사 정리(즉시 퇴사·퇴사 예정일) · #/t/leave/<소속 id> 선생님 본인 퇴사
+  // ═══════════════════════════════════════════════════════════════════════════════
+  let pdUI = null, pdLast = null;
+  const pdTo = (p) => (p.expiresAt && p.expiresAt > DB.TODAY ? p.expiresAt : DB.TODAY);
+  function passDemoHtml(p) {
+    if (!isLessonPass(p)) return "";
+    const st = passState(p), dead = !!p.terminatedAt;
+    const b = (type, label, on, cls) => `<button type="button" class="btn sm demo pd-btn${cls ? " " + cls : ""}" ${on ? `onclick="App.pdAsk('${p.id}','${type}')"` : "disabled"}>${label}</button>`;
+    const last = pdLast && pdLast.pid === p.id ? pdLast : null;
+    const asgTxt = { kept: "담당 그대로", ended: "담당 끝(지난 담당으로)", revived: "지난 담당 되살림", inherited: "직전 담당 이어받음", none: "담당 없음 → 센터 할 일", "-": "담당 변화 없음" };
+    return `<div class="sec-title">시연용: 상태 바꾸기 <span class="badge b-gray">시연용</span></div>
+      <div class="demo-box pd-box">
+        <span class="demo-cap">시연용 — 실서비스에선 판매·결제·연장 쪽에서 이 변화가 들어와요. 여기선 바뀐 «뒤» 담당·예약·화면이 어떻게 반응하는지만 봐요.</span>
+        <div class="pd-grid">
+          ${b("extend", "기간 추가", !dead && !!p.expiresAt)}${b("add", "횟수 추가", !dead)}
+          ${b("expire", "만료", !dead && st !== "expired")}${b("exhaust", "소진", !dead && p.remaining > 0)}
+          ${st === "frozen" ? b("unfreeze", "정지 풀림", !dead) : b("freeze", "일시정지", !dead && st === "active")}
+          ${b("correct", "정정(줄임)", !dead && (p.remaining > 0 || !!p.expiresAt))}
+          ${b("terminate", "해지", !dead, "pd-danger")}${b("created", "새 멤버십 생김", true)}
+        </div>
+        ${last ? `<div class="pd-last" role="status"><b>방금: ${PASS_EV[last.r.type]}</b>
+          <span>상태 ${PASS_ST_TXT[last.r.before]} → ${PASS_ST_TXT[last.r.after] || "해지"} · ${asgTxt[last.r.asg] || ""}${last.r.review ? ` · 정리 필요 예약 ${last.r.review}건` : ""}${last.r.cleared ? ` · 정리 필요 ${last.r.cleared}건 풀림` : ""}${last.r.canceled ? ` · 예약 ${last.r.canceled}건 취소` : ""}${last.r.dropWait ? ` · 대기 ${last.r.dropWait}건 빠짐` : ""}</span></div>` : ""}
+      </div>`;
+  }
+  const PASS_ST_TXT = { active: "이용 중", frozen: "일시정지", expired: "기간 만료", exhausted: "횟수 소진" };
+  function pdSheetHtml(p, type) {
+    const o = pdUI.opt;
+    const futs = futureBookingsOfPass(p).filter((b) => b.status === "booked");
+    const cur = teacher(assigneeOf(p));
+    const curTxt = cur ? `${esc(cur.name)} 선생님` : "담당 없음";
+    const chip = (k, v, label) => `<button type="button" class="chip${o[k] === v ? " on" : ""}" aria-pressed="${o[k] === v}" onclick="App.pdOpt('${k}',${JSON.stringify(v).replace(/"/g, "&quot;")})">${label}</button>`;
+    const box = (rows) => `<div class="sec-title sm">이렇게 반응해요</div><div class="card flat pd-eff">${rows.map(([k, v]) => `<div class="pd-eff-r"><span class="muted">${k}</span><b>${v}</b></div>`).join("")}</div>`;
+    const st = passState(p);
+    const reviveTxt = () => { const last = lastClosedAsg(p);
+      if (passOpenSt(st)) return `${curTxt} 그대로`;
+      if (last && ["expired", "exhausted"].includes(last.endReason)) return tActiveById(last.teacherId) ? `${esc(tName(last.teacherId))} 선생님 다시 담당` : `담당 없음 (지난 담당 ${esc(tName(last.teacherId))} 선생님 퇴사) → 센터 할 일`;
+      return "담당 없음 → 센터 할 일"; };
+    let title = PASS_EV[type], body = "", eff = [], go = "바꾸기", danger = false, ready = true;
+    if (type === "extend") {
+      const to = o.days ? addDays(pdTo(p), o.days) : null; ready = !!to;
+      body = `<p class="muted small">지금 만료일 <b>${dlabel(p.expiresAt)}</b>${st === "expired" ? " (지남)" : ""}</p><div class="chips">${chip("days", 30, "+30일")}${chip("days", 60, "+60일")}${chip("days", 90, "+90일")}</div>`;
+      eff = [["만료일", to ? `${dlabel(p.expiresAt)} → ${dlabel(to)}` : "—"], ["담당", reviveTxt()], ["잡힌 예약", "그대로 · 늘어난 날짜도 예약 열림"], ["선생님 «내 회원»", "만료일 바뀜"]];
+    } else if (type === "add") {
+      ready = !!o.n;
+      body = `<p class="muted small">지금 남은 <b>${p.remaining}회</b> / 총 ${p.total}회</p><div class="chips">${chip("n", 5, "+5회")}${chip("n", 10, "+10회")}${chip("n", 20, "+20회")}</div>`;
+      eff = [["남은 횟수", o.n ? `${p.remaining}회 → ${p.remaining + o.n}회` : "—"], ["담당", reviveTxt()], ["잡힌 예약", "그대로"]];
+    } else if (type === "expire") {
+      body = `<p class="muted small">만료일이 지난 상태로 바꿔요(만료일 → ${dlabel(addDays(DB.TODAY, -1))}).</p>`;
+      eff = [["담당", cur ? `${esc(cur.name)} 선생님 → «지난 담당»(끝난 회원)` : "없음"], ["잡힌 예약", passBasis() === "class_date" ? (futs.length ? `만료일 뒤 ${futs.length}건 → 정리 필요(자동 취소 안 함)` : "만료일 뒤 예약 없음") : `${futs.length}건 그대로 진행(예약일 기준 센터)`], ["대기 명단", "빠짐"], ["회원 «내 담당 선생님»", "빠짐"]];
+    } else if (type === "exhaust") {
+      body = `<p class="muted small">남은 <b>${p.remaining}회</b>를 다 쓴 상태로 바꿔요.</p>`;
+      eff = [["담당", cur ? `${esc(cur.name)} 선생님 → «지난 담당»` : "없음"], ["잡힌 예약", futs.length ? `${futs.length}건 그대로 진행(예약 때 잡아 둔 횟수)` : "없음"], ["대기 명단", "빠짐"]];
+    } else if (type === "freeze") {
+      const to = addDays(DB.TODAY, 14);
+      body = `<p class="muted small">오늘부터 <b>${dlabel(to)}</b>까지 14일 일시정지해요.</p>`;
+      eff = [["담당", `${curTxt} 그대로`], ["예약", "정지 기간엔 새 예약 막힘(지금 규칙)"], ["선생님 «내 회원»", `«정지 중 ~${dlabel(to)}» 표시`]];
+    } else if (type === "unfreeze") {
+      body = `<p class="muted small">정지를 오늘 풀어요. 정지한 날 수만큼 만료일이 뒤로 밀려요.</p>`;
+      eff = [["담당", `${curTxt} 그대로`], ["예약", "다시 예약 가능"], ["선생님 «내 회원»", "«정지 중» 표시 지움"]];
+    } else if (type === "correct") {
+      ready = !!(o.cutDays || o.cut);
+      const to = o.cutDays && p.expiresAt ? addDays(p.expiresAt, -o.cutDays) : null;
+      const left = p.remaining - (o.cut || 0);
+      const out = new Set();
+      if (to && passBasis() === "class_date") futs.filter((b) => slot(b.slotId).date > to).forEach((b) => out.add(b.id));
+      if (o.cut) futs.slice(Math.max(0, left)).forEach((b) => out.add(b.id));
+      body = `${p.expiresAt ? `<div class="pd-lbl">만료일 앞당기기 <span class="muted small">지금 ${dlabel(p.expiresAt)}</span></div><div class="chips">${chip("cutDays", 0, "그대로")}${chip("cutDays", 7, "−7일")}${chip("cutDays", 14, "−14일")}${chip("cutDays", 30, "−30일")}</div>` : ""}
+        <div class="pd-lbl mt12">횟수 줄이기 <span class="muted small">지금 ${p.remaining}회</span></div><div class="chips">${chip("cut", 0, "그대로")}${[1, 3, 5].filter((n) => n <= p.remaining).map((n) => chip("cut", n, `−${n}회`)).join("")}${p.remaining ? chip("cut", p.remaining, `전부(−${p.remaining})`) : ""}</div>`;
+      eff = [["바뀌는 것", `${to ? `만료일 ${dlabel(p.expiresAt)} → ${dlabel(to)}` : ""}${to && o.cut ? " · " : ""}${o.cut ? `남은 ${p.remaining}회 → ${left}회` : ""}` || "—"],
+        ["담당", (to && to < DB.TODAY) || (o.cut && left <= 0) ? `0이 됨 → 만료·소진과 같이 «지난 담당»` : `${curTxt} 그대로`],
+        ["범위 밖 예약", out.size ? `${out.size}건 → 센터 할 일 «정리 필요 예약»(자동 취소 안 함)` : "없음"]];
+    } else if (type === "terminate") {
+      danger = true; go = "해지하기";
+      const all = futureBookingsOfPass(p);
+      body = `<p class="muted small">환불·삭제로 멤버십을 없애요. 남은 횟수는 돌려주지 않아요(멤버십 자체가 없어짐).</p>`;
+      eff = [["담당", cur ? `${esc(cur.name)} 선생님 → 끝(해지)` : "없음"], ["앞으로 잡힌 예약", all.length ? `${all.length}건 취소 · 회원·선생님에게 알림` : "없음"], ["화면", "회원 «내 담당 선생님»·선생님 «내 회원»에서 빠짐"]];
+    } else if (type === "created") {
+      const prevT = cur || teacher((lastClosedAsg(p) || {}).teacherId);
+      title = "새 1:1 멤버십 생김"; go = "새 멤버십 만들기";
+      body = `<p class="muted small">${esc(memberName(p.memberId))} 회원에게 «${esc(p.name)}» 같은 상품이 한 장 더 생긴 것으로 해요(판매 화면은 그대로 — 생긴 «뒤» 반응만).</p>`;
+      eff = [["담당", prevT ? (tActiveById(prevT.id) ? `직전 담당 ${esc(prevT.name)} 선생님 이어받음 + 센터 알림(바꿀 수 있어요)` : `직전 담당 ${esc(prevT.name)} 선생님 퇴사 → 담당 없음 + 센터 할 일`) : "담당 없음 → 센터 할 일 «담당을 정해 주세요»"]];
+    }
+    return `<div class="mh-sheet pd-sheet"><h3>${title} <span class="badge b-gray">시연용</span></h3>
+      <p class="muted small asg-sub">${esc(memberName(p.memberId))} · ${esc(p.name)}</p>
+      ${body}${box(eff)}
+      <div class="btn-row mt12"><button type="button" class="btn ghost" onclick="App.closeModal()">취소</button>
+        <button type="button" class="btn ${danger ? "danger" : "primary"}" id="pd-go" ${ready ? "" : "disabled"} onclick="App.pdDo()">${go}</button></div></div>`;
+  }
+  function pdApply(p, type, o) {
+    if (type === "extend") return passEvent(p, { type, to: addDays(pdTo(p), o.days) });
+    if (type === "add") return passEvent(p, { type, n: o.n });
+    if (type === "freeze") return passEvent(p, { type, to: addDays(DB.TODAY, 14) });
+    if (type === "correct") return passEvent(p, { type, to: o.cutDays && p.expiresAt ? addDays(p.expiresAt, -o.cutDays) : null, cut: o.cut || 0 });
+    if (type === "created") {
+      const prod = DB.products.find((x) => x.id === p.productId) || {};
+      const n = prod.sessions || p.total;
+      const np = { id: nid("ps"), memberId: p.memberId, centerId: passCenter(p), productId: p.productId, name: p.name, kind: p.kind, total: n, remaining: 0,
+        unitPrice: p.unitPrice, purchasePrice: p.purchasePrice, listPrice: p.listPrice, expiresAt: prod.validityDays ? addDays(DB.TODAY, prod.validityDays) : (p.expiresAt ? addDays(DB.TODAY, 90) : null), demo: true };
+      np.settleBase = calcSettleBase(np).base;
+      DB.passes.push(np);
+      applyLedger(np, n, "purchase", `${esc(p.name)} · 시연용 새 멤버십`);
+      const r = passEvent(np, { type: "created" }); r.np = np; return r;
+    }
+    return passEvent(p, { type });
+  }
+
+  // ── 정리 필요 예약(센터 정정으로 범위 밖이 된 예약) ──
+  const cReviewBks = () => DB.bookings.filter((b) => b.review && !b.review.done && ["booked", "confirm_wait"].includes(b.status)
+    && slot(b.slotId) && !isPast(slot(b.slotId)) && passCenter(pass(b.passId)) === DB.center.id)
+    .sort((x, y) => slotAt(slot(x.slotId)) - slotAt(slot(y.slotId)));
+  const REVIEW_WHY = (b) => b.review.reason === "count" ? `남은 횟수(${b.review.remaining}회)보다 많이 잡힌 예약` : `만료일(${dlabel(b.review.expiresAt)}) 뒤 수업`;
+  function vCReview() {
+    const list = cReviewBks();
+    return shell("c", "정리 필요 예약", `
+      <div class="banner">${icb("info")}<span>멤버십 정정·만료로 <b>쓸 수 있는 범위 밖</b>이 된 예약이에요. 자동으로 취소하지 않았어요 — 회원과 이야기한 뒤 취소하거나 그대로 두세요.</span></div>
+      ${list.length ? `<div class="cards mt12">${list.map((b) => { const s = slot(b.slotId), p = pass(b.passId);
+        return `<div class="card rv-card"><div class="row"><span class="grow"><b>${esc(memberName(b.memberId))}</b> <span class="muted small">· ${esc(p ? p.name : "")}</span></span><span class="badge b-warn">정리 필요</span></div>
+          <div class="mt4"><b>${dlabel(s.date)} ${t12(s.time)}</b> <span class="muted small">${esc(clsTitle(s.classId))} · ${slotTeacherName(s)} 선생님</span></div>
+          <div class="muted small mt4">${REVIEW_WHY(b)}</div>
+          <div class="btn-row mt8"><button type="button" class="btn sm ghost" onclick="App.rvKeep('${b.id}')">그대로 두기</button>
+            <button type="button" class="btn sm danger-ghost" onclick="App.rvCancelAsk('${b.id}')">예약 취소</button>
+            ${p ? `<a class="btn sm ghost" href="#/c/pass/${p.id}">멤버십 ›</a>` : ""}</div></div>`; }).join("")}</div>`
+        : `<div class="card flat mt12"><p class="muted">정리할 예약이 없어요.</p></div>`}`, { back: true, backTo: "#/c/home" });
+  }
+
+  // ── 선생님 퇴사 정리 ──
+  let lvUI = null;
+  function lvInit(aid, by) {
+    if (lvUI && lvUI.aid === aid) return lvUI;
+    const L = leaveOfAffil(aid);
+    lvUI = { aid, by, mode: L && L.status === "planned" ? L.mode : "now", date: L && L.status === "planned" ? L.date : addDays(DB.TODAY, 3),
+      cls: Object.assign({}, L && L.plan ? L.plan.cls : {}), mem: Object.assign({}, L && L.plan ? L.plan.mem : {}), all: false, dateEdit: false };
+    return lvUI;
+  }
+  const lvPickBtn = (kind, key, tid) => `<button type="button" class="lv-pick${tid ? " on" : ""}" onclick="App.lvPickAsk('${kind}','${key}')">${tid ? `${esc(tName(tid))} 선생님` : `<span class="muted">넘기지 않음</span>`}<span class="chev" aria-hidden="true">›</span></button>`;
+  // 퇴사 뒤에도 남은 것 — 아직 이 선생님 담당인 수업 / 이 퇴사로 담당이 끝나 지금 담당 없는 회원
+  function lvLeftovers(L, tid) {
+    const classes = DB.classes.filter((c) => c.teacherId === tid && c.status !== "closed" && classCenter(c) === DB.center.id);
+    const asgs = (DB.assigns || []).filter((a) => a.teacherId === tid && a.to && a.endReason === "teacher_left").map((a) => ({ a, p: pass(a.passId) }))
+      .filter((x) => x.p && passOpenSt(passState(x.p)) && !assigneeOf(x.p) && passCenter(x.p) === DB.center.id)
+      .sort((x, y) => memberName(x.p.memberId).localeCompare(memberName(y.p.memberId), "ko"));
+    return { classes, asgs, bks: leaveOrphanBks(L) };
+  }
+  function lvEditorHtml(sc, U, tid, cut, done) {
+    const plan = { cls: U.cls, mem: U.mem };
+    const fut = (c) => DB.slots.filter((s) => s.classId === c.id && s.status === "scheduled" && (cut ? s.date > cut : !isPast(s)));
+    const memSet = sc.asgs.filter((x) => U.mem[x.p.id]).length;
+    const rows = U.all ? sc.asgs : sc.asgs.slice(0, 6);
+    const dests = sc.bks.map((b) => ({ b, d: leaveBkDest(plan, b) }));
+    const nCls = dests.filter((x) => x.d.kind === "cls").length, nMem = dests.filter((x) => x.d.kind === "mem").length, nNone = dests.length - nCls - nMem;
+    const destTxt = (d) => d.kind === "none" ? `<span class="lv-none">넘길 사람 없음 → 센터 할 일</span>` : `${esc(tName(d.tid))} 선생님${d.consent ? " (회원 동의)" : " (알림)"}`;
+    const movedCls = sc.classes.filter((c) => U.cls[c.id]);
+    const cutTxt = cut ? `${dlabel(cut)}까지` : "지금까지";
+    return `<div class="sec-title">① 수업 넘기기 <span class="muted small">${sc.classes.length}개</span></div>
+      ${sc.classes.length ? `<div class="card flat lv-list">${sc.classes.map((c) => { const f = fut(c);
+        return `<div class="lv-row"><span class="grow"><b>${esc(c.title)}</b> <span class="badge ${c.kind === "private" ? "b-rose" : "b-blue"}">${c.kind === "private" ? "1:1" : "그룹"}</span>
+          <div class="muted small mt4">넘길 수업 ${f.length}회 · 예약 ${f.reduce((a, s) => a + seatCount(s.id), 0)}건</div></span>${lvPickBtn("cls", c.id, U.cls[c.id])}</div>`; }).join("")}</div>`
+        : `<div class="card flat"><p class="muted">넘길 수업이 없어요.</p></div>`}
+      <div class="sec-title">② 담당 회원 넘기기 <span class="muted small">${sc.asgs.length}명</span></div>
+      ${sc.asgs.length ? `<div class="card flat lv-list">
+        <div class="lv-row lv-bulk"><span class="grow"><b>한 선생님에게 모두 넘기기</b><div class="muted small mt4">고르면 아래 회원 전부 그 선생님으로 — 그다음 회원별로 바꿀 수 있어요</div></span>
+          <button type="button" class="btn sm ghost" onclick="App.lvPickAsk('bulk','all')">선생님 고르기</button></div>
+        ${rows.map((x) => `<div class="lv-row"><span class="grow"><b>${esc(memberName(x.p.memberId))}</b> <span class="muted small">· ${esc(x.p.name)}</span>
+          <div class="muted small mt4">남은 ${x.p.remaining}회 · ${x.p.expiresAt ? `${dlabel(x.p.expiresAt)}까지` : "기간 제한 없음"}</div></span>${lvPickBtn("mem", x.p.id, U.mem[x.p.id])}</div>`).join("")}
+        ${sc.asgs.length > 6 ? `<button type="button" class="lv-more" onclick="App.lvAll()">${U.all ? "접기" : `나머지 ${sc.asgs.length - 6}명 보기`}</button>` : ""}
+      </div>
+      <p class="muted small lv-cnt">정함 <b>${memSet}명</b> · 못 정함 <b>${sc.asgs.length - memSet}명</b>${sc.asgs.length - memSet ? " — 담당 없음이 돼서 예약이 막히고 센터 할 일 «담당을 정해 주세요»로 올라가요" : ""}</p>`
+        : `<div class="card flat"><p class="muted">${done ? "담당 없는 회원이 없어요." : "담당 회원이 없어요."}</p></div>`}
+      <div class="sec-title">③ 남은 예약 <span class="muted small">${sc.bks.length}건</span></div>
+      <div class="card flat">
+        ${sc.bks.length ? `<div class="lv-sum"><span>수업과 함께 <b>${nCls}</b></span><span>담당 따라 <b>${nMem}</b></span><span class="${nNone ? "lv-none" : ""}">넘길 사람 없음 <b>${nNone}</b></span></div>
+        ${dests.slice(0, 5).map(({ b, d }) => { const s = slot(b.slotId); return `<div class="slot"><span class="grow"><b>${dlabel(s.date)} ${t12(s.time)}</b> <span class="muted small">${esc(clsTitle(s.classId))} · ${esc(memberName(b.memberId))}</span>
+          <div class="small mt4">→ ${destTxt(d)}</div></span></div>`; }).join("")}${dests.length > 5 ? `<p class="muted small mt8">외 ${dests.length - 5}건</p>` : ""}
+        <p class="muted small mt8">1:1은 회원이 «좋아요»를 눌러야 넘어가고, 수업 전까지 답이 없으면 그 수업은 취소돼요(횟수 안 깎임). 그룹은 알림만.</p>`
+        : `<p class="muted">${cut ? `${dlabel(cut)} 뒤` : "앞으로"} 잡힌 예약이 없어요.</p>`}
+      </div>
+      <div class="sec-title">정산 몫</div>
+      <div class="card flat lv-settle">
+        <div class="pd-eff-r"><span class="muted">${cutTxt} 수업</span><b>${esc(tName(tid))} 선생님 몫 그대로</b></div>
+        ${movedCls.map((c) => `<div class="pd-eff-r"><span class="muted">${esc(c.title)} · ${cut ? dlabel(addDays(cut, 1)) : "지금"}부터 ${fut(c).length}회</span><b>${esc(tName(U.cls[c.id]))} 선생님 몫</b></div>`).join("")}
+        <p class="muted small mt8">정산은 «실제로 수업한 선생님» 몫이에요 — 넘긴 시점 앞 수업은 기록·정산이 바뀌지 않아요.</p>
+      </div>`;
+  }
+  function vCLeave(aid) {
+    const a = affilById(aid);
+    if (!a || a.centerId !== DB.center.id || a.role !== "teacher") return vCTeachers();
+    const t = DB.teachers.find((x) => x.memberId === a.memberId);
+    if (!t) return vCTeachers();
+    const L = leaveOfAffil(aid);
+    if (a.status !== "active" && !(L && L.status === "done")) return shell("c", "퇴사 정리", `<div class="card"><b>${esc(t.name)} 선생님</b><div class="muted small mt4">${a.status === "left" ? `${dlabel(a.endedAt)} 소속이 끝났어요.` : "재직 중인 선생님이 아니에요."}</div></div>`, { back: true, backTo: `#/c/teacher/${aid}` });
+    const U = lvInit(aid, "center");
+    const head = `<div class="card lv-head"><span class="asg-av lg" aria-hidden="true">${esc(t.name.slice(0, 1))}</span><div class="grow"><b class="asg-big">${esc(t.name)} 선생님</b>
+      <div class="muted small mt4">${esc(t.subject || "")} · ${L && L.status === "done" ? `${dlabel(L.endedOn)} 퇴사${L.mode === "now" ? "(즉시)" : ""}` : L && L.status === "planned" ? `퇴사 예정 · ${dlabel(L.date)}까지 근무` : "재직 중"}${L && L.by === "self" ? " · 본인 신청" : ""}</div></div>
+      <span class="badge ${L && L.status === "done" ? "b-gray" : L ? "b-warn" : "b-green"}">${L && L.status === "done" ? "퇴사함" : L ? "퇴사 예정" : "재직"}</span></div>`;
+    if (L && L.status === "done") {
+      const lo = lvLeftovers(L, t.id);
+      const r = L.result || {};
+      const any = lo.classes.length || lo.asgs.length;
+      return shell("c", "퇴사 정리", `${head}
+        <div class="card flat lv-res"><div class="sec-title sm">처리한 것</div>
+          <div class="pd-eff-r"><span class="muted">넘긴 수업</span><b>${r.cls || 0}개</b></div>
+          <div class="pd-eff-r"><span class="muted">넘긴 담당 회원</span><b>${r.mem || 0}명</b></div>
+          <div class="pd-eff-r"><span class="muted">담당 없음이 된 회원</span><b>${r.memNone || 0}명</b></div>
+          <div class="pd-eff-r"><span class="muted">새 선생님에게 간 예약</span><b>${(r.bkCls || 0) + (r.bkMem || 0)}건</b></div>
+          <div class="pd-eff-r"><span class="muted">${L.mode === "now" ? "지금" : dlabel(r.from || addDays(L.endedOn, 1))}부터</span><b>새 담당 · 새 선생님 몫</b></div></div>
+        ${any || lo.bks.length ? `<div class="banner warn">${icb("users")}<span><b>아직 정리할 게 남았어요</b><br>넘길 선생님을 고르고 «고른 대로 넘기기»를 누르세요. 그대로 두면 담당 없는 회원은 예약이 막혀 있어요.</span></div>
+          ${lvEditorHtml(lo, U, t.id, L.mode === "now" ? null : L.endedOn, true)}
+          <button type="button" class="btn primary mt12" onclick="App.lvAfter()">고른 대로 넘기기</button>`
+          : `<div class="card flat mt12"><p class="muted">남은 수업·담당 회원·예약이 없어요. 퇴사 정리가 끝났어요.</p></div>`}
+        ${!L.centerSeen ? `<button type="button" class="btn ghost mt8" onclick="App.lvSeen()">확인했어요 (할 일에서 빼기)</button>` : ""}`, { back: true, backTo: `#/c/teacher/${aid}` });
+    }
+    const planned = L && L.status === "planned";
+    const cut = U.mode === "date" ? U.date : null;
+    const sc = tLeaveScope(t.id, cut);
+    const modeSeg = `<div class="seg" role="radiogroup" aria-label="퇴사 방식">
+        <button type="button" role="radio" aria-checked="${U.mode === "now"}" class="${U.mode === "now" ? "on" : ""}" onclick="App.lvSet('mode','now')">즉시 퇴사</button>
+        <button type="button" role="radio" aria-checked="${U.mode === "date"}" class="${U.mode === "date" ? "on" : ""}" onclick="App.lvSet('mode','date')">퇴사 예정일</button></div>`;
+    const dateBox = `${dpHtml("lv-date", { value: U.date, min: addDays(DB.TODAY, 1), onChange: "lvSet('date','{v}')", label: "마지막 근무일" })}
+      <p class="muted small mt8"><b>${dlabel(U.date)}</b>까지 수업 그대로 → <b>${dlabel(addDays(U.date, 1))}</b>부터 새 담당이에요.</p>`;
+    return shell("c", "퇴사 정리", `${head}
+      ${planned ? `<div class="banner warn">${icb("cal")}<span><b>${dlabel(L.date)}까지 근무 · ${dlabel(addDays(L.date, 1))}부터 새 담당</b><br>그날까지는 수업·담당·예약이 그대로예요. 아래에서 넘길 선생님을 미리 정해 두세요.</span></div>
+        <div class="lv-acts">
+          <button type="button" class="btn sm ghost" onclick="App.lvDateEdit()">예정일 바꾸기</button>
+          <button type="button" class="btn sm ghost" onclick="App.lvNowAsk()">즉시 퇴사로 앞당기기</button>
+          <button type="button" class="btn sm danger-ghost" onclick="App.lvCancelAsk()">퇴사 예정 취소</button></div>
+        ${U.dateEdit ? `<div class="card mt8">${dateBox}<button type="button" class="btn primary mt8" onclick="App.lvDateSave()">예정일 저장</button></div>` : ""}
+        <div class="demo-box lv-sim"><span class="demo-cap">시연용 — 날짜를 넘겨 보며 예정일 전후를 확인해요(실서비스에선 날짜가 지나면 자동)</span>
+          <button type="button" class="btn sm demo" onclick="App.lvSim('before')">${ici("fwd")}예정일 전날(${dlabel(addDays(L.date, -1))})이 됐다고 치기</button>
+          <button type="button" class="btn sm demo" onclick="App.lvSim('after')">${ici("fwd")}예정일 다음 날(${dlabel(addDays(L.date, 1))})이 됐다고 치기</button>
+          ${lvUI.simMsg ? `<p class="pd-last" role="status">${lvUI.simMsg}</p>` : ""}</div>`
+        : `<div class="sec-title">퇴사 방식</div>${modeSeg}
+        <div class="card flat mt8">${U.mode === "now" ? `<p class="muted small" style="margin:0"><b>오늘(${dlabel(DB.TODAY)})로 끝나요.</b> 지금 이후 수업·담당 회원을 바로 넘기고, 못 넘긴 회원은 담당 없음이 돼요.</p>` : dateBox}</div>`}
+      ${lvEditorHtml(sc, U, t.id, planned ? L.date : cut, false)}
+      ${planned ? `<button type="button" class="btn primary mt16" onclick="App.lvPlanSave()">넘길 사람 저장</button>`
+        : `<button type="button" class="btn primary mt16" onclick="App.lvDoAsk()">${U.mode === "now" ? "즉시 퇴사 처리" : `${dlabel(U.date)} 퇴사 예정으로 정하기`}</button>`}
+      <p class="muted small mt8">지난 수업·정산·보고 기록은 그대로 남아요.</p>`, { back: true, backTo: `#/c/teacher/${aid}` });
+  }
+  function lvPickHtml(kind, key) {
+    const a = affilById(lvUI.aid); const t = DB.teachers.find((x) => x.memberId === a.memberId);
+    const cur = kind === "cls" ? lvUI.cls[key] : kind === "mem" ? lvUI.mem[key] : null;
+    const c = kind === "cls" ? cls(key) : null, p = kind === "mem" ? pass(key) : null;
+    const ts = activeTeachers().filter((x) => x.id !== t.id).sort((x, y) => (x.subject === t.subject ? 0 : 1) - (y.subject === t.subject ? 0 : 1) || x.name.localeCompare(y.name, "ko"));
+    const row = (x) => `<button type="button" class="mh-row asg-row${x.id === cur ? " on" : ""}" role="radio" aria-checked="${x.id === cur}" data-q="${esc((x.name + " " + (x.subject || "")).toLowerCase())}" onclick="App.lvPick('${x.id}')">
+      <span class="asg-av" aria-hidden="true">${esc(x.name.slice(0, 1))}</span><span class="mh-r-main"><span class="mh-r-nm">${esc(x.name)} 선생님</span><span class="mh-r-sub">${esc(x.subject || "")} · 담당 회원 ${asgCount(x.id)}명</span></span>
+      <span class="mh-r-side"><span class="asg-ck" aria-hidden="true"></span></span></button>`;
+    return `<div class="mh-sheet asg-sheet lv-sheet"><h3>${kind === "bulk" ? "담당 회원 모두 넘길 선생님" : kind === "cls" ? "수업 넘길 선생님" : "담당 넘길 선생님"}</h3>
+      <p class="muted small asg-sub">${kind === "cls" ? esc(c.title) : kind === "mem" ? `${esc(memberName(p.memberId))} · ${esc(p.name)}` : `${esc(t.name)} 선생님 담당 회원 전부`}</p>
+      <div class="mh-q-wrap"><label class="mh-q"><span class="mh-q-ic">${IC.search}</span><input class="mh-q-in" id="asg-q" type="search" autocomplete="off" placeholder="선생님 이름 찾기" oninput="App.asgFilter(this.value)" aria-label="선생님 이름 찾기"></label></div>
+      ${kind !== "bulk" ? `<button type="button" class="mh-row asg-row lv-nopick${cur ? "" : " on"}" role="radio" aria-checked="${!cur}" data-q="" onclick="App.lvPick('')"><span class="asg-av none" aria-hidden="true">${IC.ban}</span>
+        <span class="mh-r-main"><span class="mh-r-nm">넘기지 않음</span><span class="mh-r-sub">${kind === "cls" ? "수업은 담당 없이 멈춰요(예약 안 받음)" : "담당 없음 — 예약이 막히고 센터 할 일로"}</span></span><span class="mh-r-side"><span class="asg-ck" aria-hidden="true"></span></span></button>` : ""}
+      <div class="mh-rows" data-g="same">${ts.map(row).join("")}</div>
+      <p class="muted small mh-none" id="asg-none" hidden>찾는 선생님이 없어요.</p>
+      <div class="btn-row mt12"><button type="button" class="btn ghost" onclick="App.closeModal()">닫기</button></div></div>`;
+  }
+  // 선생님 본인 퇴사 — 즉시 / 예정일. 넘기기는 센터가 한다(센터 알림 + 할 일 «퇴사 정리»)
+  let tlvUI = null;
+  function vTLeave(aid) {
+    const a = affilById(aid);
+    if (!a || a.memberId !== myAccount() || a.role !== "teacher") return vTCenters();
+    const c = centerOf(a.centerId);
+    const L = leaveOfAffil(aid);
+    if (!tlvUI || tlvUI.aid !== aid) tlvUI = { aid, mode: L && L.status === "planned" ? L.mode : "now", date: L && L.status === "planned" ? L.date : addDays(DB.TODAY, 7), dateEdit: false };
+    const U = tlvUI;
+    const t = teacher(DB.me.teacher);
+    const sc = t ? tLeaveScope(t.id, null) : { classes: [], asgs: [], bks: [] };
+    const info = `<div class="card flat lv-res">
+      <div class="pd-eff-r"><span class="muted">맡은 수업</span><b>${sc.classes.length}개</b></div>
+      <div class="pd-eff-r"><span class="muted">1:1 담당 회원</span><b>${new Set(sc.asgs.map((x) => x.p.memberId)).size}명</b></div>
+      <div class="pd-eff-r"><span class="muted">앞으로 잡힌 예약</span><b>${sc.bks.length}건</b></div>
+      <p class="muted small mt8">센터가 다른 선생님에게 넘겨요. 넘기기 전에 퇴사하면 담당 회원은 «배정 중»이 되어 예약이 막혀요. 지난 수업·정산 기록은 그대로 남아요.</p></div>`;
+    if (L && L.status === "done") return shell("t", "퇴사", `<div class="card"><b>${esc(c.name)}</b><div class="muted small mt4">${dlabel(L.endedOn)} 퇴사했어요 · 기록은 계속 볼 수 있어요.</div></div>`, { back: true, backTo: `#/t/settings/center/${aid}` });
+    if (L && L.status === "planned") return shell("t", "퇴사", `<div class="card"><b>${esc(c.name)}</b></div>
+      <div class="banner warn">${icb("cal")}<span><b>${dlabel(L.date)}까지 근무 · 그다음 날 퇴사</b><br>그날까지 수업은 그대로예요. 센터에 알림이 갔어요.</span></div>
+      <div class="lv-acts"><button type="button" class="btn sm ghost" onclick="App.tlvDateEdit()">예정일 바꾸기</button>
+        <button type="button" class="btn sm ghost" onclick="App.tlvNowAsk()">즉시 퇴사로 앞당기기</button>
+        <button type="button" class="btn sm danger-ghost" onclick="App.tlvCancel()">퇴사 예정 취소</button></div>
+      ${U.dateEdit ? `<div class="card mt8">${dpHtml("tlv-date", { value: U.date, min: addDays(DB.TODAY, 1), onChange: "tlvSet('date','{v}')", label: "마지막 근무일" })}<button type="button" class="btn primary mt8" onclick="App.tlvDateSave()">예정일 저장</button></div>` : ""}
+      ${info}`, { back: true, backTo: `#/t/settings/center/${aid}` });
+    return shell("t", "퇴사", `<div class="card"><b>${esc(c.name)}</b> <span class="muted small">에서 퇴사</span></div>
+      <div class="sec-title">퇴사 방식</div>
+      <div class="seg" role="radiogroup" aria-label="퇴사 방식">
+        <button type="button" role="radio" aria-checked="${U.mode === "now"}" class="${U.mode === "now" ? "on" : ""}" onclick="App.tlvSet('mode','now')">즉시 퇴사</button>
+        <button type="button" role="radio" aria-checked="${U.mode === "date"}" class="${U.mode === "date" ? "on" : ""}" onclick="App.tlvSet('mode','date')">퇴사 예정일</button></div>
+      <div class="card flat mt8">${U.mode === "now" ? `<p class="muted small" style="margin:0"><b>오늘(${dlabel(DB.TODAY)})로 끝나요.</b> 센터에 바로 알림이 가요.</p>`
+        : `${dpHtml("tlv-date", { value: U.date, min: addDays(DB.TODAY, 1), onChange: "tlvSet('date','{v}')", label: "마지막 근무일" })}<p class="muted small mt8"><b>${dlabel(U.date)}</b>까지 수업해요. 다음 날부터 센터가 정한 선생님이 맡아요.</p>`}</div>
+      ${info}
+      <button type="button" class="btn danger mt16" onclick="App.tlvDoAsk()">${U.mode === "now" ? "오늘로 퇴사하기" : `${dlabel(U.date)}까지 근무하고 퇴사`}</button>`, { back: true, backTo: `#/t/settings/center/${aid}` });
+  }
+  const tAlertsOpen = () => (DB.tAlerts || []).filter((a) => a.teacherId === DB.me.teacher && !a.ack);
+  const tAlertRow = (a) => `<div class="todo-row off-row"><span class="ic">${IC.bell}</span><span class="tr-t"><b>${a.title}</b><span class="off-body">${a.body}</span>
+    <span class="off-acts"><button type="button" class="btn sm primary" onclick="App.tAlertAck('${a.id}')">확인했어요</button></span></span></div>`;
   function vCPass(id) {
     const p = pass(id);
     if (!p) return vCPasses();
@@ -5389,6 +5944,8 @@
       </div>
 
       ${asgPassCardHtml(p)}
+      ${(() => { const n = cReviewBks().filter((b) => b.passId === p.id).length; return n ? `<a class="banner warn lv-link" href="#/c/review">${icb("cal")}<span><b>정리 필요 예약 ${n}건</b> — 정정으로 범위 밖이 된 예약이에요 ›</span></a>` : ""; })()}
+      ${passDemoHtml(p)}
       ${fz ? `<div class="banner warn">${icb("pause")}<span><b>일시정지 중</b> · ${dlabel(fz.from)}부터 (예정 종료 ${dlabel(fz.planTo)})<br>
         사유: ${esc(FREEZE_REASON[fz.reason] || fz.reason)}${fz.memo ? ` — ${esc(fz.memo)}` : ""}<br>
         정지 중에는 예약할 수 없고, <b>해제할 때 정지한 일수만큼 유효기간이 뒤로 밀려요.</b></span></div>` : ""}
@@ -6978,8 +7535,10 @@
       ${live.length ? `<div class="cards">${live.map((c) => `<button type="button" class="card card-tap" onclick="location.hash='#/c/class/${c.id}'"><div class="row"><span class="grow"><b>${esc(c.title)}</b>
         <div class="muted small mt4">${esc(c.scheduleLabel)}</div></span><span class="arrow" style="color:var(--text-disabled)">›</span></div></button>`).join("")}</div>`
         : `<div class="card flat"><p class="muted" style="margin:0">맡은 수업이 없어요.</p></div>`}
-      ${a.status === "active" ? `<div class="danger-zone mt16"><button class="btn danger-ghost" onclick="App.afRemoveAsk('${a.id}')">권한 해제</button>
-        <p class="muted small mt8">해제해도 지난 수업·정산·보고 기록은 그대로 남아요.</p></div>` : ""}`, { back: true });
+      ${(() => { const L = leaveOfAffil(a.id); return L && L.status === "planned" ? `<a class="banner warn lv-link" href="#/c/leave/${a.id}">${icb("cal")}<span><b>${dlabel(L.date)}까지 근무 · 퇴사 예정</b>${L.by === "self" ? " (본인 신청)" : ""} — 퇴사 정리 ›</span></a>`
+        : L && L.status === "done" ? `<a class="banner lv-link" href="#/c/leave/${a.id}">${icb("users")}<span>${dlabel(L.endedOn)} 퇴사 — 퇴사 정리 보기 ›</span></a>` : ""; })()}
+      ${a.status === "active" ? `<div class="danger-zone mt16"><button class="btn danger-ghost" onclick="location.hash='#/c/leave/${a.id}'">퇴사 정리 (권한 해제)</button>
+        <p class="muted small mt8">즉시 퇴사 또는 퇴사 예정일을 고르고, 수업·담당 회원·남은 예약을 넘겨요. 지난 수업·정산·보고 기록은 그대로 남아요.</p></div>` : ""}`, { back: true });
   }
   function vCTeachers() {
     const act = tAffils("active");
@@ -7053,7 +7612,8 @@
         <div class="muted small mt4">여기서 만든 수업·예약도 내 «일정»에 함께 보여요 — 줄마다 센터 이름이 붙어요.</div></div>
       <div class="sec-title">여기서 맡은 수업 · ${live.length}개</div>
       <div class="card flat">${live.length ? live.map((k) => `<div class="slot"><span class="grow"><span class="t">${esc(k.title)}</span><div class="muted small">${esc(k.scheduleLabel)}</div></span></div>`).join("") : `<p class="muted" style="margin:0">맡은 수업이 없어요.</p>`}</div>
-      ${a.status === "active" ? `<div class="danger-zone mt16"><button class="btn danger-ghost" onclick="App.tcLeaveAsk('${a.id}')">퇴사하기</button>
+      ${(() => { const L = leaveOfAffil(a.id); return L && L.status === "planned" ? `<a class="banner warn lv-link" href="#/t/leave/${a.id}">${icb("cal")}<span><b>${dlabel(L.date)}까지 근무 · 퇴사 예정</b> — 바꾸기·앞당기기·취소 ›</span></a>` : ""; })()}
+      ${a.status === "active" ? `<div class="danger-zone mt16"><button class="btn danger-ghost" onclick="${a.role === "teacher" ? `location.hash='#/t/leave/${a.id}'` : `App.tcLeaveAsk('${a.id}')`}">퇴사하기</button>
         <p class="muted small mt8">퇴사해도 여기서 한 수업·정산·보고 기록은 그대로 남아요.</p></div>` : ""}`, { back: true, backTo: "#/t/settings/centers" });
   }
   function vTCenters() {
@@ -7775,6 +8335,7 @@
       if (p.shared) { np.shared = true; np.companions = []; }
       DB.passes.push(np);
       applyLedger(np, p.sessions, "purchase", `${esc(p.name)} · ${won(pay)}${sale ? ` (정가 ${won(p.price)} · 이벤트 할인)` : ""}${isSubBilling(p) ? " · 1번째 결제" : ""}`);
+      passEvent(np, { type: "created" }); // v2.84 상태 변화 반응(직전 담당 이어받기·담당 없음) — 판매 화면은 그대로
       // v2.76: 홈 멤버십 카드가 없어졌다 — 산 멤버십을 고른 상태로 예약 화면을 연다(실제 앱 «예약하기»와 같은 입구)
       toast("구매 완료! 이 멤버십으로 바로 예약할 수 있어요 💪");
       location.hash = mEntryHash(np);
@@ -8040,6 +8601,197 @@
       toast(`${memberName(p.memberId)} 회원 담당을 ${tn} 선생님으로 ${prevTid ? "바꿨어요" : "정했어요"} · 회원에게 알림이 갔어요.${moving.length ? ` 잡힌 예약 ${moving.length}건은 회원이 좋다고 하면 넘어가요.` : prevTid ? " 잡힌 예약은 원래 선생님이 그대로 해요." : ""}`);
       if (back && !cUnassigned().length) location.hash = "#/c/home";
     },
+    // ── v2.84 멤버십 상태 변화(시연용) ──
+    pdAsk(pid, type) {
+      const p = pass(pid); if (!p || passCenter(p) !== DB.center.id) return;
+      pdUI = { pid, type, opt: type === "extend" ? { days: 30 } : type === "add" ? { n: 5 } : type === "correct" ? { cutDays: 0, cut: 0 } : {} };
+      modal(pdSheetHtml(p, type));
+    },
+    pdOpt(k, v) {
+      if (!pdUI) return; pdUI.opt[k] = v;
+      const mb = document.querySelector(".modal-body"); if (!mb) return;
+      // 미리보기 글이 길어져 시트 높이가 바뀌면 위 끝이 한 번에 튄다 → 바뀐 만큼 transform 으로 되돌려 놓고 스프링으로 0까지(FLIP)
+      const ctl = sheetCtl, sh = ctl && ctl.sheet, t0 = sh ? sh.getBoundingClientRect().top : 0;
+      mb.innerHTML = pdSheetHtml(pass(pdUI.pid), pdUI.type);
+      if (!sh || REDUCE.matches || ctl.anim) return;
+      const d = t0 - sh.getBoundingClientRect().top;
+      if (Math.abs(d) < 1) return;
+      ctl.set(ctl.y + d);
+      ctl.anim = spring({ from: ctl.y, to: 0, damping: 1, response: 0.3, onUpdate: ctl.set, onDone: () => (ctl.anim = null) });
+    },
+    pdDo() {
+      if (!pdUI) return;
+      const p = pass(pdUI.pid), type = pdUI.type;
+      const r = pdApply(p, type, pdUI.opt);
+      if (!r.ok) { toast(r.msg); return; }
+      pdLast = { pid: r.np ? r.np.id : p.id, r };
+      pdUI = null; closeModal();
+      if (r.np) location.hash = `#/c/pass/${r.np.id}`;
+      render();
+      toast(`${PASS_EV[type]} 처리했어요${r.asg === "inherited" ? " — 직전 담당을 이어받았어요" : r.asg === "none" ? " — 담당 없음, 센터 할 일에 올렸어요" : r.asg === "revived" ? " — 지난 담당을 되살렸어요" : r.asg === "ended" ? " — 담당은 «지난 담당»으로 닫혔어요" : ""}${r.review ? ` · 정리 필요 예약 ${r.review}건` : ""}${r.canceled ? ` · 예약 ${r.canceled}건 취소` : ""}.`);
+    },
+    rvKeep(id) { const b = DB.bookings.find((x) => x.id === id); if (!b || !b.review) return; b.review.done = "kept"; b.review.doneAt = stampOf(); render(); toast("그대로 두었어요 — 예약은 예정대로 진행돼요."); },
+    rvCancelAsk(id) {
+      const b = DB.bookings.find((x) => x.id === id); if (!b) return; const s = slot(b.slotId);
+      modal(`<h3>이 예약을 취소할까요?</h3><p>${esc(memberName(b.memberId))} · ${dlabel(s.date)} ${t12(s.time)} ${esc(clsTitle(s.classId))}<br>회원에게 알림이 가고 횟수는 깎이지 않아요.</p>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button><button class="btn primary" onclick="App.rvCancel('${id}')">예약 취소</button></div>`);
+    },
+    rvCancel(id) {
+      const b = DB.bookings.find((x) => x.id === id); if (!b) return; const s = slot(b.slotId);
+      b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "pass_corrected"; b.review.done = "canceled"; b.review.doneAt = stampOf();
+      alertPush(b.memberId, "center_cancel", "센터가 예약을 취소했어요", `${dlabel(s.date)} ${t12(s.time)} <b>${esc(clsTitle(s.classId))}</b> — 멤버십 정정으로 쓸 수 있는 범위를 벗어났어요. 횟수는 깎이지 않았어요.`, { slotId: s.id, needAck: true });
+      closeModal(); render(); toast("예약을 취소했어요 — 회원에게 알림이 갔어요.");
+    },
+    // ── v2.84 퇴사 정리(센터) ──
+    lvSet(k, v) { if (!lvUI) return; lvUI[k] = v; render(); },
+    lvAll() { if (!lvUI) return; lvUI.all = !lvUI.all; render(); },
+    lvPickAsk(kind, key) { if (!lvUI) return; lvUI.pk = { kind, key }; modal(lvPickHtml(kind, key)); },
+    lvPick(tid) {
+      if (!lvUI || !lvUI.pk) return;
+      const { kind, key } = lvUI.pk;
+      const a = affilById(lvUI.aid); const t = DB.teachers.find((x) => x.memberId === a.memberId); const L = leaveOfAffil(lvUI.aid);
+      if (kind === "bulk") {
+        const sc = L && L.status === "done" ? lvLeftovers(L, t.id) : tLeaveScope(t.id, null);
+        sc.asgs.forEach((x) => { lvUI.mem[x.p.id] = tid; });
+      } else if (tid) lvUI[kind][key] = tid; else delete lvUI[kind][key];
+      lvUI.pk = null; closeModal(); render();
+      if (kind === "bulk") toast(`담당 회원을 모두 ${tName(tid)} 선생님으로 골랐어요 — 회원별로 바꿀 수 있어요.`);
+    },
+    lvDoAsk() {
+      const a = affilById(lvUI.aid); const t = DB.teachers.find((x) => x.memberId === a.memberId);
+      const sc = tLeaveScope(t.id, lvUI.mode === "date" ? lvUI.date : null);
+      const nm = sc.asgs.filter((x) => lvUI.mem[x.p.id]).length, nc = sc.classes.filter((c) => lvUI.cls[c.id]).length;
+      modal(`<h3>${lvUI.mode === "now" ? `${esc(t.name)} 선생님을 오늘로 퇴사 처리할까요?` : `${esc(t.name)} 선생님 ${dlabel(lvUI.date)} 퇴사 예정으로 정할까요?`}</h3>
+        <div class="card flat lv-res"><div class="pd-eff-r"><span class="muted">수업</span><b>${nc}개 넘김 · ${sc.classes.length - nc}개 담당 없음</b></div>
+        <div class="pd-eff-r"><span class="muted">담당 회원</span><b>${nm}명 넘김 · ${sc.asgs.length - nm}명 담당 없음</b></div>
+        <div class="pd-eff-r"><span class="muted">언제부터</span><b>${lvUI.mode === "now" ? "지금 바로" : `${dlabel(addDays(lvUI.date, 1))}부터`}</b></div></div>
+        <p class="muted small">${lvUI.mode === "now" ? "되돌릴 수 없어요. 못 넘긴 회원은 예약이 막히고 센터 할 일로 올라가요." : "예정일까지는 아무것도 바뀌지 않아요. 그 전에 바꾸거나 앞당기거나 취소할 수 있어요."}</p>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button><button class="btn primary" onclick="App.lvDo()">${lvUI.mode === "now" ? "즉시 퇴사 처리" : "퇴사 예정으로 정하기"}</button></div>`);
+    },
+    lvDo() {
+      const a = affilById(lvUI.aid); const t = DB.teachers.find((x) => x.memberId === a.memberId);
+      const L = { id: nid("lv"), affilId: a.id, teacherId: t.id, centerId: DB.center.id, mode: lvUI.mode, date: lvUI.mode === "date" ? lvUI.date : DB.TODAY, status: "planned",
+        by: "center", at: stampOf(), plan: { cls: Object.assign({}, lvUI.cls), mem: Object.assign({}, lvUI.mem) }, centerSeen: true };
+      leaveRows().push(L);
+      if (L.mode === "now") leaveRun(L);
+      else { tAlertPush(t.id, "leave_plan", `${dlabel(L.date)}까지 근무로 퇴사가 잡혔어요`, `${esc(DB.center.name)} · 그날까지 수업 그대로예요.`, "#/t/settings/centers");
+        audit("teacher_leave_plan", `${esc(t.name)} 선생님 퇴사 예정 — ${L.date}까지 근무`, { leaveId: L.id }); }
+      closeModal(); render();
+      toast(L.mode === "now" ? `${t.name} 선생님 퇴사 처리했어요 — 수업 ${L.result.cls}개·회원 ${L.result.mem}명 넘김, 담당 없음 ${L.result.memNone}명.` : `${dlabel(L.date)} 퇴사 예정으로 정했어요 — 그날까지는 그대로예요.`);
+    },
+    lvPlanSave() {
+      const L = leaveOfAffil(lvUI.aid); if (!L || L.status !== "planned") return;
+      L.plan = { cls: Object.assign({}, lvUI.cls), mem: Object.assign({}, lvUI.mem) }; L.centerSeen = true;
+      render(); toast(`넘길 사람을 저장했어요 — ${dlabel(addDays(L.date, 1))}에 이대로 넘어가요.`);
+    },
+    lvDateEdit() { lvUI.dateEdit = !lvUI.dateEdit; render(); },
+    lvDateSave() {
+      const L = leaveOfAffil(lvUI.aid); if (!L || L.status !== "planned") return;
+      const old = L.date; L.date = lvUI.date; lvUI.dateEdit = false; L.centerSeen = true;
+      tAlertPush(L.teacherId, "leave_plan", `퇴사 예정일이 ${dlabel(L.date)}로 바뀌었어요`, `기존 ${dlabel(old)} → ${dlabel(L.date)}까지 근무`, "#/t/settings/centers");
+      audit("teacher_leave_date", `${esc(tName(L.teacherId))} 선생님 퇴사 예정일 ${old} → ${L.date}`, { leaveId: L.id });
+      render(); toast(`퇴사 예정일을 ${dlabel(L.date)}로 바꿨어요.`);
+    },
+    lvNowAsk() {
+      const L = leaveOfAffil(lvUI.aid);
+      modal(`<h3>즉시 퇴사로 앞당길까요?</h3><p>${dlabel(L.date)}까지 기다리지 않고 <b>오늘로</b> 끝내요. 지금 이후 수업·담당 회원을 저장한 대로 바로 넘기고, 못 넘긴 회원은 담당 없음이 돼요.</p>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button><button class="btn primary" onclick="App.lvNow()">즉시 퇴사 처리</button></div>`);
+    },
+    lvNow() {
+      const L = leaveOfAffil(lvUI.aid); if (!L || L.status !== "planned") return;
+      L.plan = { cls: Object.assign({}, lvUI.cls), mem: Object.assign({}, lvUI.mem) };
+      L.planDate = L.date; L.mode = "now"; L.date = DB.TODAY; L.centerSeen = true;
+      const r = leaveRun(L);
+      closeModal(); render(); toast(`즉시 퇴사로 처리했어요 — 수업 ${r.cls}개·회원 ${r.mem}명 넘김, 담당 없음 ${r.memNone}명.`);
+    },
+    lvCancelAsk() {
+      modal(`<h3>퇴사 예정을 취소할까요?</h3><p>계속 재직하는 것으로 돌아가요. 수업·담당·예약은 하나도 바뀌지 않아요.</p>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button><button class="btn primary" onclick="App.lvCancel()">퇴사 예정 취소</button></div>`);
+    },
+    lvCancel() {
+      const L = leaveOfAffil(lvUI.aid); if (!L || L.status !== "planned") return;
+      L.status = "canceled"; L.canceledAt = stampOf();
+      tAlertPush(L.teacherId, "leave_cancel", "퇴사 예정이 취소됐어요", `${esc(DB.center.name)} · 계속 재직이에요.`, "#/t/settings/centers");
+      audit("teacher_leave_cancel", `${esc(tName(L.teacherId))} 선생님 퇴사 예정 취소`, { leaveId: L.id });
+      lvUI = null; closeModal(); render(); toast("퇴사 예정을 취소했어요 — 계속 재직이에요.");
+    },
+    lvSim(which) {
+      const L = leaveOfAffil(lvUI.aid); if (!L || L.status !== "planned") return;
+      L.plan = { cls: Object.assign({}, lvUI.cls), mem: Object.assign({}, lvUI.mem) };
+      if (which === "before") {
+        const n = sweepLeaves(addDays(L.date, -1));
+        const sc = tLeaveScope(L.teacherId, null);
+        lvUI.simMsg = `<b>${dlabel(addDays(L.date, -1))}(예정일 전날)</b> — 넘어간 것 ${n}건. ${esc(tName(L.teacherId))} 선생님 재직 중 · 담당 회원 ${sc.asgs.length}명·수업 ${sc.classes.length}개 그대로예요.`;
+        render(); return;
+      }
+      const day = addDays(L.date, 1);
+      sweepLeaves(day);
+      lvUI.simMsg = null;
+      render(); toast(`${dlabel(day)}(예정일 다음 날) — ${tName(L.teacherId)} 선생님 퇴사 처리됐어요. 수업 ${L.result.cls}개·회원 ${L.result.mem}명 넘김, 담당 없음 ${L.result.memNone}명.`);
+    },
+    lvAfter() {
+      const L = leaveOfAffil(lvUI.aid); if (!L || L.status !== "done") return;
+      const lo = lvLeftovers(L, L.teacherId);
+      const from = L.mode === "now" ? DB.TODAY : (addDays(L.endedOn, 1) > DB.TODAY ? addDays(L.endedOn, 1) : DB.TODAY);
+      let nc = 0, nm = 0, nb = 0;
+      const dests = lo.bks.map((b) => ({ b, d: leaveBkDest({ cls: lvUI.cls, mem: lvUI.mem }, b) }));
+      lo.classes.forEach((c) => { const nt = lvUI.cls[c.id]; if (nt && tActiveById(nt)) { const r = tchChange(c, nt, from, "resign", `${tName(L.teacherId)} 선생님 퇴사 인계`, { cutNow: from === DB.TODAY }); if (r.ok) nc++; } });
+      lo.asgs.forEach(({ p }) => { const nt = lvUI.mem[p.id]; if (nt && tActiveById(nt)) { const r = assignSet(p, nt, { byName: "엔짐 개봉점 사장님", note: "퇴사 인계" }); if (r.ok) nm++; } });
+      dests.forEach(({ b, d }) => { if (d.kind !== "mem" || !tActiveById(d.tid) || b.status !== "booked") return; const s = slot(b.slotId);
+        if (tchPendingOfSlot(s.id) || slotTeacher(s) !== L.teacherId) return;
+        DB.negos.push({ id: nid("tc"), initiator: "center", kind: "teacher_change", subKind: "sub", classId: s.classId, slotId: s.id, bookingId: b.id, memberId: b.memberId,
+          teacherId: d.tid, fromTeacherId: L.teacherId, date: s.date, time: s.time, reason: "assign", memo: `${tName(L.teacherId)} 선생님 퇴사 — 담당 따라 넘김`, at: stampOf(), status: "pending" }); nb++; });
+      L.centerSeen = true; lvUI.cls = {}; lvUI.mem = {};
+      L.result.cls = (L.result.cls || 0) + nc; L.result.mem = (L.result.mem || 0) + nm; L.result.memNone = Math.max(0, (L.result.memNone || 0) - nm);
+      L.result.bkCls = (L.result.bkCls || 0) + dests.filter((x) => x.d.kind === "cls").length; L.result.bkMem = (L.result.bkMem || 0) + nb; L.result.bkNone = leaveOrphanBks(L).length;
+      render(); toast(`넘겼어요 — 수업 ${nc}개·회원 ${nm}명${nb ? `·예약 ${nb}건(회원 동의)` : ""}.`);
+    },
+    lvSeen() { const L = leaveOfAffil(lvUI.aid); if (L) L.centerSeen = true; render(); toast("확인했어요."); },
+    // ── v2.84 선생님 본인 퇴사 ──
+    tlvSet(k, v) { if (!tlvUI) return; tlvUI[k] = v; render(); },
+    tlvDoAsk() {
+      const U = tlvUI;
+      modal(`<h3>${U.mode === "now" ? "오늘로 퇴사할까요?" : `${dlabel(U.date)}까지 근무하고 퇴사할까요?`}</h3>
+        <p>${U.mode === "now" ? "센터에 바로 알림이 가요. 담당 회원·남은 예약은 센터가 다른 선생님에게 넘겨요 — 넘기기 전까지 회원 예약이 막혀요." : "그날까지 수업은 그대로예요. 센터에 알림이 가고, 센터가 다음 날부터 맡을 선생님을 정해요. 예정일은 나중에 바꾸거나 취소할 수 있어요."}</p>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button><button class="btn primary" onclick="App.tlvDo()">${U.mode === "now" ? "퇴사하기" : "퇴사 예정 신청"}</button></div>`);
+    },
+    tlvDo() {
+      const U = tlvUI; const a = affilById(U.aid); const t = teacher(DB.me.teacher);
+      if (!a || !t || a.status !== "active") { closeModal(); return; }
+      const L = { id: nid("lv"), affilId: a.id, teacherId: t.id, centerId: a.centerId, mode: U.mode, date: U.mode === "date" ? U.date : DB.TODAY, status: "planned",
+        by: "self", at: stampOf(), plan: { cls: {}, mem: {} }, centerSeen: false };
+      leaveRows().push(L);
+      cAlertPush("teacher_leave", U.mode === "now" ? `${esc(t.name)} 선생님이 오늘로 퇴사했어요` : `${esc(t.name)} 선생님이 ${dlabel(L.date)}까지 근무하고 퇴사해요`,
+        U.mode === "now" ? "담당 회원·남은 예약을 다른 선생님에게 넘겨 주세요 — 넘기기 전까지 그 회원들은 예약이 막혀요." : "그날까지 수업은 그대로예요. 다음 날부터 맡을 선생님을 «퇴사 정리»에서 정해 주세요.", `#/c/leave/${a.id}`, "퇴사 정리");
+      if (U.mode === "now") leaveRun(L);
+      else audit("teacher_leave_plan", `${esc(t.name)} 선생님 본인 퇴사 신청 — ${L.date}까지 근무`, { leaveId: L.id });
+      closeModal(); render(); toast(U.mode === "now" ? "퇴사했어요 — 센터에 알림이 갔어요. 기록은 그대로 남아요." : `${dlabel(L.date)}까지 근무로 퇴사를 신청했어요 — 센터에 알림이 갔어요.`);
+    },
+    tlvDateEdit() { tlvUI.dateEdit = !tlvUI.dateEdit; render(); },
+    tlvDateSave() {
+      const L = leaveOfAffil(tlvUI.aid); if (!L || L.status !== "planned") return;
+      const old = L.date; L.date = tlvUI.date; tlvUI.dateEdit = false;
+      cAlertPush("teacher_leave", `${esc(tName(L.teacherId))} 선생님 퇴사 예정일이 바뀌었어요`, `${dlabel(old)} → <b>${dlabel(L.date)}</b>까지 근무`, `#/c/leave/${L.affilId}`, "퇴사 정리");
+      render(); toast(`퇴사 예정일을 ${dlabel(L.date)}로 바꿨어요 — 센터에 알림이 갔어요.`);
+    },
+    tlvNowAsk() {
+      modal(`<h3>오늘로 앞당겨 퇴사할까요?</h3><p>센터에 바로 알림이 가요. 센터가 정해 둔 선생님이 있으면 그대로 넘어가고, 없으면 담당 회원은 예약이 막혀요.</p>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button><button class="btn primary" onclick="App.tlvNow()">오늘로 퇴사</button></div>`);
+    },
+    tlvNow() {
+      const L = leaveOfAffil(tlvUI.aid); if (!L || L.status !== "planned") return;
+      L.planDate = L.date; L.mode = "now"; L.date = DB.TODAY; L.centerSeen = false;
+      leaveRun(L);
+      cAlertPush("teacher_leave", `${esc(tName(L.teacherId))} 선생님이 퇴사를 오늘로 앞당겼어요`, "남은 수업·담당 회원을 확인해 주세요.", `#/c/leave/${L.affilId}`, "퇴사 정리");
+      closeModal(); render(); toast("오늘로 퇴사했어요 — 센터에 알림이 갔어요.");
+    },
+    tlvCancel() {
+      const L = leaveOfAffil(tlvUI.aid); if (!L || L.status !== "planned") return;
+      L.status = "canceled"; L.canceledAt = stampOf();
+      cAlertPush("teacher_leave", `${esc(tName(L.teacherId))} 선생님이 퇴사 예정을 취소했어요`, "계속 재직이에요. 수업·담당은 그대로예요.", `#/c/teachers`, "선생님 관리");
+      tlvUI = null; render(); toast("퇴사 예정을 취소했어요.");
+    },
+    tAlertAck(id) { const a = (DB.tAlerts || []).find((x) => x.id === id && x.teacherId === DB.me.teacher); if (a) { a.ack = true; render(); toast("확인했어요."); } },
     tMemTab(k) { tMemTab = k === "done" ? "done" : "on"; render(); },
     tMemFind(q) {
       const k = String(q || "").trim();
@@ -8400,6 +9152,7 @@
       const led = applyLedger(np, p.sessions, "purchase", `${esc(p.name)} · ${won(price)}${price < p.price ? ` (정가 ${won(p.price)} · 할인 등록)` : ""}`);
       if (!led.ok) { toast("이 상품은 횟수가 잘못돼 등록할 수 없어요 — 상품을 확인해 주세요."); return; } // v2.58 QA: 원장 없는 멤버십 방지
       DB.passes.push(np);
+      passEvent(np, { type: "created" }); // v2.84
       delete pickers["sell-mem"];
       render();
       toast(`${memberName(mid)} 회원에게 ${p.name} 등록 완료 — 회당 ${won(unit)} 기준으로 저장했어요${np.settleBase !== unit ? ` (정산 기준 회당 ${won(np.settleBase)})` : ""}.`);
@@ -10218,6 +10971,7 @@
       np.settleBase = calcSettleBase(np).base; // 새 구매와 같은 계산식 — 갱신 시점 1회 스냅샷
       DB.passes.push(np);
       applyLedger(np, p.total, "purchase", `${esc(p.name)} · 구독 갱신 ${cycleNo}번째 결제 · ${won(p.purchasePrice)}`);
+      passEvent(np, { type: "created" }); // v2.84
       audit("sub_renewed", `구독 갱신 ${cycleNo}번째 결제 — ${esc(memberName(p.memberId))} · ${esc(p.name)}`, { from: p.id, to: np.id, key });
       render();
       toast(`갱신 결제 신호를 받아 새 멤버십(${cycleNo}번째 결제)을 만들었어요 — 이전 멤버십은 ${p.expiresAt ? dlabel(p.expiresAt) : "만료일"}까지 그대로, 남은 횟수는 넘어가지 않아요.`);
@@ -10463,6 +11217,9 @@
     [/^#\/t\/earnings$/, vTEarnings],
     [/^#\/c\/home$/, vCHome],
     [/^#\/c\/assign$/, vCAssign], // v2.83 담당을 정해 주세요
+    [/^#\/c\/review$/, vCReview], // v2.84 정리 필요 예약
+    [/^#\/c\/leave\/(.+)$/, vCLeave], // v2.84 퇴사 정리
+    [/^#\/t\/leave\/(.+)$/, vTLeave], // v2.84 본인 퇴사
     [/^#\/c\/teachers$/, vCTeachers],
     [/^#\/c\/teacher\/(.+)$/, vCTeacher], // v2.76 H2
     [/^#\/c\/products$/, vCProducts],
@@ -10494,6 +11251,9 @@
     { key: "tSchedTab", keepOn: (h) => h.startsWith("#/t/schedule") || h.startsWith("#/t/class/"), reset: () => { tSchedTab = "cal"; } },
     { key: "tMemTab", keepOn: (h) => h === "#/t/members", reset: () => { tMemTab = "on"; } }, // v2.83
     { key: "asgUI", keepOn: (h) => h.startsWith("#/c/pass/") || h === "#/c/assign", reset: () => { asgUI = null; } }, // v2.83
+    { key: "pdUI", keepOn: (h) => h.startsWith("#/c/pass/"), reset: () => { pdUI = null; pdLast = null; } }, // v2.84
+    { key: "lvUI", keepOn: (h) => h.startsWith("#/c/leave/"), reset: () => { lvUI = null; } }, // v2.84
+    { key: "tlvUI", keepOn: (h) => h.startsWith("#/t/leave/"), reset: () => { tlvUI = null; } }, // v2.84
     { key: "ccUI", keepOn: (h) => h === "#/t/create" || h === "#/c/create", reset: () => { ccUI = null; } },
     { key: "mCalSel", keepOn: (h) => h === "#/m/book/mine" || h.startsWith("#/m/slot/"), reset: () => { mCalSel = null; } }, // v2.78
     { key: "ccView", keepOn: (h) => h === "#/c/classes" || h === "#/c/classes/manage" || h.startsWith("#/c/slot/"), reset: () => { ccView = null; } }, // v2.78
@@ -10538,6 +11298,8 @@
     NOW = new Date(); // v2.58 QA: 판정 기준 시각은 항상 «지금»
     sweepExpiredWaitlists(); // v2.59: 지난 회차의 대기 자동 종료 (실서비스=스위퍼 크론)
     sweepTeacherChange();    // v2.65: 1:1 대강·담당 교체 동의의 거절·무응답 마감 (침묵을 동의로 치지 않는다)
+    sweepLeaves(DB.TODAY);   // v2.84: 퇴사 예정일이 지난 선생님 → 그 다음 날부터 새 담당 (실서비스 = 서버 스위퍼)
+    sweepPassAssign();       // v2.84: 저절로 만료·소진된 1:1 멤버십 담당 닫기
     const h0 = location.hash || "#/";
     if (REDIRECTS[h0]) {
       history.replaceState(null, "", REDIRECTS[h0]); // v2.59: 탭은 착지 해시가 정한다(라우트에서 파생)
