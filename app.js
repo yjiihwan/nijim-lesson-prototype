@@ -3618,7 +3618,8 @@
       k: p.id,
       // v2.67 QA② C-10: 다중 소속 회원은 ct1 «PT 10회»와 ct2 «PT 20회»가 화면에서 구분되지 않았다.
       label: `${esc(p.name)}${isMultiCenterMember() ? ` (${esc(centerNameOf(passCenter(p)))})` : ""} · ${passState(p) === "active" ? `남은 ${p.remaining}회` : { expired: "기간 만료", exhausted: "소진", frozen: "정지" }[passState(p)]}`,
-      head: `<div class="flt-head"><b>${esc(p.name)}</b>${isMultiCenterMember() ? ` <span class="ctr-tag">${esc(centerNameOf(passCenter(p)))}</span>` : ""}${passState(p) !== "active" ? ` <span class="badge b-gray">${{ expired: "기간 만료", exhausted: "소진", frozen: "정지" }[passState(p)]}</span>` : ""} · ${mdBuy(p)} · <b>남은 ${p.remaining}회</b> / 총 ${p.total}회</div>`,
+      // v2.80 (형 12-20 A안): 이름·지점·상태는 위 «멤버십 고르기» 칸이 말한다 — 여기엔 구매일·횟수만 남긴다(같은 말 두 번 X)
+      head: `<div class="flt-head">${mdBuy(p)} · <b>남은 ${p.remaining}회</b> / 총 ${p.total}회${p.expiresAt ? ` · ${dlabel(p.expiresAt)}까지` : ""}</div>`,
       wrap: (rows) => `<div class="card flat"><ul class="ledger">${rows}</ul></div>`,
       empty: "이 멤버십에는 아직 사용 기록이 없어요.",
       items: DB.ledger.filter((l) => l.passId === p.id).slice().reverse().map((l) => ({
@@ -3629,12 +3630,84 @@
           <span class="muted small">${t12text(l.at.slice(0, 16))}</span></li>`,
       })),
     }));
+    // v2.80 (형 12-20 A안): 가로 칩 줄(두 번째 칩부터 잘림) → 고른 멤버십 하나만 보이는 칸 + 누르면 아래에서 올라오는 목록 창
+    const flt = mine.length ? fltHtml("m-hist", { cats, ph: "사유·수업명 검색", noCount: true, rec: true, noChips: true }) : "";
     return shell("m", "이용 내역", `
-      <p class="muted" style="margin-bottom:12px">멤버십을 고르면 사용 기록이 보여요.</p>
-      ${mine.length ? fltHtml("m-hist", { cats, ph: "사유·수업명 검색", noCount: true, rec: true })
+      ${mine.length ? `${mhPickHtml(mine)}${flt}`
         : `<div class="card flat mb-empty"><div class="em">${IC.receipt}</div><p class="muted mt8">보유한 멤버십이 없어요.</p>
            <a class="btn primary mt12" href="#/m/shop">멤버십 구매하러 가기</a></div>`}`);
   }
+
+  // ══ v2.80 (형 12-20 A안) 회원 «내역» 멤버십 고르기 — 칸 하나 + 아래에서 올라오는 목록 창 ══
+  // 창은 공용 modal()(스프링·transform/opacity·배경 스크롤 잠금·동작 줄이기)을 그대로 쓴다 — 새 움직임 문법 X.
+  // 고른 뒤엔 칸과 기록 영역만 바꾼다(전체 render 하면 닫히는 창이 같이 지워져 뚝 끊긴다).
+  const MH_ST = { expired: ["기간 만료", "b-gray"], exhausted: ["다 씀", "b-gray"], frozen: ["정지", "b-warn"], active: ["사용 중", "b-green"] };
+  const mhSearchMin = 6;
+  const mhCenter = (p) => esc(centerNameOf(passCenter(p)) || "");
+  const mhLeft = (p) => (passState(p) === "expired" ? `${p.remaining}회 남기고 끝남` : `남은 ${p.remaining}회`);
+  function mhSelId(mine) {
+    const st = fltUI["m-hist"];
+    return st && mine.some((p) => p.id === st.cat) ? st.cat : (mpOrder(mine)[0] || {}).id;
+  }
+  function mhPickHtml(mine) {
+    const p = mine.find((x) => x.id === mhSelId(mine)) || mine[0];
+    const stt = passState(p);
+    const sub = `${mhCenter(p)} · <b>${mhLeft(p)}</b>${stt !== "active" ? ` <span class="badge ${MH_ST[stt][1]}">${MH_ST[stt][0]}</span>` : ""}`;
+    const inner = `<span class="mh-pk-main"><span class="mh-pk-nm">${esc(p.name)}</span><span class="mh-pk-sub">${sub}</span></span>`;
+    if (mine.length < 2) return `<div class="mh-pick one" id="mh-pick">${inner}</div>`;
+    return `<button type="button" class="mh-pick" id="mh-pick" aria-haspopup="dialog" aria-label="멤버십 바꾸기 — 지금 ${esc(p.name)}" onclick="App.mhOpen()">${inner}<span class="mh-pk-car" aria-hidden="true">${svgIc(`<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>`)}</span></button>`;
+  }
+  function mhRowHtml(p, selId) {
+    const stt = passState(p);
+    const until = p.expiresAt ? `${dlabel(p.expiresAt)}까지` : "기한 없음";
+    const q = `${p.name} ${centerNameOf(passCenter(p)) || ""} ${MH_ST[stt][0]}`.toLowerCase();
+    return `<button type="button" class="mh-row${p.id === selId ? " on" : ""}" data-q="${esc(q)}" aria-pressed="${p.id === selId}" onclick="App.mhSel('${p.id}')">
+      <span class="mh-r-main"><span class="mh-r-nm">${esc(p.name)}</span><span class="mh-r-sub">${mhCenter(p)} · ${until}</span></span>
+      <span class="mh-r-side"><b>${mhLeft(p)}</b><span class="badge ${MH_ST[stt][1]}">${MH_ST[stt][0]}</span></span>
+    </button>`;
+  }
+  function mhSheetHtml(mine) {
+    const selId = mhSelId(mine);
+    const ord = mpOrder(mine);
+    const now = ord.filter((p) => ["active", "frozen"].includes(passState(p)));
+    const past = ord.filter((p) => !["active", "frozen"].includes(passState(p)));
+    const pastOpen = past.some((p) => p.id === selId); // 고른 게 지난 멤버십이면 펼친 채로 연다
+    const nowFrozen = now.filter((p) => passState(p) === "frozen").length; // 정지는 다시 쓸 수 있어 «사용 중» 칸에 두되 개수는 따로 말한다
+    return `<div class="mh-sheet"><h3>멤버십 고르기</h3>
+      ${mine.length >= mhSearchMin ? `<div class="mh-q-wrap"><div class="mh-q"><span class="mh-q-ic" aria-hidden="true">${IC.search}</span>
+        <input type="text" inputmode="search" enterkeyhint="search" id="mh-q" class="mh-q-in" placeholder="멤버십 이름·지점 찾기" autocomplete="off" aria-label="멤버십 이름·지점 찾기" oninput="App.mhQ(this.value)">
+        <button type="button" class="mh-q-x" id="mh-q-x" hidden aria-label="찾는 말 지우기" onclick="App.mhQ('', true)">×</button></div></div>` : ""}
+      <div class="mh-list" id="mh-list">
+        ${now.length ? `<div class="mh-grp" data-grp="now">사용 중 ${now.length - nowFrozen}개${nowFrozen ? ` · 정지 ${nowFrozen}개` : ""}</div><div class="mh-rows" data-grp="now">${now.map((p) => mhRowHtml(p, selId)).join("")}</div>` : ""}
+        ${past.length ? `<button type="button" class="mh-past-tg" id="mh-past-tg" aria-expanded="${pastOpen}" onclick="App.mhPast()">지난 멤버십 ${past.length}개 <span class="mh-past-car" aria-hidden="true">${svgIc(`<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>`)}</span></button>
+        <div class="mh-grp mh-past-hd" id="mh-past-hd" hidden>지난 멤버십</div>
+        <div class="mh-rows mh-past" id="mh-past" data-grp="past"${pastOpen ? "" : " hidden"}>${past.map((p) => mhRowHtml(p, selId)).join("")}</div>` : ""}
+        <p class="mh-none muted" id="mh-none" hidden>찾는 멤버십이 없어요.</p>
+      </div></div>`;
+  }
+  // 창 높이가 바뀌면(지난 멤버십 펼치기·접기) 위 끝이 한 프레임에 «툭» 튀지 않게 transform 만으로 잇는다.
+  //   펼치기: 늘어난 만큼 아래로 내려 둔 채 바꾸고 → 스프링으로 올린다
+  //   접기:   줄어들 만큼 먼저 스프링으로 내리고 → 다 내려간 순간 바꾸며 0으로(위 끝 위치가 같아 이음매 없음)
+  //   ctl.set 은 어둡게 깔린 막(dim)도 같이 바꾸므로 쓰지 않는다 — 막은 그대로 둔다.
+  function mhGrow(change, measureAfter) {
+    const ctl = sheetCtl;
+    if (!ctl || REDUCE.matches) { change(); if (ctl) ctl.H = ctl.sheet.getBoundingClientRect().height + 100; return; }
+    const mv = (v) => { ctl.y = v; ctl.sheet.style.transform = `translateY(${v}px)`; };
+    if (ctl.anim) { ctl.anim.stop(); ctl.anim = null; }
+    const before = ctl.sheet.getBoundingClientRect().height;
+    const after = measureAfter();
+    const d = after - before;
+    if (d > 0) {
+      change();
+      ctl.H = ctl.sheet.getBoundingClientRect().height + 100;
+      mv(ctl.y + d);
+      ctl.anim = spring({ from: ctl.y, to: 0, damping: 1, response: 0.32, onUpdate: mv, onDone: () => (ctl.anim = null) });
+    } else if (d < 0) {
+      ctl.anim = spring({ from: ctl.y, to: -d, damping: 1, response: 0.26, onUpdate: mv,
+        onDone: () => { ctl.anim = null; change(); mv(0); ctl.H = ctl.sheet.getBoundingClientRect().height + 100; } });
+    } else change();
+  }
+  const mhMine = () => DB.passes.filter((p) => p.memberId === DB.me.member);
 
   // v2.64 §3: 회원 «알림» — 센터가 반복 일정을 바꾸면 여기에 레코드가 남는다. 통보 전용이라 답할 버튼이 없다.
   function vMAlerts() {
@@ -5423,7 +5496,7 @@
     const st = fltState(key, opts);
     const cats = opts.cats || [];
     return `<div class="flt">
-      ${cats.length > 1 ? `<div class="flt-cats" role="tablist">${cats.map((c) => `<button type="button" role="tab" aria-selected="${c.k === st.cat}" class="flt-cat${c.k === st.cat ? " on" : ""}" onclick="App.fltCat('${key}','${c.k}')">${c.label}${(c.items || []).length && !opts.noCount ? `<i>${(c.items || []).length}</i>` : ""}</button>`).join("")}</div>` : ""}
+      ${cats.length > 1 && !opts.noChips ? `<div class="flt-cats" role="tablist">${cats.map((c) => `<button type="button" role="tab" aria-selected="${c.k === st.cat}" class="flt-cat${c.k === st.cat ? " on" : ""}" onclick="App.fltCat('${key}','${c.k}')">${c.label}${(c.items || []).length && !opts.noCount ? `<i>${(c.items || []).length}</i>` : ""}</button>`).join("")}</div>` : ""}
       ${fltToolsHtml(key, st, opts)}
     </div>
     <div id="flt-out-${key}">${fltOutHtml(key)}</div>`;
@@ -7129,6 +7202,65 @@
     pkBlocked() { toast("이 회원은 이 수업에 쓸 수 있는 멤버십이 없어서 고를 수 없어요. 멤버십을 먼저 등록해 주세요."); },
     // v2.39: 공통 검색·기간 필터 — 검색어는 결과 영역만, 카테고리·기간은 전체 render(칩·기간 입력이 함께 바뀜)
     fltQ(key, v) { const st = fltUI[key]; if (!st) return; st.q = v; fltRefresh(key); },
+    // v2.80 회원 «내역» 멤버십 고르기 창
+    mhOpen() {
+      modal(mhSheetHtml(mhMine()));
+      const list = document.getElementById("mh-list");
+      // 찾는 말을 칠 때마다 창 높이가 줄었다 늘었다 하지 않게 — 처음 높이를 바닥으로 잡아 둔다(창 안에서만 줄어든다)
+      if (list && document.getElementById("mh-q")) { list.dataset.mh = "1"; list.style.minHeight = list.getBoundingClientRect().height + "px"; }
+    },
+    mhPast() {
+      const box = document.getElementById("mh-past"), tg = document.getElementById("mh-past-tg");
+      if (!box || !tg) return;
+      const open = box.hidden;
+      const list = document.getElementById("mh-list");
+      const apply = () => {
+        box.hidden = !open;
+        if (list && list.dataset.mh) { list.style.minHeight = ""; list.style.minHeight = list.getBoundingClientRect().height + "px"; }
+      };
+      tg.setAttribute("aria-expanded", String(open)); // 화살표는 바로 돌기 시작
+      // 바꾼 뒤 높이를 미리 잰다(같은 작업 안에서 바꿨다 되돌려 화면엔 안 그려짐)
+      const sheet = sheetCtl && sheetCtl.sheet;
+      const measure = () => { const keep = [box.hidden, list ? list.style.minHeight : ""]; apply(); const h = sheet ? sheet.getBoundingClientRect().height : 0; box.hidden = keep[0]; if (list) list.style.minHeight = keep[1]; return h; };
+      mhGrow(apply, measure);
+    },
+    mhQ(v, clear) {
+      const inp = document.getElementById("mh-q");
+      if (clear && inp) { inp.value = ""; inp.focus(); }
+      const q = String(v || "").trim().toLowerCase();
+      const x = document.getElementById("mh-q-x"); if (x) x.hidden = !q;
+      let shown = 0;
+      document.querySelectorAll("#mh-list .mh-row").forEach((r) => { const hit = !q || r.dataset.q.includes(q); r.hidden = !hit; if (hit) shown++; });
+      // 찾는 중엔 지난 멤버십도 다 뒤진다(접힘 무시), 머리글은 걸린 줄이 있는 칸만
+      const past = document.getElementById("mh-past"), tg = document.getElementById("mh-past-tg");
+      if (past && tg) {
+        if (q) { past.dataset.wasHidden = past.dataset.wasHidden || String(past.hidden); past.hidden = !past.querySelector(".mh-row:not([hidden])"); tg.hidden = true; }
+        else { if (past.dataset.wasHidden) past.hidden = past.dataset.wasHidden === "true"; delete past.dataset.wasHidden; tg.hidden = false; }
+      }
+      const nowRows = document.querySelector('.mh-rows[data-grp="now"]'), nowHd = document.querySelector('.mh-grp[data-grp="now"]');
+      if (nowRows && nowHd) {
+        const any = !!nowRows.querySelector(".mh-row:not([hidden])"); nowRows.hidden = !any; nowHd.hidden = !any;
+        if (!nowHd.dataset.full) nowHd.dataset.full = nowHd.textContent;
+        nowHd.textContent = q ? "사용 중" : nowHd.dataset.full; // 찾는 중엔 전체 개수가 보이는 줄 수와 어긋나니 빼 둔다
+      }
+      const pastHd = document.getElementById("mh-past-hd"); if (pastHd) pastHd.hidden = !q || !past || past.hidden;
+      const none = document.getElementById("mh-none"); if (none) none.hidden = shown > 0;
+      const body = document.querySelector(".modal-body"); if (body) body.scrollTop = 0; // 걸린 줄을 맨 위부터 보이게
+    },
+    mhSel(id) {
+      const st = fltUI["m-hist"];
+      if (!st) { closeModal(); return; }
+      const changed = st.cat !== id;
+      st.cat = id;
+      // 뒤 화면(칸·기록)을 먼저 바꾸고 다음 프레임에 닫기 시작 — 같은 프레임에 무거운 다시 그리기와 겹치면 닫힘 첫걸음이 튄다(녹화 실측)
+      if (changed) {
+        const pick = document.getElementById("mh-pick");
+        if (pick) pick.outerHTML = mhPickHtml(mhMine());
+        fltRefresh("m-hist");
+        if (sheetCtl) sheetCtl.wrap.style.pointerEvents = "none"; // 닫히기 전 한 프레임 사이 두 번 누름 막기
+        requestAnimationFrame(() => closeModal());
+      } else closeModal();
+    },
     fltCat(key, k) { const st = fltUI[key]; if (!st) return; st.cat = k; render(); },
     fltPeriod(key, v) { const st = fltUI[key]; if (!st) return; st.period = v; st.pOpen = false; if (v !== "custom") { st.from = ""; st.to = ""; } render(); },
     fltPOpen(key) { const st = fltUI[key]; if (!st) return; st.pOpen = !st.pOpen; render(); },
