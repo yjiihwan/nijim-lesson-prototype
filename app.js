@@ -5944,7 +5944,7 @@
       </div>
 
       ${asgPassCardHtml(p)}
-      ${(() => { const n = cReviewBks().filter((b) => b.passId === p.id).length; return n ? `<a class="banner warn lv-link" href="#/c/review">${icb("cal")}<span><b>정리 필요 예약 ${n}건</b> — 정정으로 범위 밖이 된 예약이에요 ›</span></a>` : ""; })()}
+      ${(() => { const n = cReviewBks().filter((b) => b.passId === p.id).length; return n ? `<a class="banner warn lv-link" href="#/c/review">${icb("cal")}<span><b>정리 필요 예약 ${n}건</b> — 만료·정정으로 쓸 수 있는 범위 밖이 된 예약이에요 ›</span></a>` : ""; })()}
       ${passDemoHtml(p)}
       ${fz ? `<div class="banner warn">${icb("pause")}<span><b>일시정지 중</b> · ${dlabel(fz.from)}부터 (예정 종료 ${dlabel(fz.planTo)})<br>
         사유: ${esc(FREEZE_REASON[fz.reason] || fz.reason)}${fz.memo ? ` — ${esc(fz.memo)}` : ""}<br>
