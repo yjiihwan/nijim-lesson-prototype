@@ -1324,7 +1324,7 @@ a.btn + .demo-box { margin-top: 20px; }
 .lv-list { padding: 4px 0; }
 .lv-row { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
 .lv-row + .lv-row { border-top: 1px solid var(--border); }
-.lv-row .grow { min-width: 0; }
+.lv-row .grow { flex: 1 1 auto; min-width: 0; }
 .lv-row b { overflow-wrap: anywhere; }
 .lv-bulk { background: var(--surface-sunken); border-radius: 12px; margin: 4px 8px; }
 .lv-pick { flex-shrink: 0; display: inline-flex; align-items: center; gap: 4px; min-height: 44px; max-width: 46%; padding: 6px 10px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); font: inherit; font-size: 13px; font-weight: 700; color: var(--text); text-align: right; cursor: pointer; transition: transform .12s var(--ease-out), background .15s ease; }
