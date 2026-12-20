@@ -906,6 +906,12 @@ html.modal-open, body.modal-open { overflow: hidden; overscroll-behavior: none; 
   height: 31px; border-radius: 999px; background: var(--border-strong); transition: background .25s var(--ease-out); }
 .sw.on::before { background: var(--cta); }
 .sw::after { top: 50%; margin-top: -13.5px; }
+/* v2.81 (형 12-20 «UI 꼬라지»): 위 190줄 .sw.on{background}가 .sw{transparent}보다 구체적이라 켜진 스위치만
+   44px 네모 전체가 분홍으로 칠해졌다. 켜짐도 pill(::before)만 색을 갖게 한다. 버튼 기본 테두리·여백도 걷는다. */
+.sw, .sw.on { background: transparent; border: 0; padding: 0; margin: 0; width: 51px; min-width: 51px; -webkit-appearance: none; appearance: none; }
+.sw:focus-visible { outline: none; }
+.sw:focus-visible::before { box-shadow: 0 0 0 3px rgba(240,22,94,.3); }
+.rc-holi .holi-none .hint { margin-top: 2px; }
 .mb-month { position: relative; }
 .mb-month::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 44px; transform: translateY(-50%); }
 /* ::before 히트영역은 헤드리스 측정에서도 사람 손에서도 «가장자리»가 애매하다 — 아이콘 버튼은 실제로 44px 로 키운다.
@@ -1235,3 +1241,5 @@ button.mh-pick:active { transform: scale(.985); background: var(--surface-2, #f6
 .mh-past .mh-row.on { background: var(--surface-rose); }
 .mh-none { text-align: center; padding: 18px 0 8px; font-size: 14px; }
 @media (prefers-reduced-motion: reduce) { .mh-past-car, .mh-row, .mh-pick { transition: none; } }
+/* v2.81 (형 12-20): 홈 «수업 멤버십 구매» 버튼을 빼자 시뮬레이션 상자가 예약 버튼에 10px 로 붙었다 — 버튼 묶음과 떨어져 보이게 */
+a.btn + .demo-box { margin-top: 20px; }

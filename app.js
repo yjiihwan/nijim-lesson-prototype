@@ -293,7 +293,9 @@
    v2.41 (2026-08-21 형 지시): 회원 «멤버십» 탭(#/m/pass) 삭제 — 홈 «내 멤버십» 섹션과 카드 캐러셀·구매
    버튼이 완전 중복이었다. 화면(vMPass)·멤버십 상세정보(mpDetail: 멤버십 정보·센터정보)까지 전부 제거
    (형 시정: «상세정보까지 그냥 다 지워»). 탭바 회원 3칸(홈·예약·내역), 홈 «전체 보기 ›» 링크 제거,
-   #/m/pass는 홈 리다이렉트(v2.37 #/m/bookings와 같은 처리). 홈 카드 캐러셀·«수업 멤버십 구매»는 유지.
+   #/m/pass는 홈 리다이렉트(v2.37 #/m/bookings와 같은 처리). 홈 카드 캐러셀은 유지.
+   v2.81 (형 12-20): «수업 멤버십 구매» 입구 전부 삭제 — 실제 니짐 앱에 이미 있는 화면이라 시제품은 신경 쓰지 않는다.
+   홈 버튼·«멤버십 구매하러 가기» 4곳 제거, #/m/shop·#/m/shop/:id 는 홈으로 보낸다(구매 화면 코드도 삭제).
    v2.42 (2026-08-21 형 확정 B안): 센터 «수업 관리» 최상단 «🔁 반복 수업 설정» 블록을 «설정» 탭으로 이관
    (#/c/policy/recur 신설, POL_SECTIONS.recur). «수업 관리»엔 한 줄 요약 진입점만 남긴다 — 문법은 같은
    화면의 «수업상품 관리 ›»(btn ghost) 행 재사용, 켜짐 건수·다음 회차는 실제 상태에서 계산(0건이면
@@ -415,7 +417,7 @@
    8554 역할 라우트 가드
 
    ── 🧭 역할별 라우트 (정본 = 파일 끝 const routes 배열 한 곳) ──────────────────
-   회원 #/m/*   home · shop · shop/:id · book · book/mine · class/:id · slot/:id
+   회원 #/m/*   home · book · book/mine · class/:id · slot/:id
                 confirms · confirm/:id · qr/:token · history · alerts
    선생님 #/t/* home · centers · schedule[/cal|classes|reqs] · propose · slot/:id
                 create · class/:id · overlaps · report · earnings
@@ -1802,7 +1804,7 @@
   }
   // 기본 «해제». 센터 토글(policy.holidaySkipDefault)이 켜져 있으면 «기본값만» 체크로 바뀐다(형 확정 1-C).
   function holiPickHtml(hits, picked, onClickPrefix) {
-    if (!hits.length) return `<div class="hint">앞으로 ${ROLL_WEEKS}주 안에 공휴일에 걸리는 수업은 없어요.</div>`;
+    if (!hits.length) return `<div class="field holi-none"><div class="hint">앞으로 ${ROLL_WEEKS}주 안에 공휴일에 걸리는 수업은 없어요.</div></div>`; // v2.81: .field 밖이면 .hint 크기가 안 먹어 본문 크기로 커졌다
     return `<div class="field"><label>공휴일에 걸리는 수업 ${hits.length}개</label>
       <div class="holi-pick">${hits.map((d) => `<label class="holi-row"><input type="checkbox"${(picked || []).includes(d) ? " checked" : ""} onclick="${onClickPrefix}'${d}')"><span class="grow">${dlabel(d)} <b>${esc(holiName(d))}</b></span></label>`).join("")}</div>
       <div class="hint"><b>체크한 날짜만 쉬어요. 기본은 정상 진행이에요.</b> 공휴일에 수업하는 센터도 있어서 시스템이 임의로 빼지 않아요.${DB.policy.holidaySkipDefault ? " 센터 설정 때문에 기본 체크돼 있어요 — 진행할 날은 체크를 풀어 주세요." : ""}</div></div>`;
@@ -2801,7 +2803,7 @@
       <h1 class="mt12">니짐내짐 <b>레슨 관리</b><br>어떤 화면으로 볼까요?</h1>
       <p class="sub">PT·그룹수업의 판매 → 예약 → 수강 확인 → 정산.<br>체험용 데이터로 동작해요 — 새로고침하면 처음 상태로 돌아가요.</p>
       <button class="role-card" onclick="location.hash='#/m/home'">
-        <span class="em">🙋</span><span><span class="rt">회원</span><span class="rd">멤버십 구매 · 예약 · 대기 · 취소 · 수강 확인</span></span><span class="arrow">›</span></button>
+        <span class="em">🙋</span><span><span class="rt">회원</span><span class="rd">예약 · 대기 · 취소 · 수강 확인</span></span><span class="arrow">›</span></button>
       <button class="role-card" onclick="location.hash='#/t/home'">
         <span class="em">💪</span><span><span class="rt">선생님</span><span class="rd">수업 개설·관리 · 일정·요청 · 수업 끝 보고 · 정산</span></span><span class="arrow">›</span></button>
       <button class="role-card" onclick="location.hash='#/c/home'">
@@ -2815,9 +2817,6 @@
   // 큰 잔여 숫자+작은 단위 / 회색 보조줄. 여러 장이면 페이징 캐러셀(이웃 카드 가장자리 노출).
   const myPasses = () => DB.passes.filter((p) => p.memberId === DB.me.member || (p.shared && (p.companions || []).includes(DB.me.member))); // v2.72 ⑥: 동반자로 쓰는 공유 멤버십도 내 지갑에
   // v2.76: 홈 «내 멤버십» 카드(mpCard·mpCarousel·mpExtraHtml·MP_ARROW)는 형 12-16 지시로 삭제 — 실제 니짐 앱 «멤버십» 탭이 같은 정보를 보여 준다.
-  const MP_IC = {
-    ticket: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9V7a1.5 1.5 0 0 1 1.5-1.5h14A1.5 1.5 0 0 1 20.5 7v2a2.5 2.5 0 0 0 0 5v2a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 16v-2a2.5 2.5 0 0 0 0-5Z"/><path d="M14 6v2.4M14 11v2M14 15.6V18" stroke-dasharray="0.1 3.2"/></svg>`,
-  };
   // v2.24 U2: «다가오는 예약»은 일시 오름차순 — 목록의 존재 이유가 "다음 수업이 언제냐"라서.
   // v2.24 U14: 이미 끝난 회차는 여기서 제외(myEnded로 분리) — 예정 목록에 취소 버튼을 달고 남으면 오조작 차감 분쟁.
   const bkAt = (b) => slotAt(slot(b.slotId));
@@ -2906,7 +2905,6 @@
         const bookBtn = (cl) => ps.length ? `<a class="btn ${cl}" href="#/m/book">${ici("plus")}${arrCls.length ? "시간표에서 수업 예약하기" : "수업 예약하기"}</a>` : "";
         return groupFirst || !arrCls.length ? bookBtn("primary mt12") + arrBtn("ghost mt8") : arrBtn("primary mt12") + bookBtn("ghost mt8");
       })()}
-      <a class="mp-btn" href="#/m/shop">${MP_IC.ticket}수업 멤버십 구매</a>
       ${(() => { // v2.72 ⑥ 체험용: 공유 멤버십의 동반자 앱으로 바꿔 본다(실서비스엔 없다 — 각자 자기 계정으로 로그인)
         const own = DB.passes.find((p) => p.shared && p.memberId === DB.me.member && (p.companions || []).length);
         const asComp = DB.passes.find((p) => p.shared && (p.companions || []).includes(DB.me.member));
@@ -2924,73 +2922,7 @@
       ${usable.map((p) => `<button type="button" class="btn sm demo" onclick="location.hash='${mEntryHash(p)}'">${ici("cal")}${esc(p.name)} · 예약하기 누름</button>`).join("")}
       <span class="demo-links"><a href="#/m/enter">멤버십 값 없이 들어오기</a><a href="#/m/enter?pass=ps_none&center=${esc(DB.center.id)}">틀린 멤버십 값으로 들어오기</a></span></div>`;
   }
-  // v2.16: 실서비스 «멤버십 구매» 카드 문법 전면 교체 (purchase_ui_spec.md v1 — 실측 레드 사용, 브랜드 팔레트 치환 금지)
-  // v2.66 QA: 카드에는 상품명이 없다(횟수·기간·가격만) — 다중 소속 회원에겐 다른 센터의 같은 구성 상품이
-  // 완전히 똑같이 보였다. 소속이 2곳 이상일 때만 센터명을 얹는다(1곳이면 매 카드 같은 이름이라 잡음).
-  function shopCard(p, showCtr) {
-    const sale = p.salePrice != null && p.salePrice < p.price; // §2-3 조건부 이벤트 문법 (데이터에 salePrice 있을 때만)
-    const per = Math.floor((sale ? p.salePrice : p.price) / p.sessions);
-    const ctrName = centerNameOf(passCenter(p));
-    return `<button class="shop-card${sale ? " ev" : ""}" onclick="location.hash='#/m/shop/${p.id}'" aria-label="${esc(p.name)}${showCtr ? ` · ${esc(ctrName)}` : ""}">
-      ${sale ? `<span class="sc-badge">이벤트<br>할인가</span>` : ""}
-      ${showCtr ? `<span class="sc-ctr">${esc(ctrName)}</span>` : ""}
-      ${isSubBilling(p) || p.shared ? `<span class="sc-tag">${isSubBilling(p) ? "구독 · 매달 갱신" : ""}${isSubBilling(p) && p.shared ? " · " : ""}${p.shared ? "공유 멤버십" : ""}</span>` : ""}
-      <span class="sc-name">${esc(p.name)}</span>
-      <span class="sc-cap">${p.sessions}회</span>
-      <span class="sc-band">${p.validityDays ? `${p.validityDays}일` : "기간 제한 없음"}</span>
-      <span class="sc-price">${sale
-        ? `<s class="sc-list">${won(p.price)}</s><b class="sc-sale">${won(p.salePrice)}</b><b class="sc-per-ev">회당 ${won(per)}</b>`
-        : `<b class="sc-won">${won(p.price)}</b><span class="sc-per">회당 ${won(per)}</span>`}</span>
-    </button>`;
-  }
-  function vMShop() {
-    // v2.66 QA: 종전엔 전 센터 상품을 섞어 보여줬다 — 소속이 아닌 센터 멤버십을 사면 그 센터 수업에만 쓸 수 있어
-    // (형 확정 ① «수업의 센터 = 고른 멤버십의 센터») 회원이 못 쓰는 권을 결제하는 사고가 난다. 내 소속 센터 것만 판다.
-    const mineCtr = myMemberCenters();
-    // v2.71 E1 → v2.72 ③: 연결 안 된 상품도 보인다(실서비스 구매 화면 무변경). 카드·상세에 «수업 연결 대기»만 말한다.
-    const sellable = DB.products.filter((p) => mineCtr.includes(passCenter(p)) && prodSellable(p));
-    const pool = sellable.length ? sellable : DB.products.filter((p) => passCenter(p) === DB.center.id && prodSellable(p));
-    const showCtr = isMultiCenterMember();
-    const section = (title, ps, notice) => (ps.length ? `
-      <h2 class="shop-h">${title}</h2>
-      <div class="shop-row">${ps.map((p) => shopCard(p, showCtr)).join("")}</div>
-      <div class="shop-notice">${notice}</div>` : "");
-    const priv = pool.filter((p) => p.kind === "private"), grp = pool.filter((p) => p.kind === "group");
-    return shell("m", "수업 멤버십 구매", `<div class="shop">
-      ${showCtr ? `<div class="banner">${icb("info")}<span>회원님은 <b>${esc(mineCtr.map(centerNameOf).join(" · "))}</b> 두 곳에 등록돼 있어요 — 카드마다 <b>어느 센터 멤버십인지</b> 적어 뒀어요.</span></div>` : ""}
-      ${section("개인수업", priv,
-        `${ici("info")}횟수제 멤버십이에요. 유효기간이 지나거나 횟수를 다 쓰면 만료돼요`)}
-      ${section("그룹수업", grp,
-        `${ici("info")}(무기한) 멤버십은 기간 제한 없이 횟수만 차감돼요`)}
-      ${!pool.length ? `<div class="card flat mb-empty"><div class="em">${IC.empty}</div>
-        <p class="muted mt8">지금 살 수 있는 멤버십이 없어요.<br>센터가 상품을 올리면 여기에 바로 나와요.</p>
-        <a class="btn ghost mt12" href="#/m/home">홈으로 돌아가기</a></div>` : ""}
-    </div>`, { back: true });
-  }
-  function vMShopDetail(id) {
-    const p = DB.products.find((x) => x.id === id);
-    if (!p) return vMShop();
-    // v2.18: 이벤트 할인가 상품 — 카드(§2-3)와 동일하게 상세·결제도 할인가 기준
-    const sale = p.salePrice != null && p.salePrice < p.price;
-    const pay = sale ? p.salePrice : p.price;
-    return shell("m", p.name, `
-      <div class="card">
-        <span class="badge ${p.kind === "private" ? "b-rose" : "b-blue"}">${p.kind === "private" ? "개인수업 1:1" : "그룹수업"}</span>${sale ? ` <span class="badge b-danger">이벤트 할인가</span>` : ""}
-        <div class="big mt8">${sale ? `<s style="font-size:15px;font-weight:600;color:var(--text-muted)">${won(p.price)}</s> ` : ""}${won(pay)}</div>
-        <div class="divider"></div>
-        <div class="row" style="justify-content:space-between"><span class="muted">횟수</span><b>${p.sessions}회 (회당 ${won(Math.floor(pay / p.sessions))})</b></div>
-        <div class="row mt8" style="justify-content:space-between"><span class="muted">유효기간</span><b>${p.validityDays ? `구매일부터 ${p.validityDays}일` : "없음 · 횟수 소진 시까지"}</b></div>
-        <div class="row mt8" style="justify-content:space-between"><span class="muted">취소 규정</span><b>${DB.policy.cancelMode === "conditional" ? `수업 ${DB.policy.cancelHours}시간 전까지 무료` : "예약 취소 불가 (센터 문의)"}</b></div>
-        ${isSubBilling(p) ? `<div class="row mt8" style="justify-content:space-between"><span class="muted">결제방식</span><b>${billingLabel(p)}</b></div>` : ""}
-        <div class="row mt8" style="justify-content:space-between"><span class="muted">이용 인원</span><b>${shareLabel(p)}</b></div>
-        ${isSubBilling(p) ? `<div class="hint mt8">갱신 결제가 될 때마다 <b>새 멤버십 1장</b>이 생겨요. 이전 멤버십은 원래 만료일까지만 쓸 수 있고 남은 횟수는 넘어가지 않아요. 두 장이 겹치는 기간엔 <b>만료가 빠른 것부터</b> 자동으로 써요.</div>` : ""}
-        ${p.shared ? `<div class="hint mt8">공유 멤버십은 구매한 사람의 멤버십 1장을 가족·친구가 함께 써요 — 누가 썼는지 기록되고, 결석(노쇼)·늦은 취소 차감도 이 멤버십에서 깎여요.</div>` : ""}
-        <div class="hint mt8">이 멤버십으로 들을 수 있는 수업: <b>${passScopeLabel({ productId: p.id })}</b></div>
-      </div>
-      ${prodUnlinked(p) ? `<div class="banner">${icb("info")}<span>아직 들을 수 있는 수업이 정해지지 않은 상품이에요 — 구매는 되고, 센터가 수업을 연결하면 바로 예약할 수 있어요.</span></div>` : ""}
-      <button class="btn primary mt12" onclick="App.buy('${p.id}')">${won(pay)} 결제하기</button>
-      <p class="muted small mt8" style="text-align:center">체험용 화면이라 실제 결제는 일어나지 않아요.</p>`, { back: true });
-  }
+  // v2.81 (형 12-20): 회원 «수업 멤버십 구매» 화면(shopCard·vMShop·vMShopDetail)은 삭제 — 실제 니짐 앱에 이미 있는 화면. #/m/shop 은 홈으로.
   // v2.11 (형 지시 08-18): 회원 «수업 예약» — 주간 캘린더 스트립 + 날짜별 회차 리스트 혼합.
   // 일정 요청(arranged) 수업은 날짜 필터에 묻히지 않게 캘린더 아래 상시 섹션.
   let mBookSel = null; // 선택 날짜 — 화면 이탈 시 초기화(render)
@@ -3165,8 +3097,7 @@
       ${ncPass ? `<div class="banner">${icb("info")}<span><b>${esc(passDisplayName(ncPass))}</b> — ${noClassLine(ncPass)}. 다른 멤버십으로 예약하려면 아래에서 골라 주세요.</span></div>` : ""}
       ${list.length ? `<div class="cards">${list.map(row).join("")}</div>
         <button type="button" class="btn ghost mt12" onclick="App.mPassPick('')">멤버십 상관없이 시간표 보기</button>`
-        : `<div class="card flat mb-empty"><div class="em">${IC.empty}</div><p class="muted mt8">지금 예약에 쓸 수 있는 멤버십이 없어요.</p>
-          <a class="btn primary mt12" href="#/m/shop">멤버십 구매하러 가기</a></div>`}`);
+        : `<div class="card flat mb-empty"><div class="em">${IC.empty}</div><p class="muted mt8">지금 예약에 쓸 수 있는 멤버십이 없어요.</p></div>`}`);
   }
   function mPassSelHtml(sp) {
     return `<div class="card pass-sel"><div class="row"><span class="grow"><span class="muted small">이 멤버십으로 예약해요</span>
@@ -3290,8 +3221,7 @@
           <button class="btn primary mt12" onclick="App.requestArrange('${c.id}')">예약 요청 보내기</button>
         </div>
         <p class="muted small">선생님이 좋다고 하면 예약이 자동 등록되고 알림을 보내드려요. 안 된다고 하면 사유를 알려드려요.</p>`
-        : `<div class="banner warn">${icb("ban")}<span>${g.msg}</span></div>
-           <a class="btn primary" href="#/m/shop">멤버십 구매하러 가기</a>`}
+        : `<div class="banner warn">${icb("ban")}<span>${g.msg}</span></div>`}
         ${myArrs.length ? `<div class="sec-title">보낸 요청</div><div class="card flat">${myArrs.map((a) => `
           <div class="slot"><span class="grow"><b>${dlabel(a.date)} ${t12(a.time)}</b><div class="muted small">선생님 답을 기다리고 있어요</div></span>
           <span class="badge b-warn">답 기다림</span>
@@ -3360,7 +3290,7 @@
     } else if (isPast(s)) {
       action = `<button class="btn primary" disabled>지난 수업은 예약할 수 없어요</button>`;
     } else if (!g.ok) {
-      action = `<div class="banner warn">${icb("ban")}<span>${g.msg}</span></div><a class="btn primary" href="#/m/shop">멤버십 구매하러 가기</a>`;
+      action = `<div class="banner warn">${icb("ban")}<span>${g.msg}</span></div>`;
     } else if (full) {
       // 하-4: 개인(1:1) 수업은 대기 없음
       action = isPrivateClass(c) ? `<button class="btn primary" disabled>정원 마감 (1:1 수업은 대기를 받지 않아요)</button>`
@@ -3634,8 +3564,7 @@
     const flt = mine.length ? fltHtml("m-hist", { cats, ph: "사유·수업명 검색", noCount: true, rec: true, noChips: true }) : "";
     return shell("m", "이용 내역", `
       ${mine.length ? `${mhPickHtml(mine)}${flt}`
-        : `<div class="card flat mb-empty"><div class="em">${IC.receipt}</div><p class="muted mt8">보유한 멤버십이 없어요.</p>
-           <a class="btn primary mt12" href="#/m/shop">멤버십 구매하러 가기</a></div>`}`);
+        : `<div class="card flat mb-empty"><div class="em">${IC.receipt}</div><p class="muted mt8">보유한 멤버십이 없어요.</p></div>`}`);
   }
 
   // ══ v2.80 (형 12-20 A안) 회원 «내역» 멤버십 고르기 — 칸 하나 + 아래에서 올라오는 목록 창 ══
@@ -10049,8 +9978,7 @@
   const routes = [
     [/^#?\/?$/, vLanding],
     [/^#\/m\/home$/, vMHome],
-    [/^#\/m\/shop$/, vMShop],
-    [/^#\/m\/shop\/(.+)$/, vMShopDetail],
+    [/^#\/m\/shop(?:\/.*)?$/, () => { location.replace("#/m/home"); return vMHome(); }], // v2.81 형 12-20: 구매 화면은 실제 앱에 있음 — 홈으로
     // v2.37: 세그먼트는 해시에서 파생한다(#/m/book=캘린더 · #/m/book/mine=내 예약).
     // 전역 상태로 들고 있으면 예약 완료 후 «내 예약»으로 보낸 뒤 예약 탭이 계속 목록으로 열리는 잔류가 생긴다.
     [/^#\/m\/book$/, () => { mBookTab = "cal"; return vMBook(); }],
