@@ -1243,3 +1243,5 @@ button.mh-pick:active { transform: scale(.985); background: var(--surface-2, #f6
 @media (prefers-reduced-motion: reduce) { .mh-past-car, .mh-row, .mh-pick { transition: none; } }
 /* v2.81 (형 12-20): 홈 «수업 멤버십 구매» 버튼을 빼자 시뮬레이션 상자가 예약 버튼에 10px 로 붙었다 — 버튼 묶음과 떨어져 보이게 */
 a.btn + .demo-box { margin-top: 20px; }
+/* v2.82 선생님 설정 탭 — «소속 센터» 줄의 받은 초대 숫자(탭 배지 .tab-dot 과 같은 빨간 숫자) */
+.pol-row .row-n { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; margin: 0 8px 0 6px; border-radius: 999px; background: var(--danger, #e5484d); color: #fff; font-size: 11px; font-weight: 800; font-style: normal; line-height: 18px; flex: none; }

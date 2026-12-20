@@ -294,6 +294,10 @@
    버튼이 완전 중복이었다. 화면(vMPass)·멤버십 상세정보(mpDetail: 멤버십 정보·센터정보)까지 전부 제거
    (형 시정: «상세정보까지 그냥 다 지워»). 탭바 회원 3칸(홈·예약·내역), 홈 «전체 보기 ›» 링크 제거,
    #/m/pass는 홈 리다이렉트(v2.37 #/m/bookings와 같은 처리). 홈 카드 캐러셀은 유지.
+   v2.82 (형 12-20 «ㄱㄱ» + 시정 «내 소속 센터 초대도 설정쪽에»): 선생님 하단 탭 5칸(오늘·일정·보고·정산·설정).
+   «일정 › 내 수업»(내 수업·그만한 수업·반복 수업)·«내 소속 센터»(초대 수락·거절·소속 목록·센터 상세)를 «설정» 탭(#/t/settings/*)으로 옮김,
+   «알림 설정»·«내 정보» 새로 둠. 옛 주소(#/t/classes·#/t/schedule/classes·#/t/centers·#/t/center/:id)는 새 자리로 보낸다.
+   받은 소속 초대 N건 = «설정» 탭 숫자 배지 + «소속 센터» 줄 숫자. 일정 탭은 [일정 | 요청 N] 두 칸.
    v2.81 (형 12-20): «수업 멤버십 구매» 입구 전부 삭제 — 실제 니짐 앱에 이미 있는 화면이라 시제품은 신경 쓰지 않는다.
    홈 버튼·«멤버십 구매하러 가기» 4곳 제거, #/m/shop·#/m/shop/:id 는 홈으로 보낸다(구매 화면 코드도 삭제).
    v2.42 (2026-08-21 형 확정 B안): 센터 «수업 관리» 최상단 «🔁 반복 수업 설정» 블록을 «설정» 탭으로 이관
@@ -2608,10 +2612,14 @@
     // v2.46: 예약 탭 진입 = «내 예약» 세그(#/m/book/mine) — 해야 할 일·다가오는 예약이 먼저 보인다.
     m: [["#/m/home", "홈"], ["#/m/book/mine", "예약"], ["#/m/history", "내역"]],
     // v2.36 §1(형 확정 08-20): «요청» 탭 제거 → «일정» 탭 안 세그먼트로 흡수. 모바일에서 5칸은 이미 빡빡했다.
-    t: [["#/t/home", "오늘"], ["#/t/schedule", "일정"], ["#/t/report", "보고"], ["#/t/earnings", "정산"]],
+    // v2.82 (형 12-20): «설정» 탭 신설 — 내 수업 관리·알림·내 정보·소속 센터를 한 곳에. 탭 이름이 전부 두 글자라 360 폭에도 한 줄.
+    t: [["#/t/home", "오늘"], ["#/t/schedule", "일정"], ["#/t/report", "보고"], ["#/t/earnings", "정산"], ["#/t/settings", "설정"]],
     // v2.43(형 확정 08-23): «예약» 탭 제거 → «수업» 탭 안 세그먼트로 흡수(선생님 v2.36과 같은 패턴). 5칸→4칸.
     c: [["#/c/home", "홈"], ["#/c/classes", "수업"], ["#/c/settlement", "정산"], ["#/c/policy", "설정"]],
   };
+  // v2.82: 탭 밖 경로 중 «설정» 탭 소속인 것 — 수업 상세(내 수업에서 들어감)는 설정 탭이 켜진다
+  const TAB_OWNER = { "#/t/class": "#/t/settings" };
+  const tabOwner = (cur) => TAB_OWNER[cur] || cur;
   // v2.10: 회원 탭 라인 아이콘 → v2.25 ④ 선생님·센터 탭도 같은 아이콘 체계로 통일(라벨 기준 공용 맵)
   const TAB_SVG = {
     "홈": IC.home, "예약": IC.calCheck,   // v2.41: «멤버십» 탭 제거로 그 아이콘도 함께 삭제
@@ -2626,7 +2634,7 @@
   // ═══════════════════════════════════════════════════════════════════════════════
   function shell(role, title, body, opts = {}) {
     const tabs = TABS[role] || [];
-    const cur = location.hash.split("/").slice(0, 3).join("/");
+    const cur = tabOwner(location.hash.split("/").slice(0, 3).join("/"));
     // v2.29 §A1-4 (U11): 홈 탭 배지 = 그 역할 홈의 «해야 할 일» N. 다른 계산식 금지 — 3역할 공통.
     // v2.44: 회원만 예외 — «해야 할 일» 블록이 예약 탭으로 이사해서 배지도 같이 간다(배지=블록 위치, 계산식은 동일).
     const mAlerts = todoN(role);
@@ -2634,16 +2642,17 @@
     // v2.36 §1: «요청»이 탭에서 사라진 대신, 선생님 «일정» 탭에 «답변 대기 건수»를 단다.
     // 홈 배지(전체 과업 N)만으로는 «답할 요청이 몇 건인지»를 탭바에서 알 수 없어졌기 때문 — 흡수의 대가를 여기서 메운다.
     // v2.71 H6: 선생님 «보고» 탭에도 숫자 — 보고할 끝난 수업이 있어도 탭에 표시가 없었다
-    const tabBadge = (h) => (h === todoTab ? mAlerts : role === "t" && h === "#/t/schedule" ? tPendingArrs().length : role === "t" && h === "#/t/report" ? tReportNeedN() : 0);
+    const tabBadge = (h) => (h === todoTab ? mAlerts : role === "t" && h === "#/t/schedule" ? tPendingArrs().length : role === "t" && h === "#/t/report" ? tReportNeedN()
+      : role === "t" && h === "#/t/settings" ? myCenterInvites().length : 0); // v2.82: 받은 소속 초대 — 수락·거절하면 바로 0
     return `
       <header class="hd"><div class="hd-in">
-        ${opts.back ? `<button class="hd-back" onclick="App.back()" aria-label="뒤로">‹</button>` : ""}
+        ${opts.back ? `<button class="hd-back" onclick="${opts.backTo ? `location.hash='${opts.backTo}'` : "App.back()"}" aria-label="뒤로">‹</button>` : ""}
         <div class="hd-title${opts.center ? " center" : ""}">${esc(title)}</div>
         <button class="hd-role" onclick="location.hash='#/'">역할: <b>${ROLE_LABEL[role] || "-"}</b></button>
       </div></header>
       <main class="screen${tabs.length ? "" : " no-tab"}">${body}</main>
       ${tabs.length ? `<nav class="tabbar">${tabs.map(([h, l]) =>
-        `<a class="tab${h.startsWith(cur) && cur !== "#" ? " on" : ""}" href="${h}"><span class="ic">${TAB_SVG[l] || ""}${tabBadge(h) ? `<i class="tab-dot" aria-label="${h === todoTab ? "해야 할 일" : "답변 기다리는 요청"} ${tabBadge(h)}건">${tabBadge(h)}</i>` : ""}</span>${l}</a>`).join("")}</nav>` : ""}`;
+        `<a class="tab${h.startsWith(cur) && cur !== "#" ? " on" : ""}" href="${h}"><span class="ic">${TAB_SVG[l] || ""}${tabBadge(h) ? `<i class="tab-dot" aria-label="${h === todoTab ? "해야 할 일" : h === "#/t/settings" ? "받은 소속 초대" : "답변 기다리는 요청"} ${tabBadge(h)}건">${tabBadge(h)}</i>` : ""}</span>${l}</a>`).join("")}</nav>` : ""}`;
   }
 
   // ══ v2.29 §A1 «해야 할 일» 블록 (감사 2차 U1·U11·U21) — 3역할 공통 컴포넌트 ══
@@ -2728,7 +2737,7 @@
         text: "시간이 겹친 수업이 있어요", go: "#/t/overlaps" });
       // v2.54: 센터가 보낸 소속(권한 부여) 초대 — 상호 동의라 내 수락이 있어야 성립
       add({ n: myCenterInvites().length, tier: "wait", rank: 4, icon: "users", key: "centerinv",
-        text: "센터에서 온 소속 초대가 있어요", go: "#/t/centers" });
+        text: "센터에서 온 소속 초대가 있어요", go: "#/t/settings/centers" }); // v2.82: 소속 센터는 «설정» 탭
       // v2.66 QA: 대강은 «내 소득이 오가는» 변경인데 당사자에게 알릴 채널이 없었다.
       // ⛔DB.alerts 는 회원 통보 전용이다(v2.64 지뢰) — 스키마를 늘리지 않고 지금 상태에서 파생한다.
       // v2.77 (선생님 I11): 날짜를 줄에 바로 — 다음 주 대강을 찾으려 일정에서 한 주 넘기던 것. 누르면 그 수업으로.
@@ -3690,8 +3699,7 @@
           ${carry}${overlapBadge(s)}${slotNeedsReport(s) ? `<span class="badge b-warn">보고 필요</span>` : ""}<span class="chev" aria-hidden="true">›</span></div>`;
       }).join("") : `<p class="muted">오늘 수업이 없어요.</p>`}</div>
       <a class="btn primary mt8" href="#/t/create">${ici("plus")}수업 만들기</a>
-      ${tCenterEntryHtml()}
-      <p class="muted small mt8" style="text-align:center">회원을 지정해 바로 예약하거나, 자리만 열어두고 신청을 받을 수 있어요.<br>수업 수정·그만하기은 «일정» 탭의 «내 수업»에서 해요.</p>`);
+      <p class="muted small mt8" style="text-align:center">회원을 지정해 바로 예약하거나, 자리만 열어두고 신청을 받을 수 있어요.<br>수업 수정·그만하기는 «설정» 탭의 «내 수업»에서 해요.</p>`);
   }
   let tSchedDay = null; // 주간 일정 선택 요일 — 화면 이탈 시 초기화(render)
   // v2.26 (형 확정 08-19): «내 수업 관리»를 일정 탭 하위 뷰로 흡수 — 수정·폐강은 여기서 수업을 눌러서 한다.
@@ -3703,12 +3711,10 @@
     const btn = (key, label, extra) => `<button role="tab" aria-selected="${tSchedTab === key}" class="${tSchedTab === key ? "on" : ""}" onclick="App.tsTab('${key}')">${label}${extra || ""}</button>`;
     return `<div class="seg book-seg" id="ts-seg" role="tablist">
       ${btn("cal", calOn("t") ? "일정" : "주간 일정")}
-      ${btn("classes", "내 수업")}
       ${btn("reqs", "요청", n ? ` <i class="seg-n" aria-label="답변 기다리는 요청 ${n}건">${n}</i>` : "")}
     </div>`;
   }
   function vTSchedule() {
-    if (tSchedTab === "classes") return shell("t", "일정", vTSchedSeg() + classListHtml("t"));
     if (tSchedTab === "reqs") return shell("t", "일정", vTSchedSeg() + vTRequests());
     if (calOn("t")) return shell("t", "일정", vTSchedSeg() + tCalBody()); // v2.78 달력(끄면 아래 v2.77 주간 띠 그대로)
     // v2.29 §A5 (U4): 이번 주 7일 고정 칩 → 회원 «수업 예약» 캘린더와 같은 문법(주 이동 ‹ › + 월 라벨 → 월 시트 + 스와이프).
@@ -5536,11 +5542,11 @@
     return role !== "t" || c.teacherId === DB.me.teacher;
   });
   // v2.42: 센터는 «설정» 탭 하위 화면(bare)에서, 선생님은 «내 수업» 인라인에서 같은 패널을 쓴다.
-  function recurPanelHtml(role, bare) {
+  function recurPanelHtml(role, bare, noTitle) {
     const rows = recurRows(role);
     const on = rows.filter((r) => r.active).length;
     return `
-      ${bare ? "" : `<div class="sec-title">🔁 반복 수업 설정 <span class="muted small" style="font-weight:600">— 매주 자동 개설</span></div>`}
+      ${bare || noTitle ? "" : `<div class="sec-title">🔁 반복 수업 설정 <span class="muted small" style="font-weight:600">— 매주 자동 개설</span></div>`}
       <div class="card flat">
         ${/* v2.76 H3: «전체 켜기/끄기»·끄기 설명·공휴일 기본값 설명 3단을 걷었다 — 수업마다 켜고 끄기만. 공휴일 기본값은 맨 아래 «공휴일 기본값 ›» 안에. */ ""}
         ${rows.length ? `
@@ -5588,7 +5594,7 @@
     return `<div class="sec-title">매주 같은 시간</div>
       <div class="card"><div class="muted small">${recurLabel(r)} · ${recurEndLabel(r)}${r.active ? "" : " · 지금은 중단됨"}</div>
         <div class="btn-row mt8">${anchor ? `<button class="btn sm ghost" onclick="App.slotEditAsk('${anchor.id}','${role}')">요일·시간 바꾸기</button>` : ""}
-          <a class="btn sm ghost" href="#/${role === "t" ? "t/schedule/classes" : "c/policy/recur"}">반복 설정</a></div></div>`;
+          <a class="btn sm ghost" href="#/${role === "t" ? "t/settings/recur" : "c/policy/recur"}">반복 설정</a></div></div>`;
   }
   // v2.28 ④⑤: 반복 회차의 예외 처리 블록 — 회차 상세(선생님·센터 공용)
   function recurSlotHtml(sl, role) {
@@ -5640,17 +5646,17 @@
         : `<div class="banner warn" style="margin-bottom:14px">${icb("lock")}<span><b>수업 만들기·관리 권한이 없어요.</b> 센터관리자에게 수업 개설 권한을 요청해야 해요.</span></div>`)
         : ""}
       ${auth.ok ? `<a class="btn primary" href="#/${role}/create" style="margin-bottom:14px">${ici("plus")}수업 만들기</a>` : ""}
-      ${auth.ok ? (isT ? recurPanelHtml(role) : recurEntryHtml(role)) : ""}
+      ${auth.ok && !isT ? recurEntryHtml(role) : ""}${/* v2.82: 선생님 반복 설정은 «설정 › 반복 수업»에 따로 */ ""}
       <div class="sec-title">${isT ? "내 수업" : "수업 목록"} <span class="muted small" style="font-weight:600">— 눌러서 수정·그만하기</span></div>
       ${/* v2.76 H1: 검색·기간은 «그만한 수업»(기록) 칩 안에서만 — 진행 중 목록은 도구 없이 바로 */ ""}
-      ${fltHtml(role + "-classes", { cats: [{ k: "all", label: isT ? "내 수업" : "수업 목록",
+      ${fltHtml(role + "-classes", { initial: isT && tClsInit === "closed" ? "closed" : "all", cats: [{ k: "all", label: isT ? "내 수업" : "수업 목록",
           empty: isT ? "담당 수업이 없어요. «수업 만들기»로 첫 수업을 만들어 보세요." : "등록된 수업이 없어요.",
           wrap: (rows) => `<div class="cards">${rows}</div>`,   // 수업 카드 목록 — 센터 넓은 화면에선 그리드(.cards), 모바일에선 시각 무변경
           items: list.filter((c) => c.status !== "closed").map(clsIt) }]
           .concat(list.some((c) => c.status === "closed") ? [{ k: "closed", label: "그만한 수업", rec: true, wrap: (rows) => `<div class="cards">${rows}</div>`,
             empty: "그만한 수업이 없어요.", items: list.filter((c) => c.status === "closed").map(clsIt) }] : []),
         ph: "수업명·선생님 검색" })}
-      ${ovIgnoredLinkHtml(role)}`;
+      ${isT ? "" : ovIgnoredLinkHtml(role)}`;
   }
   // 시정①: 센터·선생님 공용 수업 관리 — 선생님은 본인 수업 + classAuth(P2-2) 권한 필요.
   // v2.26: 선생님 목록은 «일정» 탭 하위 뷰로 이동 — 이 화면은 센터 «수업» 탭 전용.
@@ -5662,7 +5668,7 @@
     const n = ovPairs(role, true).filter((p) => p.ignored).length;
     return n ? `<a class="link-row mt8" href="#/${role}/overlaps" onclick="App.ovIgnView('${role}')">의도한 겹침으로 내려 둔 수업 ${n}건 ›</a>` : "";
   }
-  function vOverlaps(role) {
+  function vOverlaps(role, o = {}) {
     const open = ovPairs(role), ignored = ovPairs(role, true).filter((p) => p.ignored);
     const line = (s) => {
       const c = cls(s.classId) || {};
@@ -5698,12 +5704,13 @@
         ...(ignored.length ? [{ k: "ign", label: "의도한 겹침", rec: true, items: ignored.map(pIt).sort(byDate), wrap: (rows) => `<div class="cards">${rows}</div>`, empty: "«의도한 겹침»으로 내려둔 건이 없어요.",
           note: "«해야 할 일»에서는 내렸어요. 수업의 «시간 겹침» 배지는 그대로 남아 있어요." }] : []),
       ] })}
-      ${open.length ? `<div class="banner">${icb("info")}<span>«이 겹침은 의도한 거예요»를 누르면 그 <b>겹침 쌍</b>만 «해야 할 일»에서 내려가요.</span></div>` : ""}`, { back: true });
+      ${open.length ? `<div class="banner">${icb("info")}<span>«이 겹침은 의도한 거예요»를 누르면 그 <b>겹침 쌍</b>만 «해야 할 일»에서 내려가요.</span></div>` : ""}`, { back: true, backTo: o.backTo });
   }
 
   function vClasses(role) {
     if (role === "c") { cClsTab = "manage"; return vCClasses(); } // v2.43: 센터 가드 폴백 — 수업 관리 세그로
-    return shell(role, "내 수업", classListHtml(role), { back: true });
+    if (role === "t") tClsInit = "all"; // v2.82
+    return shell(role, "내 수업", classListHtml(role), { back: true, backTo: role === "t" ? "#/t/settings" : undefined });
   }
   // B1+시정①: 수업 수정·폐강 — 선생님은 본인 수업 + 권한 있을 때만
   // v2.74: 수업 상세 «앞으로 수업» — 매주 같은 시간 수업이 몇 주치 열려 있는지 한눈에(앞 10개 + 나머지 수)
@@ -6631,13 +6638,7 @@
   // 계정 아이디=휴대폰번호. 카카오 연동 계정은 간편로그인 병행 표시.
   const acctLine = (m) => `계정 ${m.phone}${m.kakao ? " · 카카오 연동" : ""}`;
 
-  // 선생님 홈 진입점 — 소속 N곳 + 수락 대기 초대 배지 (문법=recurEntryHtml의 btn ghost 행)
-  function tCenterEntryHtml() {
-    const acc = myAccount();
-    const n = new Set(DB.affils.filter((a) => a.memberId === acc && isStaffRole(a.role) && a.status === "active").map((a) => a.centerId)).size;
-    const inv = myCenterInvites().length;
-    return `<a class="btn ghost mt8" href="#/t/centers" id="tc-entry">${ici("users")}내 소속 센터 ${n}곳${inv ? ` · 초대 ${inv}건` : ""} ›</a>`;
-  }
+  // v2.82: 선생님 홈의 «내 소속 센터 N곳 · 초대 N건» 입구(tCenterEntryHtml)는 지웠다 — «설정 › 소속 센터» 한 곳으로.
   // 이 센터 소속이 해제된 뒤에도 화면·이력은 그대로 열린다 — «데이터 끊김 없음»을 배너로 설명
   function tLeftBannerHtml() {
     const acc = myAccount();
@@ -6750,7 +6751,7 @@
       <div class="sec-title">여기서 맡은 수업 · ${live.length}개</div>
       <div class="card flat">${live.length ? live.map((k) => `<div class="slot"><span class="grow"><span class="t">${esc(k.title)}</span><div class="muted small">${esc(k.scheduleLabel)}</div></span></div>`).join("") : `<p class="muted" style="margin:0">맡은 수업이 없어요.</p>`}</div>
       ${a.status === "active" ? `<div class="danger-zone mt16"><button class="btn danger-ghost" onclick="App.tcLeaveAsk('${a.id}')">퇴사하기</button>
-        <p class="muted small mt8">퇴사해도 여기서 한 수업·정산·보고 기록은 그대로 남아요.</p></div>` : ""}`, { back: true });
+        <p class="muted small mt8">퇴사해도 여기서 한 수업·정산·보고 기록은 그대로 남아요.</p></div>` : ""}`, { back: true, backTo: "#/t/settings/centers" });
   }
   function vTCenters() {
     const acc = myAccount();
@@ -6769,7 +6770,7 @@
       const here = cid === DB.center.id;
       // v2.76 H9: 바꿀 수 없는 «지금 보고 있는 센터» 표시는 뺐다 · H2: «퇴사하기»는 센터 상세(#/t/center/:id) 맨 아래로
       void here;
-      return `<button type="button" class="card card-tap" onclick="location.hash='#/t/center/${a.id}'">
+      return `<button type="button" class="card card-tap" onclick="location.hash='#/t/settings/center/${a.id}'">
         <div class="row"><span class="grow"><b>${esc(c.name)}</b> <span class="muted small">${c.area}</span>
           <div class="muted small mt4">${rolesLine(cid)} · ${afDate(a.startedAt)}부터</div>
           ${a.hist ? `<div class="muted small">여기서 한 수업 ${a.hist.lessons}회 · 최근 ${afDate(a.hist.lastAt)}</div>` : ""}</span>
@@ -6780,14 +6781,90 @@
         <div class="muted small mt4">재직 ${afDate(a.startedAt)} ~ ${afDate(a.endedAt)}${a.hist ? ` · 수업 ${a.hist.lessons}회` : ""}</div>
         <div class="muted small">퇴사해도 여기서 한 수업·정산·보고 기록은 그대로 남아 계속 조회할 수 있어요.</div></div>`; });
     const demo = DB.me.acct ? `<div class="demo-box"><span class="demo-cap">시뮬레이션 — 지금 ${esc(me.phone)} 계정의 앱이에요</span><button type="button" class="btn sm demo" onclick="App.asInviteeBack()">${ici("phone")}센터 화면으로 돌아가기</button></div>` : "";
-    return shell("t", "내 소속 센터", `${demo}
+    return shell("t", "소속 센터", `${demo}
       <div class="card flat" style="margin-bottom:14px"><div class="muted small"><b>${esc(me.name)}</b> · ${acctLine(me)}<br>
         한 계정으로 여러 센터의 회원·선생님·직원·사장님 역할을 동시에 가질 수 있어요. 소속이 끝나도 그 센터에서의 기록은 끊기지 않고 남아요.</div></div>
       ${invCards.length ? `<div class="sec-title">수락을 기다리는 초대 <span class="badge b-warn">${invCards.length}</span></div><div class="cards">${invCards.join("")}</div>` : ""}
       <div class="sec-title">소속 센터 · ${activeCards.length}곳</div>
       ${activeCards.length > 1 ? `<p class="muted small" style="margin:-4px 0 10px">소속이 2곳 이상이면 «일정»에 모든 센터 수업이 한 화면에 모여요 — 줄마다 센터 이름이 붙고, <b>시간 겹침도 센터를 넘어 함께 확인</b>해요. 몸은 하나니까요.</p>` : ""}
       ${activeCards.length ? `<div class="cards">${activeCards.join("")}</div>` : `<div class="card"><p class="muted" style="margin:0">소속된 센터가 없어요. 센터의 초대를 수락하면 여기에 나타나요.</p></div>`}
-      ${leftCards.length ? `<div class="sec-title">지난 소속</div><div class="cards">${leftCards.join("")}</div>` : ""}`, { back: true });
+      ${leftCards.length ? `<div class="sec-title">지난 소속</div><div class="cards">${leftCards.join("")}</div>` : ""}`, { back: true, backTo: DB.me.acct && !teacher(DB.me.teacher) ? null : "#/t/settings" });
+  }
+
+
+  // ══ v2.82 (형 12-20 «ㄱㄱ» · 시정 «내 소속 센터 초대도 설정쪽에») 선생님 «설정» 탭 ══
+  // 흩어져 있던 설정성 기능을 한 곳에: «일정 › 내 수업»(내 수업·그만한 수업·반복 수업)·의도한 겹침·«내 소속 센터»(홈 입구)
+  // + 새로 «알림 설정»·«내 정보». 문법은 센터 «설정»(vCPolicy)과 같다 — 묶음 제목(sec-title) + 목록 줄(pol-row).
+  // 옮긴 원래 자리엔 입구를 남기지 않는다(형 의도 = 중복 없애기). 옛 주소는 REDIRECTS 로 새 자리.
+  let tClsInit = "all";
+  const T_NOTIFY = [
+    ["book", "예약·취소", "회원이 내 수업을 예약하거나 취소했을 때"],
+    ["req", "회원 요청", "예약 요청·일정 변경 요청이 왔을 때"],
+    ["report", "수업 확인·이의", "회원이 수업을 확인했거나 이의를 냈을 때"],
+    ["remind", "수업 전 알림", "내 수업 시작 30분 전에"],
+    ["settle", "정산", "이번 달 정산이 확정됐을 때"],
+    ["center", "센터 소식", "센터의 소속 초대·수업 개설 권한이 바뀌었을 때"],
+  ];
+  const tNotify = () => (DB.tNotify = DB.tNotify || Object.fromEntries(T_NOTIFY.map(([k]) => [k, true])));
+  function vTSettings() {
+    const t = teacher(DB.me.teacher) || {};
+    const me = member(myAccount()) || {};
+    const row = (go, title, sum, n) => `<div class="slot tapable pol-row" role="button" tabindex="0" onclick="location.hash='${go}'">
+      <span class="grow"><span class="t">${title}</span><div class="muted small mt4">${sum}</div></span>
+      ${n ? `<i class="row-n" aria-label="받은 초대 ${n}건">${n}</i>` : ""}<span class="chev" aria-hidden="true">›</span></div>`;
+    const list = DB.classes.filter((c) => c.teacherId === DB.me.teacher && myTeacherCenters().includes(classCenter(c)));
+    const live = list.filter((c) => c.status !== "closed").length, closed = list.length - live;
+    const auth = classAuth(t);
+    const ign = ovPairs("t").length ? 0 : ovPairs("t", true).filter((p) => p.ignored).length;
+    const nf = tNotify(); const nfOn = T_NOTIFY.filter(([k]) => nf[k]).length;
+    const acc = myAccount();
+    const ctrN = new Set(DB.affils.filter((a) => a.memberId === acc && isStaffRole(a.role) && a.status === "active").map((a) => a.centerId)).size;
+    const inv = myCenterInvites().length;
+    return shell("t", "설정", `
+      <div class="sec-title" style="margin-top:4px">내 수업 관리</div>
+      <div class="card flat">
+        ${row("#/t/settings/classes", "내 수업", `진행 중 ${live}개${auth.ok ? " — 눌러서 수정·그만하기 · 수업 만들기" : " — 수업 만들기·관리 권한이 없어요"}`)}
+        ${auth.ok ? row("#/t/settings/recur", "반복 수업", esc(recurSummary("t").text)) : ""}
+        ${row("#/t/settings/classes/closed", "그만한 수업", closed ? `${closed}개 — 지난 수업 기록 보기` : "없어요")}
+        ${ign ? row("#/t/settings/overlaps", "의도한 겹침", `${ign}건 — «해야 할 일»에서 내려 둔 시간 겹침`) : ""}
+      </div>
+      <div class="sec-title">알림</div>
+      <div class="card flat">${row("#/t/settings/notify", "알림 설정", `${nfOn === T_NOTIFY.length ? "모두 받기" : nfOn ? `${T_NOTIFY.length}가지 중 ${nfOn}가지 받기` : "모두 끔"}`)}</div>
+      <div class="sec-title">내 정보</div>
+      <div class="card flat">${row("#/t/settings/profile", "내 정보", `${esc(t.name || me.name || "-")}${t.subject ? ` · ${esc(t.subject)}` : ""} · 계정 ${esc(me.phone || "-")}`)}</div>
+      <div class="sec-title">소속 센터</div>
+      <div class="card flat">${row("#/t/settings/centers", "소속 센터", `${ctrN}곳${inv ? ` · 수락을 기다리는 초대 ${inv}건` : ""} — 초대 수락·거절, 퇴사`, inv)}</div>`);
+  }
+  function vTSetClasses(cat) {
+    tClsInit = cat;
+    return shell("t", cat === "closed" ? "그만한 수업" : "내 수업", classListHtml("t"), { back: true, backTo: "#/t/settings" });
+  }
+  function vTSetRecur() {
+    const auth = classAuth(teacher(DB.me.teacher));
+    return shell("t", "반복 수업", (auth.ok ? recurPanelHtml("t", false, true)
+      : `<div class="banner warn">${icb("lock")}<span><b>수업 만들기·관리 권한이 없어요.</b> 센터관리자에게 수업 개설 권한을 요청해야 해요.</span></div>`)
+      + `<p class="muted small mt8">끄면 새 수업을 더 만들지 않아요 — 이미 잡힌 예약은 그대로예요.</p>`, { back: true, backTo: "#/t/settings" });
+  }
+  function vTSetNotify() {
+    const nf = tNotify();
+    return shell("t", "알림 설정", `
+      <div class="card flat">${T_NOTIFY.map(([k, tl, td]) => `<div class="toggle-row"><span class="grow"><div class="tl">${tl}</div><div class="td">${td}</div></span>
+        <button class="sw${nf[k] ? " on" : ""}" onclick="App.tNotifyToggle('${k}')" aria-label="${tl} 알림" aria-pressed="${!!nf[k]}"></button></div>`).join("")}</div>
+      <p class="muted small mt8">니짐내짐 앱 알림으로 와요. 휴대폰 설정에서 니짐내짐 알림을 꺼 두면 여기서 켜도 오지 않아요.</p>`, { back: true, backTo: "#/t/settings" });
+  }
+  function vTSetProfile() {
+    const t = teacher(DB.me.teacher) || {};
+    const me = member(myAccount()) || {};
+    return shell("t", "내 정보", `
+      <div class="card" id="tp-form">
+        <div class="field"><label for="tp-name">이름 <span class="muted small">— 회원에게 보이는 이름</span></label>
+          <input type="text" id="tp-name" autocomplete="off" maxlength="20" value="${esc(t.name || "")}"></div>
+        <div class="field"><label for="tp-subject">대표 과목</label>
+          <input type="text" id="tp-subject" autocomplete="off" maxlength="30" placeholder="예: PT · 필라테스 · 요가" value="${esc(t.subject || "")}"></div>
+        <button class="btn primary" onclick="App.tProfileSave()">저장</button>
+      </div>
+      <div class="card flat"><div class="muted small"><b>계정</b> ${esc(me.phone || "-")}${me.kakao ? " · 카카오 연동" : ""}<br>
+        휴대폰 번호·비밀번호는 니짐내짐 앱 계정 설정에서 바꿔요. 센터마다 맡은 과목은 그 센터가 정해요(«소속 센터»에서 볼 수 있어요).</div></div>`, { back: true, backTo: "#/t/settings" });
   }
 
   // ── v2.13: 현장 일회용 QR (04 수단 B — PIN 폐지 대체) ──
@@ -7306,12 +7383,19 @@
       DB.me.acctBack = DB.me.acctBack || { teacher: DB.me.teacher };
       const t = DB.teachers.find((x) => x.memberId === a.memberId);
       DB.me.acct = a.memberId; DB.me.teacher = t ? t.id : null;
-      location.hash = "#/t/centers";
+      location.hash = "#/t/settings/centers";
     },
     asInviteeBack() {
       const b = DB.me.acctBack || { teacher: "t1" };
       DB.me.acct = null; DB.me.teacher = b.teacher; DB.me.acctBack = null;
       location.hash = "#/c/teachers";
+    },
+    tNotifyToggle(k) { const nf = tNotify(); nf[k] = !nf[k]; render(); toast(`${(T_NOTIFY.find((x) => x[0] === k) || [])[1]} 알림을 ${nf[k] ? "켰어요" : "껐어요"}.`); }, // v2.82
+    tProfileSave() { // v2.82 설정 › 내 정보
+      const t = teacher(DB.me.teacher); if (!t) return;
+      const nm = (document.getElementById("tp-name").value || "").trim(), sj = (document.getElementById("tp-subject").value || "").trim();
+      if (!nm) { toast("이름을 적어 주세요."); document.getElementById("tp-name").focus(); return; }
+      t.name = nm; t.subject = sj; render(); toast("내 정보를 저장했어요.");
     },
     tcAccept(id) {
       const a = affilById(id);
@@ -9485,7 +9569,7 @@
       }
       negoCloseClass(id, reason); // v2.30 A5: 조율·제안 대기 건을 한 곳에서 함께 자동 거절 (예전엔 조율만 처리)
       closeModal();
-      location.hash = role === "t" ? "#/t/classes" : "#/c/classes/manage"; // v2.43: 센터는 수업 관리 세그로 복귀
+      location.hash = role === "t" ? "#/t/settings/classes" : "#/c/classes/manage"; // v2.43: 센터는 수업 관리 세그로 복귀
       toast(`수업을 그만했어요.${n ? ` 예약한 ${n}명에게 알림을 보냈어요 · 횟수 그대로.` : ""} 지난 수업 기록과 정산은 그대로예요.`);
     },
     // v2.39 F1: 이의 인정/기각은 횟수 복원·차감이 즉시 일어난다 — 어느 멤버십이 몇 회 움직이는지 적고 확인받는다.
@@ -9993,13 +10077,21 @@
     [/^#\/m\/history$/, vMHistory],
     [/^#\/m\/alerts$/, vMAlerts], // v2.64 §3: 회원 알림 인박스(통보 전용)
     [/^#\/t\/home$/, vTHome],
-    [/^#\/t\/centers$/, vTCenters],
-    [/^#\/t\/center\/(.+)$/, vTCenter], // v2.76 H2
+    [/^#\/t\/center\/(.+)$/, (id) => { location.replace(`#/t/settings/center/${id}`); return vTCenter(id); }], // v2.82: 옛 주소 → 설정 › 소속 센터
+    [/^#\/t\/settings$/, vTSettings],               // v2.82 (형 12-20) 선생님 «설정» 탭
+    [/^#\/t\/settings\/classes$/, () => vTSetClasses("all")],
+    [/^#\/t\/settings\/classes\/closed$/, () => vTSetClasses("closed")],
+    [/^#\/t\/settings\/recur$/, vTSetRecur],
+    [/^#\/t\/settings\/overlaps$/, () => vOverlaps("t", { backTo: "#/t/settings" })],
+    [/^#\/t\/settings\/notify$/, vTSetNotify],
+    [/^#\/t\/settings\/profile$/, vTSetProfile],
+    [/^#\/t\/settings\/centers$/, vTCenters],
+    [/^#\/t\/settings\/center\/(.+)$/, vTCenter], // v2.76 H2 → v2.82 설정 탭 안
     // v2.59 (형 확정 09-06 · v255 미결 «선생님 반복 패널 진입점» 동시 확정): 선생님의 반복 설정 패널은
     // «일정 › 내 수업» 탭 안에 산다(recurPanelHtml). 회차 상세의 «반복 설정» 링크도 그 탭으로 착지시킨다 —
     // 세그는 해시에서 파생한다(v2.37 «내 예약»·v2.43 «수업 관리»와 같은 문법).
     [/^#\/t\/schedule$/, () => { tSchedTab = "cal"; return vTSchedule(); }],
-    [/^#\/t\/schedule\/(cal|classes|reqs)$/, (tab) => { tSchedTab = tab; return vTSchedule(); }],
+    [/^#\/t\/schedule\/(cal|reqs)$/, (tab) => { tSchedTab = tab; return vTSchedule(); }], // v2.82: «내 수업»은 설정 탭으로(옛 주소는 REDIRECTS)
     [/^#\/t\/propose$/, vTPropose],
     [/^#\/t\/slot\/(.+)$/, vTSlot],
     [/^#\/t\/create$/, () => vCreate("t")],
@@ -10061,7 +10153,9 @@
   // v2.37: 「예약 내역」(#/m/bookings) 화면도 예약 탭 «내 예약» 세그먼트(#/m/book/mine)로 흡수 — 옛 링크는 여기로.
   // v2.41: «내 멤버십»(#/m/pass)도 홈으로 — 홈 «내 멤버십» 섹션이 그 자리를 그대로 대신한다.
   // v2.43: 센터 «예약 현황»(#/c/bookings)은 «수업» 탭 예약 현황 세그로 흡수 — 옛 링크·홈 배지는 여기로.
-  const REDIRECTS = { "#/t/quick": "#/t/create", "#/c/quick": "#/c/create", "#/t/classes": "#/t/schedule/classes",
+  // v2.82: 선생님 «내 수업»·«내 소속 센터»는 «설정» 탭으로 이사 — 옛 주소는 새 자리로.
+  const REDIRECTS = { "#/t/quick": "#/t/create", "#/c/quick": "#/c/create", "#/t/classes": "#/t/settings/classes",
+    "#/t/schedule/classes": "#/t/settings/classes", "#/t/centers": "#/t/settings/centers",
     "#/t/inbox": "#/t/schedule/reqs", "#/m/proposals": "#/m/book/mine", "#/m/bookings": "#/m/book/mine",
     "#/m/pass": "#/m/home", "#/c/bookings": "#/c/classes" };
   // v2.62: 시드·과거 기록의 desc/detail/scheduleLabel 안에 24시간 시각이 박혀 있다. 화면마다 감싸는 대신
@@ -10100,7 +10194,7 @@
     let body = null;
     // [SERVER] 🔴역할 라우트 가드. 지금은 선생님(#/t/*)만 막고 센터(#/c/*)는 무가드 — 서버 라우트 인가가 정본이고 화면 가드는 UX. 📌형 미결 «라우트 역할 가드(인계 필수구현)».
     // v2.67 QA② C-1: 선생님 행이 없는 계정의 #/t/* 딥링크는 15개 라우트를 동시에 죽였다 — 진입점에서 한 번에 막는다.
-    if (/^#\/t\//.test(h) && !teacher(DB.me.teacher) && !(DB.me.acct && h === "#/t/centers")) body = vNoTeacherRole();
+    if (/^#\/t\//.test(h) && !teacher(DB.me.teacher) && !(DB.me.acct && /^#\/t\/settings\/(centers|center\/.+)$/.test(h))) body = vNoTeacherRole();
     else for (const [re, fn] of routes) {
       const m = h.match(re);
       if (m) {
