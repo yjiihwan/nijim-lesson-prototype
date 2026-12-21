@@ -2474,8 +2474,10 @@
     function frame(now) {
       if (stopped) return;
       // v2.83 [ui-motion-smooth-v1]: 창을 만드는 무거운 첫 그리기 시간까지 한 걸음에 넣으면 첫 프레임에 280px 이 튀었다(실측) — 첫 걸음은 한 프레임 길이로
-      // v2.85: 첫 걸음을 1/60 로 박아 두면 120Hz 화면(아이폰 프로모션)에선 닫힘 첫 프레임만 두 배로 튀었다(실측 103px→56px) — 실제 지난 시간, 최대 1/60
-      const dt = first ? Math.min(Math.max((now - last) / 1000, 1 / 240), 1 / 60) : Math.min((now - last) / 1000, 1 / 30);
+      // v2.85: 첫 걸음을 1/60 로 박아 두면 120Hz 화면(아이폰 프로모션)에선 첫 프레임만 두 배로 튀었다(실측 103px→56px).
+      // 멈춰 있다 출발하면 첫 프레임은 시각만 재고(그 프레임 시작 시각) 다음 프레임부터 실제 화면 간격으로 움직인다. 손가락을 놓으며 이어지는 출발(속도 있음)은 그대로.
+      if (first && !v) { first = false; last = now; raf = requestAnimationFrame(frame); return; }
+      const dt = first ? 1 / 60 : Math.min((now - last) / 1000, 1 / 30);
       first = false;
       last = now;
       v += (-w0 * w0 * (x - target) - 2 * ratio * w0 * v) * dt;
