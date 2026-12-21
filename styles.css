@@ -1345,3 +1345,20 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .lv-bulk .btn { white-space: nowrap; flex-shrink: 0; }
 /* 퇴사 정리 선생님 고르기 창 — 줄이 30개 넘어 첫 그리기가 한 프레임을 넘기던 것: 화면 밖 줄은 나중에 그린다 */
 .lv-sheet .mh-rows .mh-row { content-visibility: auto; contain-intrinsic-size: auto 64px; }
+/* ══ v2.85 (검수 12-21): 휴대폰 첫 화면에 달력 아래 첫 카드가 보이게 — 월 달력(lc-cal) 칸·여백만 줄인다(점·범례·모양 그대로).
+   768px 이상(PC·센터 넓은 화면)은 손대지 않는다. ══ */
+@media (max-width: 767px) {
+  .lc-cal { padding: 10px 12px 8px; }
+  .lc-cal .mb-head { margin-bottom: 2px; }
+  .lc-cal .mb-month { padding: 4px 10px; }
+  .lc-cal .cb-grid { row-gap: 2px; }
+  .lc-cal .cb-day { padding: 3px 0 3px; }
+  .lc-cal .mb-legend { margin-top: 6px; padding-top: 7px; }
+}
+#mb-arr { scroll-margin-top: 84px; }
+@media (max-width: 767px) {
+  .lc-cal .lc-dots { height: 6px; }
+  .lc-cal .cb-day { gap: 1px; }
+  .lc-cal .mb-nav { width: 32px; height: 32px; }
+  .lc-cal .mb-nav::before { content: ""; position: absolute; inset: -6px; border-radius: 50%; }
+}

@@ -1,4 +1,7 @@
 /* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요)
+   v2.85 (2026-12-21 검수 되돌림): 휴대폰 첫 화면(스크롤 0)에 월 달력 아래 첫 카드가 보이게 — 월 달력 칸·여백 압축(768px 미만만),
+        회원 예약하기는 «확인 필요»+«선생님과 시간 정해서 하는 수업» 바로가기 한 카드 → 달력 → 목록 → 담당 선생님·일정 맞춤 칸 순서,
+        센터 수업 만들기 1단계 안내 한 줄로 줄임.
    v2.78 (2026-12-19 내 레슨 달력 보기): 회원 «내 예약» 월 달력+그날 목록 · 선생님 «일정 › 달력» 월 달력 · 센터 «예약 현황» 일·주·월(주=시간표 격자).
         보기 전용 — DB 변경 0·쓰기 0, 상태는 기존 함수(bkBadge·mBkBadge·slotStateBadge). 켜고끄기 calOn(flags.js·첫 화면 스위치·?cal=) → 끄면 v2.77 화면 그대로. [구역 v2.78] 검색.
    v2.77 (2026-12-17 UX 고치기 4/4): 이의 — 선생님 «내 의견 보내기»(teacherNote) · 센터 카드·결정 창에 회원 말/선생님 말 나란히 · 결과 «받아들임 / 받아들이지 않음 (1회 빠짐)» + 센터 한마디(centerNote).
@@ -3404,14 +3407,14 @@
     </div>`;
   }
   // «예약하기» 세그 상단 요약 1행 — 해야 할 일이 있을 때만. 전체 블록을 얹지 않는다(내용은 «내 예약»에 있다).
-  function mTodoHintHtml() {
+  function mTodoRowHtml() {
     // v2.59: 여기 N은 «내가 눌러야 넘어가는 일»의 수 — 정보성(info) 항목은 세지 않는다
     const items = todoItems("m").filter((x) => !x.info);
     if (!items.length) return "";
     const n = items.reduce((a, x) => a + x.n, 0);
     const bad = items.some((x) => x.tier === "bad");
-    return `<div class="card flat todo-card"><button type="button" class="todo-row${bad ? " bad" : ""}" onclick="App.mbTab('mine')">
-      <span class="ic">${IC[bad ? "alert" : "clip"]}</span><span class="tr-t">확인이나 답변이 필요한 일이 있어요</span><span class="tr-n">${n}건</span><span class="chev" aria-hidden="true">›</span></button></div>`;
+    return `<button type="button" class="todo-row${bad ? " bad" : ""}" onclick="App.mbTab('mine')">
+      <span class="ic">${IC[bad ? "alert" : "clip"]}</span><span class="tr-t">확인이나 답변이 필요한 일이 있어요</span><span class="tr-n">${n}건</span><span class="chev" aria-hidden="true">›</span></button>`;
   }
   // ══ v2.76 (형 12-16): 실제 니짐 앱 «멤버십» 탭 «예약하기» 입구 ══
   // 주소: #/m/enter?pass=<멤버십 id>&center=<센터 id> — 맞는 값이면 그 멤버십을 고른 상태로 예약 화면(#/m/book),
@@ -3507,7 +3510,8 @@
         </span>
         <span class="chev" aria-hidden="true">›</span></div>`;
     };
-    const arrangedHtml = `<div class="sec-title">선생님과 시간 정해서 하는 수업 <span class="muted small" style="font-weight:600">— 날짜와 상관없이 원하는 시간을 요청해요</span></div>
+    const arrangedHtml = `<div class="sec-title" id="mb-arr">선생님과 시간 정해서 하는 수업 <span class="muted small" style="font-weight:600">— 날짜와 상관없이 원하는 시간을 요청해요</span></div>
+      ${mBookTeacherHtml(selP)}
       ${arranged.length ? arranged.map((c) => {
         const pend = mArrs().filter((a) => a.memberId === DB.me.member && a.classId === c.id && negoState(a) === "pending").length;
         const ok = bookGuard(c, DB.me.member).ok;
@@ -3517,12 +3521,15 @@
           <div class="mt8"><span class="badge ${c.kind === "private" ? "b-rose" : "b-blue"}">${c.kind === "private" ? "개인 1:1" : `그룹 · 정원 ${c.capacity}명`}</span>${pend ? `<span class="badge b-warn">답 기다림 ${pend}건</span>` : ""}</div></span>
         <span class="arrow" style="color:var(--text-disabled)">›</span></div></button>`;
       }).join("") : `<div class="card flat"><p class="muted">선생님과 시간을 정해서 하는 수업이 없어요.</p></div>`}`;
+    // v2.85 (검수 12-21): 휴대폰 첫 화면에 «달력 + 그 날 첫 수업»이 보이게 — 담당 선생님·일정 맞춤 칸은 목록 아래로 내리고,
+    //   v2.71 B3 ②(일정 맞춤 수업이 있는 회원이 못 보고 나가던 문제)는 달력 위 한 줄 바로가기로 지킨다(누르면 그 칸으로 내려감).
+    const arrN = arranged.filter((c) => bookGuard(c, DB.me.member).ok).length;
+    const topRows = mTodoRowHtml() + (arrMine ? `<button type="button" class="todo-row" onclick="App.mbToArr()">
+      <span class="ic">${IC.users}</span><span class="tr-t">선생님과 시간 정해서 하는 수업</span><span class="tr-n">${arrN}개</span><span class="chev" aria-hidden="true">›</span></button>` : "");
     return shell("m", "예약", `
       ${vMBookSeg()}
       ${selP ? mPassSelHtml(selP) : ""}
-      ${mBookTeacherHtml(selP)}
-      ${mTodoHintHtml()}
-      ${arrMine ? arrangedHtml : ""}
+      ${topRows ? `<div class="card flat todo-card">${topRows}</div>` : ""}
       ${arrMine ? `<div class="sec-title">시간표에서 고르는 수업</div>` : ""}
       ${calOn("m") ? calMonthHtml({ fn: "mb", sel, count: (d) => mbSlotsOn(d).length, dots: (d) => [...(mbMineOn(d) ? ["mine"] : []), ...(mbAvailOn(d, selP) ? ["av"] : [])],
           legend: `<span><i class="av"></i>예약 가능한 수업</span><span><i class="mine"></i>내 예약</span>` }) : `<div class="card mb-cal">
@@ -3545,7 +3552,7 @@
         : `<div class="card flat mb-empty"><div class="em">${IC.empty}</div>
             <p class="muted mt8">이 날은 예약할 수 있는 수업이 없어요.</p>
             ${near ? `<button class="btn ghost mt12" onclick="App.mbDay('${near}')">가장 가까운 수업일 ${dlabel(near)}로 이동</button>` : ""}</div>`}
-      ${arrMine ? "" : arrangedHtml}`);
+      ${arrangedHtml}`);
   }
   // v2.33 B-2: 조율 신청 화면의 «그 날 선생님 일정» — 시간 구간만 적는다.
   // 다른 회원 이름·수업명은 절대 노출하지 않고, 아직 수락 안 된 조율 요청도 넣지 않는다(확정 일정이 아님).
@@ -4650,9 +4657,9 @@
             <option value=""${chosenT ? "" : " selected"}>— 선생님을 고르세요 —</option>
             ${tOpts.map((t) => `<option value="${t.id}"${chosenT && chosenT.id === t.id ? " selected" : ""}>${esc(t.name)} (${esc(t.subject)})</option>`).join("")}
           </select>
-          <div class="hint">${chosenT
-            ? `<b>${esc(chosenT.name)}</b> 선생님 일정을 기준으로 빈 시간을 보여줘요. ${dayS.length ? `${dlabel(sel)} 수업 ${dayS.length}건 · 첫 수업 ${t12(dayS[0].time)}` : `${dlabel(sel)}엔 잡힌 수업이 없어요.`}`
-            : "누구 일정을 기준으로 시간을 고를지 <b>먼저</b> 골라 주세요. 이 센터에 소속된 선생님만 보여요."}</div></div>
+          ${/* v2.85 (검수 12-21): 휴대폰 첫 화면에 달력 아래 타임라인이 보이게 — 칸 아래 안내 한 줄은 뺐다.
+               «누구 기준인지»는 타임라인 제목(«○○ 선생님 기준»)이, 그 날 수업 수는 타임라인이 그대로 보여 준다. */ ""}
+        </div>
       </div>`;
     const rowHtml = (row) => {
       const on = picked === row.t;
@@ -4680,7 +4687,7 @@
     return shell(r, "수업 만들기", `
       ${ccStepsHtml(1)}
       <p class="muted" style="margin-bottom:12px">${needT
-        ? "먼저 <b>어느 선생님 일정을 기준으로</b> 할지 고르고, 그 다음 <b>언제 할지</b> 골라요. 지난 일시로는 만들 수 없어요."
+        ? "<b>기준 선생님</b>을 먼저 고르고 <b>언제 할지</b> 골라요. 지난 일시는 안 돼요."
         : "먼저 <b>언제 할지</b> 골라요. 내 주간 일정에서 빈 시간을 확인하고 고르면 돼요. 지난 일시로는 만들 수 없어요."}</p>
       ${tPickHtml}
       ${calOn(r) ? calMonthHtml({ fn: "cc", sel, count: (d) => onDay(d).filter((x) => x.date === d).length, dots: (d) => { const ss = onDay(d); return [...(ss.length ? ["av"] : []), ...(ss.some((x) => slotOverlaps(x).length) ? ["ov"] : []), ...(ss.some(slotNeedsReport) ? ["rp"] : [])]; },
@@ -11129,6 +11136,7 @@
     cTab(k) { history.replaceState(null, "", k === "manage" ? "#/c/classes/manage" : "#/c/classes"); render(); },
     // v2.11: 회원 예약 캘린더 — 날짜 선택·주 이동·월 이동
     mbDay(d) { mBookSel = d; render(); },
+    mbToArr() { const el = document.getElementById("mb-arr"); if (el) el.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); },
     mbWeek(delta) { // v2.71 D2: 주 이동 후 선택일 = 그 주의 «수업 있는 첫날»(없으면 월요일, 이번 주면 오늘) — 일요일이 잡혀 제목이 다음 달로 바뀌던 문제
       const wk = addDays(mbWeekStart(mBookSel || DB.TODAY), delta * 7);
       const days = Array.from({ length: 7 }, (_, i) => addDays(wk, i));
