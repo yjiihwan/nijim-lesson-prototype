@@ -2474,7 +2474,8 @@
     function frame(now) {
       if (stopped) return;
       // v2.83 [ui-motion-smooth-v1]: 창을 만드는 무거운 첫 그리기 시간까지 한 걸음에 넣으면 첫 프레임에 280px 이 튀었다(실측) — 첫 걸음은 한 프레임 길이로
-      const dt = first ? 1 / 60 : Math.min((now - last) / 1000, 1 / 30);
+      // v2.85: 첫 걸음을 1/60 로 박아 두면 120Hz 화면(아이폰 프로모션)에선 닫힘 첫 프레임만 두 배로 튀었다(실측 103px→56px) — 실제 지난 시간, 최대 1/60
+      const dt = first ? Math.min(Math.max((now - last) / 1000, 1 / 240), 1 / 60) : Math.min((now - last) / 1000, 1 / 30);
       first = false;
       last = now;
       v += (-w0 * w0 * (x - target) - 2 * ratio * w0 * v) * dt;
@@ -8132,13 +8133,12 @@
       st.cat = id;
       // 뒤 화면(칸·기록)을 먼저 바꾸고 다음 프레임에 닫기 시작 — 같은 프레임에 무거운 다시 그리기와 겹치면 닫힘 첫걸음이 튄다(녹화 실측)
       if (changed) {
-        // 위 칸 높이가 바뀌면(이름 두 줄 등) 브라우저 스크롤 자동 보정이 뒤 화면을 밀어 올린다(실측 21px) — 바꾸는 동안 끄고 원래 위치로
-        const de = document.documentElement, y0 = window.scrollY;
+        // 위 칸 높이가 바뀌면(이름 두 줄 등) 브라우저 스크롤 자동 보정이 뒤 화면을 밀어 올린다(실측 21px) — 바꾸는 동안 끈다(내용이 짧아 그 위치를 못 담으면 브라우저가 끝까지만 올림)
+        const de = document.documentElement;
         de.style.overflowAnchor = "none";
         const pick = document.getElementById("mh-pick");
         if (pick) pick.outerHTML = mhPickHtml(mhMine());
         fltRefresh("m-hist");
-        if (window.scrollY !== y0) window.scrollTo(0, y0);
         setTimeout(() => { de.style.overflowAnchor = ""; }, 700);
         if (sheetCtl) sheetCtl.wrap.style.pointerEvents = "none"; // 닫히기 전 한 프레임 사이 두 번 누름 막기
         requestAnimationFrame(() => closeModal());
