@@ -8132,9 +8132,14 @@
       st.cat = id;
       // 뒤 화면(칸·기록)을 먼저 바꾸고 다음 프레임에 닫기 시작 — 같은 프레임에 무거운 다시 그리기와 겹치면 닫힘 첫걸음이 튄다(녹화 실측)
       if (changed) {
+        // 위 칸 높이가 바뀌면(이름 두 줄 등) 브라우저 스크롤 자동 보정이 뒤 화면을 밀어 올린다(실측 21px) — 바꾸는 동안 끄고 원래 위치로
+        const de = document.documentElement, y0 = window.scrollY;
+        de.style.overflowAnchor = "none";
         const pick = document.getElementById("mh-pick");
         if (pick) pick.outerHTML = mhPickHtml(mhMine());
         fltRefresh("m-hist");
+        if (window.scrollY !== y0) window.scrollTo(0, y0);
+        setTimeout(() => { de.style.overflowAnchor = ""; }, 700);
         if (sheetCtl) sheetCtl.wrap.style.pointerEvents = "none"; // 닫히기 전 한 프레임 사이 두 번 누름 막기
         requestAnimationFrame(() => closeModal());
       } else closeModal();
