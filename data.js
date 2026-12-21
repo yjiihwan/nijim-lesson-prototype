@@ -1054,6 +1054,14 @@ window.DB = {
     const tid = i % 40 === 3 ? "t1" : (PT[i % PT.length] || { id: "t1" }).id;
     row(p, tid, buy(p), endOf(p));
   });
+  // 장면 ⑤ 담당이 없는 1:1 멤버십으로 들어와 있는 «수업 요청» — 선생님이 «좋아요»를 눌러도 막히고 요청은 대기로 남는다
+  //   (D안 전에 들어온 요청·담당이 빠진 뒤 남은 요청과 같은 상태)
+  const na = D.passes.find((p) => p.kind === "private" && (p.centerId || "ct1") === "ct1" && !expired(p) && p.remaining > 0
+    && p.id !== "ps_sub1" && !D.assigns.some((a) => a.passId === p.id) && !D.passes.some((q) => q !== p && q.memberId === p.memberId && q.kind === "private"));
+  const c2 = D.classes.find((c) => c.id === "c2");
+  if (na && c2 && c2.eligibility === "list" && !(c2.memberIds || []).includes(na.memberId)) (c2.memberIds = c2.memberIds || []).push(na.memberId);
+  if (na) D.negos.push({ id: "ar_na1", initiator: "member", kind: "request", classId: "c2", teacherId: "t1", memberId: na.memberId, passId: na.id,
+    date: "2026-08-24", time: "07:00", status: "pending", note: "담당 정해지기 전에 보낸 요청이에요", at: "2026-08-16 22:10" });
 })();
 
 // ── v2.50: 기준일 하드코딩 제거 — 로드 시 전체 시드를 «실제 오늘» 기준으로 시프트 ──

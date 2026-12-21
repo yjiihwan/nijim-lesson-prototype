@@ -649,8 +649,12 @@
     (DB.assigns = DB.assigns || []).push(row);
     DB._asgRev = (DB._asgRev || 0) + 1;
     const prevName = cur ? (teacher(cur.teacherId) || {}).name || "" : "";
+    // 잡힌 예약 안내는 부른 쪽이 넘긴 건수(moveN)·남긴 건수(stayN)로만 쓴다 — 모르면 쓰지 않는다(넘기기 동의 요청과 어긋나지 않게)
+    const mvN = o.moveN || 0, stN = o.stayN || 0;
+    const bkLine = !cur ? "" : (mvN ? ` 잡힌 예약 ${mvN}건은 새 선생님이 진행해도 될지 «확인이 필요한 일»에서 여쭤볼게요 — 좋다고 하면 ${esc(t.name)} 선생님이 진행하고, 동의하지 않으면 그 예약은 취소돼요(횟수 차감 없음).` : "")
+      + (stN ? ` ${mvN ? "나머지 " : "이미 잡힌 "}예약 ${stN}건은 ${esc(prevName)} 선생님이 그대로 진행해요.` : "");
     alertPush(p.memberId, "assign", cur ? "담당 선생님이 바뀌었어요" : "담당 선생님이 정해졌어요",
-      cur ? `<b>${esc(p.name)}</b> 담당 선생님이 <b>${esc(t.name)} 선생님</b>으로 바뀌었어요. (기존 ${esc(prevName)} 선생님) 이미 잡힌 수업은 그대로 진행돼요.`
+      cur ? `<b>${esc(p.name)}</b> 담당 선생님이 <b>${esc(t.name)} 선생님</b>으로 바뀌었어요. (기존 ${esc(prevName)} 선생님)${bkLine}`
         : `<b>${esc(p.name)}</b> 담당은 <b>${esc(t.name)} 선생님</b>이에요. 이제 1:1 레슨을 예약할 수 있어요.`, { passId: p.id });
     audit(cur ? "assign_change" : "assign_set", `${esc(memberName(p.memberId))} · ${esc(p.name)} 담당 ${cur ? `${esc(prevName)} → ` : ""}${esc(t.name)}`,
       { passId: p.id, from: cur ? cur.teacherId : null, to: tid, by: row.byName });
@@ -4014,6 +4018,13 @@
   }
   const mhMine = () => DB.passes.filter((p) => p.memberId === DB.me.member);
 
+  // 알림 본문은 alertPush 규약대로 «이미 조립된 HTML»(자유 입력은 esc 통과)이다 — 통째 esc 하면 <b> 가 글자로 보인다.
+  // 굵게·줄바꿈만 살리고 나머지 꺾쇠는 글자로 돌린다(이미 들어간 &amp; 같은 글자 표기는 그대로 둬 두 번 바뀌지 않게).
+  function alertBodyHtml(body) {
+    const keep = [];
+    const t = String(body == null ? "" : body).replace(/<\s*(\/?)\s*(b|strong|br)\b[^>]*>/gi, (m, sl, tag) => { keep.push(`<${sl}${tag.toLowerCase()}>`); return `\u0000${keep.length - 1}\u0000`; });
+    return t.replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\u0000(\d+)\u0000/g, (m, i) => keep[+i]);
+  }
   // v2.64 §3: 회원 «알림» — 센터가 반복 일정을 바꾸면 여기에 레코드가 남는다. 통보 전용이라 답할 버튼이 없다.
   function vMAlerts() {
     const list = myAlerts();
@@ -4024,7 +4035,7 @@
       ${list.length ? `<div class="card flat"><ul class="alert-list">${list.map((a) => `
         <li class="${unseen.has(a.id) ? "new" : ""}"><span class="al-ic">${IC[ALERT_IC[a.kind] || "bell"]}</span>
           <span class="grow"><b>${esc(a.title)}</b>
-          <div class="muted small mt4">${esc(a.body)}</div>
+          <div class="muted small mt4">${alertBodyHtml(a.body)}</div>
           <div class="muted small mt4">${esc(a.at)}</div></span></li>`).join("")}</ul></div>`
         : `<div class="card flat mb-empty"><div class="em">${IC.bell}</div><p class="muted mt8">아직 받은 알림이 없어요.</p></div>`}
       <a class="btn ghost mt8" href="#/m/book/mine">내 예약 보기</a>`, { back: true });
@@ -8601,7 +8612,9 @@
       // 잡힌 예약 넘기기 — 기존 «담당 넘기기» 규칙(1:1 회원 동의, 무응답이면 그 수업 자동 취소·횟수 안 깎임)을 회차마다 그대로 탄다
       const moving = asgUI.move && prevTid ? futureBookingsOfPass(p).filter((b) => { const s = slot(b.slotId); const c = s && cls(s.classId);
         return c && c.kind === "private" && slotTeacher(s) === prevTid && b.status === "booked" && !tchPendingOfSlot(s.id); }) : [];
-      const res = assignSet(p, asgUI.pick, { byName: "엔짐 개봉점 사장님" });
+      const stayN = prevTid ? futureBookingsOfPass(p).filter((b) => { const s = slot(b.slotId); const c = s && cls(s.classId);
+        return c && c.kind === "private" && slotTeacher(s) === prevTid && b.status === "booked" && !moving.includes(b); }).length : 0;
+      const res = assignSet(p, asgUI.pick, { byName: "엔짐 개봉점 사장님", moveN: moving.length, stayN });
       if (!res.ok) { toast(res.msg); return; }
       moving.forEach((b) => { const s = slot(b.slotId); const c = cls(s.classId);
         DB.negos.push({ id: nid("tc"), initiator: "center", kind: "teacher_change", subKind: "sub", classId: c.id, slotId: s.id, bookingId: b.id, memberId: b.memberId,
