@@ -1457,6 +1457,22 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .role-c .cg-ch:disabled { font-size: var(--fs-body); } /* 일 보기 머리의 선생님 이름 */
 .role-c .cb-legend { align-items: center; }
 .role-c .cb-legend > span:not(:has(i)) { font-size: var(--fs-body); line-height: var(--lh-body, 1.5); word-break: keep-all; } /* «칸을 누르면 수업 상세» 안내문 */
+/* v2.92: 이름·날짜·시각·횟수·안내 문장은 작은 단계(12·14)에 두지 않고 본문으로 — 14는 항목 이름, 12는 상태 배지·요일·범례만 */
+.role-c :is(.dv-h, .dv-none, .demo-cap, .se-row .se-k, .cs-sum .k, .mh-grp, .muted.small b, .cg-hours span, .cb-day .cnt, .sp-tab i, .cc-basis, .badge.say) { font-size: var(--fs-body); }
+.shell.role-c .sec-title .small { font-size: var(--fs-body); }
+.role-c .sp-tabs { gap: 2px; padding: 3px; }
+.role-c .badge.say { white-space: normal; border-radius: 14px; padding: 3px 10px; line-height: var(--lh-body); word-break: keep-all; }
+.role-c .cb-day .cnt { height: auto; line-height: 1.25; font-weight: var(--fw-text); }
+.role-c .mb-dots .pd { margin: 0; }
+.role-c .mb-legend .pd { margin-top: 0; } /* 단가 명세(.pd) 여백이 회색 점에 걸려 «1건»에 닿던 것 */
+.role-c .badge + .badge.say { margin-left: 6px; }
+.role-c .mt12 > .badge.say { margin-bottom: 8px; }
+/* 시간표 왼쪽 시각: PC는 칸을 넓혀 한 줄, 휴대폰은 칸 폭 그대로 두고 «오전 / 10시» 두 줄 */
+@media (min-width: 768px) {
+  .role-c .cg-wrap { min-width: calc(76px + var(--lanes) * var(--lane)); }
+  .role-c :is(.cg-colhead, .cg-body) { grid-template-columns: 76px var(--cg-cols); }
+}
+@media (max-width: 767px) { .role-c .cg-hours span { left: 0; white-space: normal; text-align: right; line-height: 1.2; word-break: keep-all; } }
 /* 센터는 PC에서 넓게 쓰므로, 좁은 폭에서만 필요한 줄 정리는 폭 조건을 단다 */
 @media (max-width: 767px) {
   .role-c .asg-dl { grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); }

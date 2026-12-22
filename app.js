@@ -3047,7 +3047,7 @@
   const midMonthHtml = (ym, n) => { const left = monthDaysLeft(ym); const m = Number(ym.slice(5));
     return left > 0 ? `<div class="banner">${icb("cal")}<span>아직 ${m}월이 <b>${left}일</b> 남았어요 — 지금까지 확정된 <b>${n}회</b>만 보내요. 남은 수업은 확정되면 다시 보내면 돼요.</span></div>` : ""; };
   const autoWarnTag = (tid) => { const w = cAutoWarns().find((x) => x.t.id === tid);
-    return w ? ` <span class="badge b-warn">자동 확인 ${w.auto}회 포함</span> <a class="small" href="#/c/confirms" onclick="App.closeModal()" style="font-weight:var(--fw-bold,700)">확인하기 ›</a>` : ""; };
+    return w ? ` <span class="badge b-warn say">자동 확인 ${w.auto}회 포함</span> <a class="small" href="#/c/confirms" onclick="App.closeModal()" style="font-weight:var(--fw-bold,700)">확인하기 ›</a>` : ""; };
   const cAutoWarns = () => (DB.policy.autoConfirmHours > 0
     ? activeTeachers().map((t) => ({ t, ...autoStats(t.id) })).filter((x) => x.total && x.rate >= DB.policy.autoWarnRate) : []);
   // v2.58 QA: 보고 행의 담당 선생님 — 노쇼 행은 teacherId, 일반 행은 회차→수업, 시드 요약 행(둘 다 없음)은 현재 선생님 것으로 본다
@@ -4825,7 +4825,7 @@
         </div>
         <div class="divider"></div>
         ${U.fill === "assign" ? `
-        <div class="field"><label>회원 <span class="badge b-gray">${scopeLabel} · 센터 정책</span>${scoped ? ' <span class="badge b-rose">내 지정범위 적용</span>' : ""}</label>
+        <div class="field"><label>회원 <span class="badge b-gray say">${scopeLabel} · 센터 정책</span>${scoped ? ' <span class="badge b-rose">내 지정범위 적용</span>' : ""}</label>
           ${pickerHtml("qk-member", Object.assign({ multi: true, byPass: true, pool: quickMembers(r), limit: ccLimit }, qkPickScope(r, c)))}
           <div class="hint" id="qk-cap-hint">${qkHintHtml(lim)}</div>
           ${scoped ? `<div class="hint">센터가 설정한 내 «지정 가능 회원 범위»(${tScopeLabel(DB.me.teacher)}) 안의 회원만 보여요.</div>` : ""}</div>
@@ -5147,7 +5147,7 @@
   function linesDetailHtml(elig, held) {
     if (!elig.length && !(held || []).length) return "";
     const groups = unitGroups(elig);
-    return `<details class="pd"><summary>수업별 단가 명세 · ${elig.length}회${groups.length > 1 ? ` <span class="badge b-rose">회당 금액이 ${groups.length}가지예요</span>` : ""}</summary>
+    return `<details class="pd"><summary>수업별 단가 명세 · ${elig.length}회${groups.length > 1 ? ` <span class="badge b-rose say">회당 금액이 ${groups.length}가지예요</span>` : ""}</summary>
       <div class="pd-note">회당 단가는 각 회원이 <b>구매한 시점의 가격</b>(실구매가÷총횟수) 기준이에요 — 같은 상품이라도 등록 시기·할인에 따라 달라요.</div>
       ${groups.map(([u, ls]) => `<div class="pd-group"><div class="pd-ghead">회당 <b>${won(u)}</b> × ${ls.length}회 = <b>${won(u * ls.length)}</b></div>${ls.slice().sort(lineByWhen).map(lineRowHtml).join("")}</div>`).join("")}
       ${(held || []).length ? `<div class="pd-group"><div class="pd-ghead pd-held">이의 확인 중 ${held.length}건 — 집계·전송에서 빠져요</div>${held.slice().sort(lineByWhen).map(lineRowHtml).join("")}</div>` : ""}
@@ -5331,7 +5331,7 @@
           items: cProducts().map((p) => { const pcs = prodClasses(p); return { txt: `${esc(p.name)} ${p.kind === "private" ? "개인" : "그룹"} ${p.sessions}회 ${pcs.map((c) => c.title).join(" ")}`, date: null,
             html: `<div class="card${pcs.length ? "" : " prod-unlinked"}"><div class="row"><span class="grow"><b>${esc(p.name)}</b>
               <div class="muted small mt4">${p.kind === "private" ? "개인" : "그룹"} · ${p.sessions}회 · ${p.validityDays ? p.validityDays + "일" : "기간 제한 없음"} · ${billingLabel(p)} · ${shareLabel(p)}</div>
-              <div class="muted small mt4">${pcs.length ? `들을 수 있는 수업: <b>${pcs.map((c) => esc(c.title)).join(" · ")}</b>` : `<span class="badge b-danger">들을 수 있는 수업 없음</span> <span class="muted small">팔리지만 회원이 예약할 수업이 없어요</span>`}</div>
+              <div class="muted small mt4">${pcs.length ? `들을 수 있는 수업: <b>${pcs.map((c) => esc(c.title)).join(" · ")}</b>` : `<span class="badge b-danger say">들을 수 있는 수업 없음</span> <span class="muted small">팔리지만 회원이 예약할 수업이 없어요</span>`}</div>
               <button type="button" class="btn sm ghost mt8" onclick="App.prodLinkAsk('${p.id}')">${pcs.length ? "들을 수 있는 수업 바꾸기" : "들을 수 있는 수업 고르기"}</button></span>
               <span style="text-align:right"><b>${won(p.salePrice != null && p.salePrice < p.price ? p.salePrice : p.price)}</b>${p.salePrice != null && p.salePrice < p.price ? `<div class="muted small"><s>${won(p.price)}</s> 이벤트 할인가</div>` : ""}</span></div></div>` }; }) }] })}
       </div><div>
@@ -5439,7 +5439,7 @@
       return `<div class="slot tapable" role="button" tabindex="0" onclick="location.hash='#/c/pass/${p.id}'">
         <span class="grow"><span class="t">${esc(memberName(p.memberId))} · ${esc(p.name)}</span>
           <div class="muted small mt4">잔여 ${p.remaining}회 / 총 ${p.total}회 · 회당 ${won(p.unitPrice)} · ${p.expiresAt ? `${dlabel(p.expiresAt)}까지` : "기간 제한 없음"}</div>
-          <div class="mt4">${passStBadge(p)}${fz ? `<span class="badge b-gray">${esc(FREEZE_REASON[fz.reason] || fz.reason)} · ${dlabel(fz.from)}부터</span>` : ""}${rfs.length ? `<span class="badge b-blue">환불 ${rfs.length}건</span>` : ""}${(p.payments || []).length > 1 ? `<span class="badge b-gray">분할결제</span>` : ""}</div></span>
+          <div class="mt4">${passStBadge(p)}${fz ? `<span class="badge b-gray say">${esc(FREEZE_REASON[fz.reason] || fz.reason)} · ${dlabel(fz.from)}부터</span>` : ""}${rfs.length ? `<span class="badge b-blue say">환불 ${rfs.length}건</span>` : ""}${(p.payments || []).length > 1 ? `<span class="badge b-gray">분할결제</span>` : ""}</div></span>
         <span class="chev" aria-hidden="true">›</span></div>`;
     };
     const frozenN = all.filter(isFrozen).length;
@@ -6057,7 +6057,7 @@
       <div class="sec-title">횟수 기록</div>
       <div class="card flat">${led.length ? led.map((x) => `<div class="slot"><span class="grow"><b>${ledgerLabel(x)}</b>
         <div class="muted small">${t12text(x.at)}${x.detail ? ` · ${t12text(esc(typeof x.detail === "string" ? x.detail : JSON.stringify(x.detail)))}` : ""}</div></span>
-        <span class="badge ${x.delta > 0 ? "b-green" : "b-gray"}">${x.delta > 0 ? "+" : ""}${x.delta}회</span></div>`).join("") : `<p class="muted">횟수 기록이 없어요.</p>`}</div>
+        <span class="badge say ${x.delta > 0 ? "b-green" : "b-gray"}">${x.delta > 0 ? "+" : ""}${x.delta}회</span></div>`).join("") : `<p class="muted">횟수 기록이 없어요.</p>`}</div>
       <p class="muted small">잔여 수업은 기록 합계와 항상 같아요 — 환불도 이 기록 한 줄로만 들어가요.</p>
 
       ${aus.length ? `<div class="sec-title">처리 기록 (감사 로그)</div>
@@ -7048,14 +7048,14 @@
   function sallyStatusHtml() {
     const st = sallyState();
     if (sallyLinked()) return `<span class="badge b-green">샐리 연결됨</span> <span class="muted small">${st.linkedAt ? `${st.linkedAt}부터 · ` : ""}니짐 운영팀이 연결했어요</span>`;
-    if (sallyRequested()) return `<span class="badge b-blue">연결 요청 보냄 · 운영팀 확인 중</span> <span class="muted small">${st.requestedAt} 요청 · 보통 1~2 영업일 안에 «연결됨»으로 바뀌어요</span>
+    if (sallyRequested()) return `<span class="badge b-blue say">연결 요청 보냄 · 운영팀 확인 중</span> <span class="muted small">${st.requestedAt} 요청 · 보통 1~2 영업일 안에 «연결됨»으로 바뀌어요</span>
       <div class="demo-box" style="flex-basis:100%"><span class="demo-cap">시뮬레이션 — 실서비스에선 니짐 운영팀이 처리해요</span><button type="button" class="btn sm demo" onclick="App.sallyLinkSim()">${ici("fwd")}운영팀이 연결 완료</button></div>`;
     return `<span class="badge b-warn">아직 연결 안 됨</span> <button type="button" class="btn sm primary" onclick="App.sallyLinkAsk()">연결 요청 보내기</button>`;
   }
   function sallyIntroHtml() {
     const pref = sallyPref();
     if (pref === "hidden") return "";
-    if (pref === "folded") return `<div class="card flat sally-min"><span class="grow">${sallyLinked() ? `<span class="badge b-green">샐리 연결됨</span>` : sallyRequested() ? `<span class="badge b-blue">연결 요청 보냄</span>` : `<span class="badge b-warn">샐리 연결 안 됨</span>`} <b>샐리</b> = 선생님 급여를 계산해 주는 프로그램 · 여기서 확정된 수업 횟수를 보내면 급여명세가 만들어져요</span>
+    if (pref === "folded") return `<div class="card flat sally-min"><span class="grow">${sallyLinked() ? `<span class="badge b-green">샐리 연결됨</span>` : sallyRequested() ? `<span class="badge b-blue say">연결 요청 보냄</span>` : `<span class="badge b-warn">샐리 연결 안 됨</span>`} <b>샐리</b> = 선생님 급여를 계산해 주는 프로그램 · 여기서 확정된 수업 횟수를 보내면 급여명세가 만들어져요</span>
       <button type="button" class="btn sm ghost" onclick="App.sallyIntro('open')">자세히</button></div>`;
     return `<div class="card sally-intro">
       <div class="row"><span class="grow"><b>샐리가 뭔가요? — 처음 보시는 분을 위한 안내</b></span><button type="button" class="btn sm ghost" onclick="App.sallyIntro('folded')">접기</button></div>
@@ -7225,7 +7225,7 @@
         ${rewardOn() && x.ns.length ? `<div class="banner mt12" style="margin-bottom:0">${icb("gift")}<span>결석(노쇼) 보상 <b>${x.ns.length}건 · +${won(x.nsAmt)}</b> (${x.ns.every((r) => r.rewardPushed) ? "보낸 금액 기준" : DB.policy.noshowRewardPrice === "custom" ? customPriceLabel() : "정상 단가"}) — ${DB.policy.noshowRewardPush === "auto" ? `샐리로 자동 전송${x.ns.some((r) => r.rewardPushed) ? ` · 전송 완료 ${x.ns.filter((r) => r.rewardPushed).length}건` : ""}` : "샐리에서 수동 체크로 지급"}${x.nsZero ? ` · 보상액 0원 ${x.nsZero}건은 집계·전송에서 빠졌어요` : ""}</span></div>`
           : rewardOn() && x.nsZero ? `<div class="card flat mt12" style="margin-bottom:0"><div class="muted small">결석(노쇼) ${x.nsZero}건은 보상액이 0원이라 집계·전송에서 빠졌어요 — 단가 설정을 확인해 주세요.</div></div>` : ""}
         <div class="mt12">
-          ${x.pushed.length ? `<span class="badge b-green">급여 계산에 보낸 ${x.pushed.length}회 · ${pushLabel(x.t.id, x.pushed[x.pushed.length - 1].pushId, ym)}</span> ` : ""}
+          ${x.pushed.length ? `<span class="badge b-green say">급여 계산에 보낸 ${x.pushed.length}회 · ${pushLabel(x.t.id, x.pushed[x.pushed.length - 1].pushId, ym)}</span> ` : ""}
           ${x.unpushed.length || x.nsUnpushed.length || x.adjUnpushed.length ? `<button class="btn sm primary" onclick="App.sallyPush('${x.t.id}')"${sallyLinked() ? "" : " disabled title=\"샐리 연결이 필요해요\""}>${(() => {
             const parts = [];
             if (x.unpushed.length) parts.push(`${x.unpushed.length}회`);
