@@ -7966,7 +7966,8 @@
 
   // ── 센터: 수업 › 예약 현황 [일 | 주 | 월] ──
   let ccView = null; // null = 주(기본)
-  const CG_HOUR_PX = 64;
+  const CG_HOUR_PX = 64; // 1시간 높이의 최솟값 — 실제 높이는 cgFit()이 --cg-h 로 정한다
+  const cgY = (h) => `calc(var(--cg-h, ${CG_HOUR_PX}px) * ${h})`;
   const CG_TONES = 5; // 선생님별 옅은 바탕 5가지 — 사방 같은 얇은 테두리만(한쪽 색 띠 없음)
   const cgTone = (tid) => Math.max(0, DB.teachers.findIndex((t) => t.id === tid)) % CG_TONES;
   const cgMin = (t) => { const [h, mi] = String(t || "0:0").split(":").map(Number); return h * 60 + mi; };
@@ -8010,15 +8011,16 @@
     let h0 = 7, h1 = 21;
     inView.forEach((s) => { const st = cgMin(s.time); h0 = Math.min(h0, Math.floor(st / 60)); h1 = Math.max(h1, Math.ceil(Math.min(MIN_PER_DAY, st + ((cls(s.classId) || {}).duration || DEFAULT_DURATION_MIN)) / 60)); });
     cgH0 = h0;
-    const H = (h1 - h0) * CG_HOUR_PX;
+    // 겹친 수업이 있는 날은 칸을 그만큼 넓게 — 나란히 놓인 두 수업도 글자가 잘리지 않는다
+    const lanes = cols.map((c) => Math.max(1, ...cgLanes(c.list).map((x) => (view === "week" ? Math.min(2, x.n) : x.n))));
     const hours = Array.from({ length: h1 - h0 }, (_, i) => h0 + i);
     const blk = (x) => {
       const s = x.s; const c = cls(s.classId) || { title: "(삭제된 수업)", capacity: 0 };
       const off = s.status === "canceled"; const ended = !off && (s.status === "done" || isPast(s));
-      const top = ((x.st - h0 * 60) / 60) * CG_HOUR_PX; const h = Math.max(22, ((x.en - x.st) / 60) * CG_HOUR_PX - 2);
+      const len = (x.en - x.st) / 60; const h = Math.max(22, len * CG_HOUR_PX - 2);
       const n = seatCount(s.id);
       return `<button type="button" class="cg-blk tone${cgTone(slotTeacher(s))}${off ? " off" : ""}${ended ? " past" : ""}${slotNeedsReport(s) ? " rp" : ""}${h < 44 ? " short" : ""}"
-        style="top:${top}px;height:${h}px;left:calc(${(x.lane / x.n) * 100}% + 2px);width:calc(${100 / x.n}% - 4px)"
+        data-len="${len}" style="top:${cgY((x.st - h0 * 60) / 60)};height:calc(${cgY(len)} - 2px);left:calc(${(x.lane / x.n) * 100}% + 1.5px);width:calc(${100 / x.n}% - 3px)"
         onclick="location.hash='#/c/slot/${s.id}'" aria-label="${esc(calLabel(s.date))} ${t12(s.time)} ${esc(c.title)} ${esc(tName(slotTeacher(s)))} 선생님">
         <span class="cg-tm">${t12(s.time)}${off || ended || slotNeedsReport(s) ? ` ${slotStateBadge(s)}` : ""}</span><span class="cg-t">${esc(c.title)}</span>
         <span class="cg-s">${isSub(s) ? `<span class="badge b-rose">대강</span> ` : ""}${view === "day" ? "" : `${esc(tName(slotTeacher(s)))}${off ? "" : " · "}`}${off ? "" : `${n}/${c.capacity}명`}${s.recurId ? " 🔁" : ""}</span></button>`;
@@ -8036,12 +8038,12 @@
           ${days.includes(DB.TODAY) ? "" : `<button type="button" class="lc-today" onclick="App.cbDay('${DB.TODAY}')">오늘로</button>`}
           <span class="cg-sum muted small">수업 ${inView.filter((s) => s.status !== "canceled").length}건${inView.some((s) => s.status === "canceled") ? ` · 쉬어요·취소 ${inView.filter((s) => s.status === "canceled").length}건` : ""}</span>
         </div>
-        ${cols.length ? `<div class="cg-scroll"><div class="cg-wrap" style="--cols:${cols.length}">
+        ${cols.length ? `<div class="cg-scroll"><div class="cg-wrap" style="--lanes:${lanes.reduce((a, n) => a + n, 0)};--cg-cols:${lanes.map((n) => `minmax(calc(var(--lane) * ${n}), ${n}fr)`).join(" ")}">
           <div class="cg-colhead"><span></span>${cols.map((c) => `<button type="button" class="cg-ch${c.d === DB.TODAY ? " today" : ""}${c.d && c.d === sel && view === "week" ? " on" : ""}" ${c.d ? `onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 일 보기"` : "disabled"}>${c.head}</button>`).join("")}</div>
-          <div class="cg-body" style="height:${H}px">
-            <div class="cg-hours">${hours.map((h) => `<span style="top:${(h - h0) * CG_HOUR_PX}px">${t12(`${String(h).padStart(2, "0")}:00`).replace(":00", "시")}</span>`).join("")}</div>
-            ${cols.map((c) => `<div class="cg-col${c.d === DB.TODAY ? " today" : ""}">${hours.map((h) => `<i class="cg-line" style="top:${(h - h0) * CG_HOUR_PX}px"></i>`).join("")}
-              ${(c.d === DB.TODAY || (view === "day" && sel === DB.TODAY)) && nowMin >= h0 * 60 && nowMin <= h1 * 60 ? `<i class="cg-now" style="top:${((nowMin - h0 * 60) / 60) * CG_HOUR_PX}px"></i>` : ""}
+          <div class="cg-body" style="height:${cgY(h1 - h0)}">
+            <div class="cg-hours">${hours.map((h) => `<span style="top:${cgY(h - h0)}">${t12(`${String(h).padStart(2, "0")}:00`).replace(":00", "시")}</span>`).join("")}</div>
+            ${cols.map((c) => `<div class="cg-col${c.d === DB.TODAY ? " today" : ""}">${hours.map((h) => `<i class="cg-line" style="top:${cgY(h - h0)}"></i>`).join("")}
+              ${(c.d === DB.TODAY || (view === "day" && sel === DB.TODAY)) && nowMin >= h0 * 60 && nowMin <= h1 * 60 ? `<i class="cg-now" style="top:${cgY((nowMin - h0 * 60) / 60)}"></i>` : ""}
               ${cgColHtml(c, view, blk)}</div>`).join("")}
           </div></div></div>`
         : calEmpty(view === "day" ? "이 날은 수업이 없어요." : "이 주에는 수업이 없어요.", nearestDate(cbSlots().map((s) => s.date), sel), "cb")}
@@ -8059,10 +8061,21 @@
       const first = gr.filter((x) => x.lane === 0).map((x) => blk(Object.assign({}, x, { n: 2 }))).join("");
       const rest = gr.filter((x) => x.lane > 0);
       const st = Math.min(...rest.map((x) => x.st));
-      return `${first}<button type="button" class="cg-more" style="top:${((st - cgH0 * 60) / 60) * CG_HOUR_PX}px" onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 겹친 수업 ${rest.length}건 더 — 그날 선생님별 보기">+${rest.length}<span>더 보기</span></button>`;
+      return `${first}<button type="button" class="cg-more" style="top:${cgY((st - cgH0 * 60) / 60)}" onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 겹친 수업 ${rest.length}건 더 — 그날 선생님별 보기">+${rest.length}<span>더 보기</span></button>`;
     }).join("");
   }
   let cgH0 = 7;
+  // v2.91: 시간표 칸 안 글자가 16px이 되면서 «1시간 = 64px» 고정으론 글자가 칸 밖으로 잘린다 —
+  // 그린 뒤 가장 빽빽한 칸이 다 들어가는 «1시간 높이»를 재서 표 전체에 똑같이 쓴다(시각 비례는 그대로).
+  function cgFit() {
+    const body = $app.querySelector(".cg-body");
+    if (!body) return;
+    const bs = [...body.querySelectorAll(".cg-blk")];
+    bs.forEach((b) => { b.dataset.h = b.style.height; b.style.height = "auto"; });
+    const px = Math.max(CG_HOUR_PX, ...bs.map((b) => (b.offsetHeight + 2) / Number(b.dataset.len)));
+    bs.forEach((b) => { b.style.height = b.dataset.h; });
+    body.style.setProperty("--cg-h", `${Math.ceil(px)}px`);
+  }
   function cCalTab() {
     const view = ccView || "week";
     return `<div class="cg-top">${cgViewSegHtml(view)}</div>${view === "month" ? cBookingsBody() : cGridBody()}`;
@@ -11410,6 +11423,7 @@
     $app.classList.toggle("role-c", roleSeg === "c");
     $app.innerHTML = body != null ? body : vLanding();
     keepToasts.forEach((el) => $app.appendChild(el));
+    cgFit();
     // 같은 화면 내 상태 갱신(토글·커밋)은 스크롤 유지 — 화면 이동 시에만 최상단으로
     window.scrollTo(0, h !== lastHash ? 0 : prevY);
     const tlEl = $app.querySelector(".cc-tl-card[data-anchor]");
@@ -11450,6 +11464,8 @@
     const hd = document.querySelector(".hd");
     if (hd) hd.classList.toggle("scrolled", window.scrollY > 4);
   }, { passive: true });
+  window.addEventListener("resize", cgFit);
+  if (document.fonts) document.fonts.addEventListener("loadingdone", cgFit);
   window.addEventListener("hashchange", () => {
     document.querySelectorAll(".toast").forEach((el) => { if (Date.now() - Number(el.dataset.at || 0) > 400) el.remove(); }); // v2.71 D1
     closeModal(true); render(); });
