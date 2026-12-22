@@ -1501,3 +1501,48 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .role-m .btn + .todo-title.sm { margin-top: 24px; }
 .role-m .badge.say { white-space: normal; border-radius: 14px; padding: 3px 10px; line-height: var(--lh-body); word-break: keep-all; }
 .role-m .badge + .badge.say { margin-left: 6px; }
+
+/* ══ v2.95 센터 주 시간표·정산·이의 화면 + 선생님 화면에 남은 작은 글자를 센터와 같게 ══ */
+.role-t :is(.dv-h, .dv-none, .demo-cap, .se-row .se-k, .mh-grp, .sp-tab i, .ctr-tag.full, .badge.say) { font-size: var(--fs-body); }
+.shell.role-t .sec-title .small { font-size: var(--fs-body); }
+.role-t .sp-tabs { gap: 2px; padding: 3px; }
+.role-t .badge.say { white-space: normal; border-radius: 14px; padding: 3px 10px; line-height: var(--lh-body); word-break: keep-all; }
+.role-t .badge + .badge.say { margin-left: 6px; }
+/* 정산: 전체 합계(22/800)가 먼저, 선생님별 금액은 한 단계 아래 */
+.cs-per { font-size: var(--fs-title, 18px); font-weight: var(--fw-bold, 700); line-height: var(--lh-title, 1.3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* 지금 시각: 빨간 줄은 수업 칸 «뒤»로 지나가 글자를 가리지 않고, 왼쪽 시각 표시와 점으로 어디인지 보인다 */
+.cg-now { z-index: auto; }
+.cg-now::before { display: none; }
+.cg-now::after { content: ""; position: absolute; z-index: 4; left: -4px; top: -5px; width: 8px; height: 8px; border-radius: 50%; background: var(--cta); }
+.cg-nowl { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--cta); opacity: .3; }
+.cg-hours .cg-nowt { position: absolute; z-index: 1; right: 4px; transform: translateY(-50%); padding: 0 5px; border-radius: 8px; background: var(--cta); color: var(--text-on-brand); font-size: var(--fs-body, 12px); font-weight: var(--fw-bold, 700); line-height: 22px; font-variant-numeric: tabular-nums; }
+/* 지난 수업은 칸째 비치게 하지 않고(뒤의 빨간 줄이 비친다) 같은 옅기를 바탕·글자에 나눠 준다 */
+.cg-blk.past:not(.rp) { opacity: 1; background-image: linear-gradient(rgba(255,255,255,.38), rgba(255,255,255,.38)); }
+.cg-blk.past:not(.rp) > * { opacity: .62; }
+.cg-blk .cg-rc { font-style: normal; font-size: var(--fs-tag, 12px); margin-left: 3px; vertical-align: 1px; }
+.cg-body.wk .cg-blk .cg-tm { white-space: nowrap; }
+.cg-body.wk .cg-blk, .cg-body.wk .cg-more { left: 1.5px; width: calc(100% - 3px); }
+.cg-body.wk .cg-blk { gap: 0; padding: 4px 3px 4px 5px; justify-content: flex-start; }
+.cg-body.wk .cg-blk :is(.cg-t, .cg-tm) { word-break: keep-all; }
+.cg-body.wk .cg-blk .cg-s > span { white-space: nowrap; }
+.cg-body.wk .cg-more { min-height: 44px; font-size: var(--fs-body); font-weight: var(--fw-bold); }
+.mb-legend i:is(.lg-past, .lg-rp) { width: 10px; height: 10px; vertical-align: -1px; border-radius: 3px; background: var(--surface); }
+.mb-legend i.lg-past { background: var(--surface-sunken); border: 1px solid var(--border-strong); opacity: .7; }
+.mb-legend i.lg-rp { border: 2px solid var(--warning); }
+@media (min-width: 768px) { .role-c .cg-wrap:has(> .cg-body.wk) { --lane: 109px; } }
+/* 버튼: 괄호 설명은 통째로 아랫줄 — 줄 끝에서 «·»부터 꺾이지 않는다 */
+.btn .b-sub { white-space: nowrap; }
+@media (max-width: 767px) {
+  .role-c .rf-row { flex-wrap: wrap; }
+  .role-c .rf-row > .btn { flex: 1 1 0; }
+  .role-c .rf-row > .btn:has(> .b-sub) { order: 1; flex: 1 1 100%; } /* 셋이 한 줄이면 괄호 안이 세 줄로 꺾인다 → 환불만 아랫줄 */
+  .role-c .btn:has(> .b-sub) { flex-direction: column; padding-inline: 8px; line-height: var(--lh-body); }
+}
+/* 갈래 칩 한 줄 */
+.role-c .flt-cats.tight { gap: 4px; }
+.role-c .flt-cats.tight .flt-cat { padding-inline: 7px; gap: 3px; }
+.role-c .flt-cats.stack { flex-wrap: nowrap; }
+.role-c .flt-cats.stack .flt-cat { flex: 1 1 auto; flex-direction: column; justify-content: center; gap: 1px; padding: 5px 4px; border-radius: 16px; }
+/* 크기가 다른 표시가 한 줄에 섞이면 아랫줄과 붙는다 → 줄·칸 간격을 같게 */
+:is(.role-t, .role-c) .mt8:has(> .badge.say) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+:is(.role-t, .role-c) .mt8:has(> .badge.say) > .badge { margin: 0; }

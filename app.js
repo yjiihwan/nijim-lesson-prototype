@@ -2927,7 +2927,7 @@
         <div class="muted small mt4">${p.kind === "change" ? `좋아요를 누르면 예약이 ${dlabel(p.date)} ${t12(p.time)}으로 바뀌어요` : `좋아요를 누르면 ${dlabel(p.date)} ${t12(p.time)}에 예약돼요`}</div>`
       : st === "pending" ? `<div class="mt4"><span class="badge ${sb}">회원 ${sl}</span></div>
         <div class="btn-row"><button class="btn sm ghost" onclick="App.propCancelAsk('${p.id}')">제안 철회</button></div>`
-      : `<div class="mt4">${side === "m" ? `<span class="badge ${mPropBadge(p).badge}">${mPropBadge(p).label}</span> <span class="muted small">${M_PROP_SUB[st] || ""}</span>` : `<span class="badge ${sb}">${T_PROP_ST[st] || sl}</span>${st === "expired" ? ` <span class="muted small">제안한 시간이 지나 자동으로 종료됐어요</span>` : ""}`}${st === "declined" && p.declineReason ? ` <span class="muted small">사유: ${esc(p.declineReason)}</span>` : ""}</div>`}
+      : `<div class="mt4">${side === "m" ? `<span class="badge ${mPropBadge(p).badge}">${mPropBadge(p).label}</span> <span class="muted small">${M_PROP_SUB[st] || ""}</span>` : `<span class="badge ${sb}${T_PROP_ST[st] ? " say" : ""}">${T_PROP_ST[st] || sl}</span>${st === "expired" ? ` <span class="muted small">제안한 시간이 지나 자동으로 종료됐어요</span>` : ""}`}${st === "declined" && p.declineReason ? ` <span class="muted small">사유: ${esc(p.declineReason)}</span>` : ""}</div>`}
     </span></div>`;
   }
 
@@ -4204,7 +4204,7 @@
     const myClassIds = DB.classes.filter((c) => c.teacherId === DB.me.teacher).map((c) => c.id);
     const mine = DB.arranges.filter((a) => myClassIds.includes(a.classId));
     const stRow = (a) => { const st = ARR_ST[negoState(a)] || ARR_ST.declined;
-      return `<div class="mt4"><span class="badge ${st[1]}">${st[0]}</span>${a.declineReason ? ` <span class="muted small">사유: ${esc(a.declineReason)}</span>` : ""}</div>`; };
+      return `<div class="mt4"><span class="badge ${st[1]} say">${st[0]}</span>${a.declineReason ? ` <span class="muted small">사유: ${esc(a.declineReason)}</span>` : ""}</div>`; };
     // 받은 일정 요청 (시간표 없는 수업의 첫 시간 잡기)
     const reqs = mine.filter(isArrReq);
     const reqPend = reqs.filter((a) => negoState(a) === "pending");
@@ -4309,7 +4309,7 @@
       <div class="card"><b>${esc(c.title)}</b>${isSub(s) ? ` <span class="badge b-rose">대강</span>` : ""}
         <div class="muted mt4">${centerTag(classCenter(c))}${dlabel(s.date)}${holiTag(s.date)} ${slotSpanLabel(s)} · ${c.duration}분</div>
         <div class="mt8"><span class="badge ${done ? "b-gray" : "b-green"}">${done ? "종료" : "예정"}</span>
-        <span class="badge ${priv ? "b-rose" : "b-blue"}">${priv ? "개인 1:1" : `그룹 · ${seats.length}/${c.capacity}명`}</span>${w.length ? `<span class="badge b-warn">대기 ${w.length}명</span>` : ""}${ov.length ? `<span class="badge b-danger">시간 겹침 ${ov.length}건</span>` : ""}${recurBadge(s)}</div></div>
+        <span class="badge ${priv ? "b-rose" : "b-blue"}">${priv ? "개인 1:1" : `그룹 · ${seats.length}/${c.capacity}명`}</span>${w.length ? `<span class="badge b-warn">대기 ${w.length}명</span>` : ""}${ov.length ? `<span class="badge b-danger say">시간 겹침 ${ov.length}건</span>` : ""}${recurBadge(s)}</div></div>
       ${recurSlotHtml(s, "t")}
       ${/* v2.77 (형 12-16 «A안ㄱ»): 단발 회차(PT 등)도 «이 회차 쉬기» — 반복 회차와 같은 버튼·같은 창. 대강으로 맡은 회차는 담당 선생님 몫 */ ""}
       ${!recurOf(s) && !subMine && c.teacherId === DB.me.teacher && s.status === "scheduled" && !isPast(s) ? `<div class="card"><div class="btn-row"><button class="btn sm ghost" onclick="App.recurSkipAsk('${s.id}','t')">이 회차 쉬기</button></div>
@@ -5407,7 +5407,7 @@
         <p class="muted mt8">아직 상품이 없어서 판매할 게 없어요.<br>위 «새 상품 만들기»로 첫 상품을 만들면 바로 여기서 회원에게 등록할 수 있어요.</p>
         ${cProducts().length ? "" : `<button class="btn primary mt12" onclick="App.newProductAsk()">첫 상품 만들기</button>`}</div>`}
       <p class="muted small">상품을 바꿔도 이미 판매된 멤버십은 산 때 조건 그대로예요.</p>
-      <button class="btn ghost" onclick="location.hash='#/c/passes'">판매된 멤버십 관리 (환불 · 일시정지 · 결제정보) ›</button>
+      <button class="btn ghost" onclick="location.hash='#/c/passes'">판매된 멤버십 관리 (환불 · 일시정지 · 결제정보)&nbsp;›</button>
       </div></div>`, { back: true });
   }
   // ══════════ v2.65 대강 지정 패널 — 센터 회차 상세 (설계서① 3장 ③④) ══════════
@@ -5624,7 +5624,7 @@
     const endTxt = tab === "done" ? (x.end === "changed" ? `담당 바뀜 → ${esc(asgTeacherLine(p).replace(/ · .*/, ""))}` : ASG_END[x.end] || "끝남") : "";
     return `<div class="card asg-mem">
       <div class="row"><span class="grow"><b>${esc(memberName(p.memberId))}</b> <span class="muted small">· ${esc(p.name)}</span></span>
-        ${fz ? `<span class="badge b-warn">정지 중 ~${dlabel(fz.planTo)}</span>` : tab === "done" ? `<span class="badge b-gray">${endTxt}</span>` : ""}</div>
+        ${fz ? `<span class="badge b-warn say">정지 중 ~${dlabel(fz.planTo)}</span>` : tab === "done" ? `<span class="badge b-gray${x.end === "changed" ? " say" : ""}">${endTxt}</span>` : ""}</div>
       ${showCtr ? `<div class="ctr-line"><span class="ctr-tag full">${esc(centerNameOf(passCenter(p)))}</span></div>` : ""}
       <dl class="asg-dl">
         <div><dt>남은 횟수</dt><dd><b>${p.remaining}</b> / ${p.total}회</dd></div>
@@ -6099,11 +6099,11 @@
 
       <div class="sec-title">처리</div>
       <div class="card">
-        <div class="btn-row">
+        <div class="btn-row rf-row">
           ${passState(p) === "expired" || p.remaining <= 0 ? "" : fz
             ? `<button class="btn primary" onclick="App.freezeEndAsk('${p.id}')">일시정지 해제</button>`
             : `<button class="btn ghost" onclick="App.freezeAsk('${p.id}')">일시정지</button>`}
-          ${p.remaining > 0 && !fz ? `<button class="btn danger-ghost" onclick="App.refundAsk('${p.id}')">환불 (일부 횟수만도 가능)</button>` : ""}
+          ${p.remaining > 0 && !fz ? `<button class="btn danger-ghost" onclick="App.refundAsk('${p.id}')">환불 <span class="b-sub">(일부 횟수만도 가능)</span></button>` : ""}
           <button class="btn ghost" onclick="App.payEditAsk('${p.id}')">결제정보 수정</button>
         </div>
         ${fz ? `<div class="hint">정지 중에는 환불 처리를 막아 뒀어요 — 먼저 정지를 해제한 뒤 환불해 주세요(정지 일수만큼 유효기간이 먼저 정리돼야 계산이 맞아요).</div>` : ""}
@@ -6648,7 +6648,7 @@
         <div class="row"><span class="grow"><b>${esc(c.title)}</b>${c.status === "closed" ? ' <span class="badge b-gray">그만함</span>' : ""}
         <div class="muted small mt4">${centerTag(classCenter(c))}${esc(tName(c.teacherId))} · ${c.scheduleLabel}</div>
         <div class="mt8"><span class="badge ${c.kind === "private" ? "b-rose" : "b-blue"}">${c.kind === "private" ? "개인 1:1" : `그룹 ${c.capacity}명`}</span>
-        <span class="badge b-gray">${eligLabel(c)}</span>
+        <span class="badge b-gray say">${eligLabel(c)}</span>
         <span class="badge ${c.schedule === "fixed" ? "b-green" : "b-warn"}">${c.schedule === "fixed" ? "고정 시간표" : "일정 맞춤"}</span>${clsRecurBadge(c)}</div>
         ${c.status === "closed" ? `<div class="muted small mt4">사유: ${esc(c.closedReason)}</div>` : ""}</span>
         ${auth.ok ? `<span class="arrow" style="color:var(--text-disabled)">›</span>` : ""}</div></${auth.ok ? "button" : "div"}>`;
@@ -6889,7 +6889,7 @@
       <div class="card"><b>${esc(c.title)}</b>
         <div class="muted mt4">${dlabel(s.date)}${holiTag(s.date)} ${slotSpanLabel(s)} · ${slotTeacherName(s)} 선생님${subTag(s)}</div>
         <div class="mt8">${slotStateBadge(s)}
-        <span class="badge b-blue">${seats.length}/${c.capacity}명</span>${w.length ? `<span class="badge b-warn">대기 ${w.length}명</span>` : ""}${ov.length ? `<span class="badge b-danger">시간 겹침 ${ov.length}건</span>` : ""}${recurBadge(s)}</div></div>
+        <span class="badge b-blue">${seats.length}/${c.capacity}명</span>${w.length ? `<span class="badge b-warn">대기 ${w.length}명</span>` : ""}${ov.length ? `<span class="badge b-danger say">시간 겹침 ${ov.length}건</span>` : ""}${recurBadge(s)}</div></div>
       ${(() => { // v2.77 센터 I2③: 쉬기·그만하기·취소 알림이 회원에게 닿았는지 — 보낸 수·확인한 수
         if (s.status !== "canceled") return "";
         const as = (DB.alerts || []).filter((a) => a.slotId === s.id && OFF_KINDS.includes(a.kind));
@@ -6945,17 +6945,17 @@
     const recs = rest.filter((r) => !INPROG.includes(r.status));
     const actions = (r) => `
       ${r.status === "disputed" ? (r.noshow ? `<div class="btn-row">
-        <button class="btn sm primary" onclick="App.resolveDisputeAsk('${r.id}', true)">받아들임 (결석 취소 · 차감 없음)</button>
-        <button class="btn sm ghost" onclick="App.resolveDisputeAsk('${r.id}', false)">받아들이지 않음 (결석 · 1회 빠짐)</button></div>` : `<div class="btn-row">
-        <button class="btn sm primary" onclick="App.resolveDisputeAsk('${r.id}', true)">받아들임 (횟수 복원)</button>
-        <button class="btn sm ghost" onclick="App.resolveDisputeAsk('${r.id}', false)">받아들이지 않음 (1회 빠짐)</button></div>`) : ""}
-      ${r.status === "auto" ? `<div class="btn-row"><button class="btn sm ghost" onclick="App.overrideAutoAsk('${r.id}')">이 수업 차감 취소 (회원 1회 돌려줌)</button></div>` : ""}
+        <button class="btn sm primary" onclick="App.resolveDisputeAsk('${r.id}', true)">받아들임 <span class="b-sub">(결석 취소 · 차감 없음)</span></button>
+        <button class="btn sm ghost" onclick="App.resolveDisputeAsk('${r.id}', false)">받아들이지 않음 <span class="b-sub">(결석 · 1회 빠짐)</span></button></div>` : `<div class="btn-row">
+        <button class="btn sm primary" onclick="App.resolveDisputeAsk('${r.id}', true)">받아들임 <span class="b-sub">(횟수 복원)</span></button>
+        <button class="btn sm ghost" onclick="App.resolveDisputeAsk('${r.id}', false)">받아들이지 않음 <span class="b-sub">(1회 빠짐)</span></button></div>`) : ""}
+      ${r.status === "auto" ? `<div class="btn-row"><button class="btn sm ghost" onclick="App.overrideAutoAsk('${r.id}')">이 수업 차감 취소 <span class="b-sub">(회원 1회 돌려줌)</span></button></div>` : ""}
       ${r.status === "pending" ? (autoConfirmHoursOf(r) > 0
         ? `<div class="demo-box"><span class="demo-cap">시뮬레이션 — 실서비스에선 시간이 지나면 자동 처리돼요</span><button class="btn sm demo" onclick="App.autoConfirmExpire('${r.id}')">${ici("fwd")}자동 확인 시한(${autoConfirmHoursOf(r)}시간) 경과</button></div>`
         : `<div class="muted small mt4">보고 시점 정책이 «자동 확인 사용 안 함»이라 회원 확인 또는 센터 처리로만 종결돼요.</div>`) : ""}
       ${r.status === "noshow_wait" ? (centerNoshow ? `<div class="btn-row">
-        <button class="btn sm primary" onclick="App.resolveNoshow('${r.id}', true)">결석(노쇼) 처리 (차감)</button>
-        <button class="btn sm ghost" onclick="App.resolveNoshow('${r.id}', false)">결석(노쇼) 취소 (차감 없음)</button></div>
+        <button class="btn sm primary" onclick="App.resolveNoshow('${r.id}', true)">결석(노쇼) 처리 <span class="b-sub">(차감)</span></button>
+        <button class="btn sm ghost" onclick="App.resolveNoshow('${r.id}', false)">결석(노쇼) 취소 <span class="b-sub">(차감 없음)</span></button></div>
         <div class="muted small mt4">센터만 판정 정책 — 센터가 직접 확정·취소를 결정해요.</div>`
         : `<div class="demo-box"><span class="demo-cap">시뮬레이션 — 실서비스에선 기간이 지나면 자동 확인돼요</span><button class="btn sm demo" onclick="App.noshowExpire('${r.id}')">${ici("fwd")}이의기간 경과</button></div>`) : ""}`;
     const row = (r) => {
@@ -7308,7 +7308,7 @@
         ${sendables.length ? (sallyLinked()
           ? `<button class="btn primary mt12" onclick="App.sallyPushAllAsk()">전체 ${allN}회${allExtra ? ` + ${allExtra}건` : ""} 한 번에 급여 계산으로 보내기 (샐리)</button>
              <div class="muted small mt4">선생님 ${sendables.length}명분을 한 번에 보내요. 선생님별로 따로 보내려면 아래 카드의 버튼을 쓰세요.</div>`
-          : `<button class="btn primary mt12" disabled>급여 계산으로 보내기 (샐리 연결이 필요해요)</button>
+          : `<button class="btn primary mt12" disabled>급여 계산으로 보내기 <span class="b-sub">(샐리 연결이 필요해요)</span></button>
              <div class="muted small mt4">${sallyRequested() ? "연결 요청을 보냈어요 — 운영팀이 연결하면 보낼 수 있어요." : "위 안내의 «연결 요청 보내기»를 누르면 니짐 운영팀이 연결해 드려요."} 연결 없이 쓰려면 아래 «엑셀로 내려받기»를 쓰세요.</div>`) : ""}</div>
       <div class="cb-filters">
         <div class="cb-frow"><span class="cb-flabel">선생님</span>${fchip("전체", csUI.teacher === "all", "App.csTeacher('all')")}${chipTeachers.map((t) => fchip(`${esc(t.name)} 선생님`, csUI.teacher === t.id, `App.csTeacher('${t.id}')`)).join("")}</div>
@@ -7317,7 +7317,7 @@
       ${per.map((x) => `<div class="card"><div class="row"><span class="grow"><b>${esc(x.t.name)} 선생님</b>
           <div class="muted small mt4">확정 ${x.elig.length}회 (자동 확인 ${x.auto}회 포함)${x.held.length ? ` · <b style="color:var(--danger)">이의 확인 중 ${x.held.length}건</b>` : ""}${
             x.adjs.length ? ` · <b class="${x.adjAmt < 0 ? "adj-minus" : "adj-plus"}">조정 ${x.adjs.length}건 ${adjSign(x.adjAmt)}</b>` : ""}</div></span>
-          <span class="big">${won(x.amount)}</span></div>
+          <span class="cs-per">${won(x.amount)}</span></div>
         ${linesDetailHtml(x.elig, x.held)}
         ${adjustDetailHtml(x.adjs)}
         ${x.held.length ? `<div class="banner warn mt12" style="margin-bottom:0">${icb("pause")}<span>이의 확인 중 ${x.held.length}건은 집계·전송에서 제외돼요. ${x.pushedHeld.length ? `이미 급여 계산(샐리)으로 보낸 ${x.pushedHeld.length}건은 샐리에서 직접 취소해 주세요.` : ""}</span></div>` : ""}
@@ -8066,6 +8066,7 @@
   // ── 센터: 수업 › 예약 현황 [일 | 주 | 월] ──
   let ccView = null; // null = 주(기본)
   const CG_HOUR_PX = 64; // 1시간 높이의 최솟값 — 실제 높이는 cgFit()이 --cg-h 로 정한다
+  const CG_WEEK_PX = 52; // PC 주 보기에서 수업 없는 시간의 높이
   const cgY = (h) => `calc(var(--cg-h, ${CG_HOUR_PX}px) * ${h})`;
   const CG_TONES = 5; // 선생님별 옅은 바탕 5가지 — 사방 같은 얇은 테두리만(한쪽 색 띠 없음)
   const cgTone = (tid) => Math.max(0, DB.teachers.findIndex((t) => t.id === tid)) % CG_TONES;
@@ -8110,6 +8111,9 @@
     let h0 = 7, h1 = 21;
     inView.forEach((s) => { const st = cgMin(s.time); h0 = Math.min(h0, Math.floor(st / 60)); h1 = Math.max(h1, Math.ceil(Math.min(MIN_PER_DAY, st + ((cls(s.classId) || {}).duration || DEFAULT_DURATION_MIN)) / 60)); });
     cgH0 = h0;
+    // v2.95: PC 주 보기는 요일 7칸 폭이 늘 같다 — 겹친 수업은 칸을 넓히지 않고 위아래로 쌓는다(cgFitWeek 이 자리를 잡는다).
+    // 휴대폰 주 보기(옆으로 미는 표)와 일 보기는 그대로.
+    const wk = view === "week" && cgWide();
     // 겹친 수업이 있는 날은 칸을 그만큼 넓게 — 나란히 놓인 두 수업도 글자가 잘리지 않는다
     const lanes = cols.map((c) => Math.max(1, ...cgLanes(c.list).map((x) => (view === "week" ? Math.min(2, x.n) : x.n))));
     const hours = Array.from({ length: h1 - h0 }, (_, i) => h0 + i);
@@ -8118,6 +8122,11 @@
       const off = s.status === "canceled"; const ended = !off && (s.status === "done" || isPast(s));
       const len = (x.en - x.st) / 60; const h = Math.max(22, len * CG_HOUR_PX - 2);
       const n = seatCount(s.id);
+      const rp = slotNeedsReport(s);
+      if (wk) return `<button type="button" class="cg-blk tone${cgTone(slotTeacher(s))}${off ? " off" : ""}${ended ? " past" : ""}${rp ? " rp" : ""}" data-st="${x.st}" data-en="${x.en}" data-g="${x.g}"
+        onclick="location.hash='#/c/slot/${s.id}'" aria-label="${esc(calLabel(s.date))} ${t12(s.time)} ${esc(c.title)} ${esc(tName(slotTeacher(s)))} 선생님${off ? " 쉬어요·취소" : rp ? " 보고 기다림" : ended ? " 끝남" : ""}">
+        <span class="cg-tm">${t12(s.time)}${s.recurId ? `<i class="cg-rc">🔁</i>` : ""}</span><span class="cg-t">${esc(c.title)}</span>
+        <span class="cg-s">${isSub(s) ? `<span class="badge b-rose">대강</span> ` : ""}<span>${esc(tName(slotTeacher(s)))}</span> ${off ? slotStateBadge(s) : `<span>${n}/${c.capacity}명</span>`}</span></button>`;
       return `<button type="button" class="cg-blk tone${cgTone(slotTeacher(s))}${off ? " off" : ""}${ended ? " past" : ""}${slotNeedsReport(s) ? " rp" : ""}${h < 44 ? " short" : ""}"
         data-len="${len}" style="top:${cgY((x.st - h0 * 60) / 60)};height:calc(${cgY(len)} - 2px);left:calc(${(x.lane / x.n) * 100}% + 1.5px);width:calc(${100 / x.n}% - 3px)"
         onclick="location.hash='#/c/slot/${s.id}'" aria-label="${esc(calLabel(s.date))} ${t12(s.time)} ${esc(c.title)} ${esc(tName(slotTeacher(s)))} 선생님">
@@ -8127,6 +8136,7 @@
     const step = view === "day" ? 1 : 7;
     const rangeLabel = view === "day" ? calLabel(sel) : `${calLabel(days[0])} – ${calLabel(days[6])}`;
     const nowMin = cgMin(kstTimeOf(NOW));
+    const nowOn = days.includes(DB.TODAY) && nowMin >= h0 * 60 && nowMin <= h1 * 60;
     return `
       ${cgFiltersHtml()}
       <div class="card cg-card">
@@ -8137,20 +8147,21 @@
           ${days.includes(DB.TODAY) ? "" : `<button type="button" class="lc-today" onclick="App.cbDay('${DB.TODAY}')">오늘로</button>`}
           <span class="cg-sum muted small">수업 ${inView.filter((s) => s.status !== "canceled").length}건${inView.some((s) => s.status === "canceled") ? ` · 쉬어요·취소 ${inView.filter((s) => s.status === "canceled").length}건` : ""}</span>
         </div>
-        ${cols.length ? `<div class="cg-scroll"><div class="cg-wrap" style="--lanes:${lanes.reduce((a, n) => a + n, 0)};--cg-cols:${lanes.map((n) => `minmax(calc(var(--lane) * ${n}), ${n}fr)`).join(" ")}">
+        ${cols.length ? `<div class="cg-scroll"><div class="cg-wrap" style="${wk ? `--lanes:7;--cg-cols:repeat(7, minmax(var(--lane), 1fr))` : `--lanes:${lanes.reduce((a, n) => a + n, 0)};--cg-cols:${lanes.map((n) => `minmax(calc(var(--lane) * ${n}), ${n}fr)`).join(" ")}`}">
           <div class="cg-colhead"><span></span>${cols.map((c) => `<button type="button" class="cg-ch${c.d === DB.TODAY ? " today" : ""}${c.d && c.d === sel && view === "week" ? " on" : ""}" ${c.d ? `onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 일 보기"` : "disabled"}>${c.head}</button>`).join("")}</div>
-          <div class="cg-body" style="height:${cgY(h1 - h0)}">
-            <div class="cg-hours">${hours.map((h) => `<span style="top:${cgY(h - h0)}">${t12(`${String(h).padStart(2, "0")}:00`).replace(":00", "시")}</span>`).join("")}</div>
-            ${cols.map((c) => `<div class="cg-col${c.d === DB.TODAY ? " today" : ""}">${hours.map((h) => `<i class="cg-line" style="top:${cgY(h - h0)}"></i>`).join("")}
-              ${(c.d === DB.TODAY || (view === "day" && sel === DB.TODAY)) && nowMin >= h0 * 60 && nowMin <= h1 * 60 ? `<i class="cg-now" style="top:${cgY((nowMin - h0 * 60) / 60)}"></i>` : ""}
-              ${cgColHtml(c, view, blk)}</div>`).join("")}
+          <div class="cg-body${wk ? " wk" : ""}" data-h0="${h0}" data-h1="${h1}" style="height:${cgY(h1 - h0)}">
+            <div class="cg-hours">${hours.map((h) => `<span data-min="${h * 60}" style="top:${cgY(h - h0)}">${t12(`${String(h).padStart(2, "0")}:00`).replace(":00", "시")}</span>`).join("")}${nowOn ? `<b class="cg-nowt" data-min="${nowMin}" style="top:${cgY((nowMin - h0 * 60) / 60)}">${kstTimeOf(NOW).replace(/^0/, "")}</b>` : ""}</div>
+            ${nowOn ? `<i class="cg-nowl" data-min="${nowMin}" style="top:${cgY((nowMin - h0 * 60) / 60)}"></i>` : ""}
+            ${cols.map((c) => `<div class="cg-col${c.d === DB.TODAY ? " today" : ""}">${hours.map((h) => `<i class="cg-line" data-min="${h * 60}" style="top:${cgY(h - h0)}"></i>`).join("")}
+              ${nowOn && (c.d === DB.TODAY || view === "day") ? `<i class="cg-now" data-min="${nowMin}" style="top:${cgY((nowMin - h0 * 60) / 60)}"></i>` : ""}
+              ${cgColHtml(c, view, blk, wk)}</div>`).join("")}
           </div></div></div>`
         : calEmpty(view === "day" ? "이 날은 수업이 없어요." : "이 주에는 수업이 없어요.", nearestDate(cbSlots().map((s) => s.date), sel), "cb")}
-        <div class="mb-legend cb-legend"><span>칸을 누르면 수업 상세</span>${view === "week" ? "<span>· 요일을 누르면 그날 선생님별 보기</span>" : "<span>· 선생님별로 나눠 보여요</span>"}<span class="cg-off-lg"><i class="off"></i>쉬어요·취소</span></div>
+        <div class="mb-legend cb-legend"><span>칸을 누르면 수업 상세</span>${view === "week" ? "<span>· 요일을 누르면 그날 선생님별 보기</span>" + (wk ? "<span>· 겹친 수업은 위아래로 놓여요</span>" : "") : "<span>· 선생님별로 나눠 보여요</span>"}${wk ? `<span class="cg-off-lg"><i class="lg-past"></i>끝남</span><span class="cg-off-lg"><i class="lg-rp"></i>보고 기다림</span>` : ""}<span class="cg-off-lg"><i class="off"></i>쉬어요·취소</span></div>
       </div>`;
   }
   // 주 보기에서 한 시간대에 3개 이상 겹치면 칸이 좁아 글자가 안 읽힌다 — 첫 줄만 그리고 나머지는 «+N» (누르면 그날 선생님별 보기)
-  function cgColHtml(c, view, blk) {
+  function cgColHtml(c, view, blk, wk) {
     const items = cgLanes(c.list);
     if (view !== "week") return items.map(blk).join("");
     const groups = {};
@@ -8160,20 +8171,90 @@
       const first = gr.filter((x) => x.lane === 0).map((x) => blk(Object.assign({}, x, { n: 2 }))).join("");
       const rest = gr.filter((x) => x.lane > 0);
       const st = Math.min(...rest.map((x) => x.st));
+      if (wk) return `${first}<button type="button" class="cg-more" data-st="${st}" data-en="${Math.max(...rest.map((x) => x.en))}" data-g="${gr[0].g}" onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 겹친 수업 ${rest.length}건 더 — 그날 선생님별 보기">+${rest.length} 더 보기</button>`;
       return `${first}<button type="button" class="cg-more" style="top:${cgY((st - cgH0 * 60) / 60)}" onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 겹친 수업 ${rest.length}건 더 — 그날 선생님별 보기">+${rest.length}<span>더 보기</span></button>`;
     }).join("");
   }
   let cgH0 = 7;
   // v2.91: 시간표 칸 안 글자가 16px이 되면서 «1시간 = 64px» 고정으론 글자가 칸 밖으로 잘린다 —
   // 그린 뒤 가장 빽빽한 칸이 다 들어가는 «1시간 높이»를 재서 표 전체에 똑같이 쓴다(시각 비례는 그대로).
+  const cgWide = () => window.innerWidth >= 768;
+  // PC 주 보기: 시간마다 높이를 따로 정한다 — 수업 글자가 다 들어갈 만큼만 키우고, 빈 시간은 최솟값 그대로 둬 화면이 길어지지 않게 한다.
+  // 시작·끝 시각은 시간 줄과 맞고, 겹친 수업만 앞 수업 바로 아래로 이어 놓는다.
+  function cgFitWeek(body) {
+    const h0 = Number(body.dataset.h0), n = Number(body.dataset.h1) - h0;
+    const H = Array(n).fill(CG_WEEK_PX);
+    const share = (st, en) => H.map((_, i) => Math.max(0, Math.min(en, (h0 + i + 1) * 60) - Math.max(st, (h0 + i) * 60)) / 60);
+    const Y = (min) => H.reduce((a, px, i) => a + px * Math.min(1, Math.max(0, min / 60 - h0 - i)), 0);
+    const groups = [];
+    body.querySelectorAll(".cg-col").forEach((col) => {
+      const g = {};
+      col.querySelectorAll("[data-st]").forEach((el) => {
+        el.style.height = "auto";
+        (g[el.dataset.g] = g[el.dataset.g] || []).push({ el, st: Number(el.dataset.st), en: Number(el.dataset.en), need: el.offsetHeight + 2 });
+      });
+      groups.push(...Object.values(g).map((list) => list.sort((a, b) => a.st - b.st)));
+    });
+    const wants = groups.flatMap((list) => {
+      const en = Math.max(...list.map((x) => x.en));
+      return list.map((x, i) => ({ f: share(x.st, en), need: list.slice(i).reduce((a, y) => a + y.need, 0) }));
+    });
+    // 한 시간 안에 드는 수업부터 맞춘다 — 걸친 시간이 많은 쪽은 이미 늘어난 높이를 나눠 쓴다
+    const span = (w) => w.f.filter(Boolean).length;
+    wants.sort((a, b) => span(a) - span(b)).forEach(({ f, need }) => {
+      const lack = need - f.reduce((a, v, i) => a + v * H[i], 0);
+      const sq = f.reduce((a, v) => a + v * v, 0);
+      if (lack > 0 && sq) f.forEach((v, i) => { H[i] += (lack * v) / sq; });
+    });
+    H.forEach((px, i) => { H[i] = Math.ceil(px); });
+    body.style.height = `${Y((h0 + n) * 60)}px`;
+    body.querySelectorAll("[data-min]").forEach((el) => { el.style.top = `${Y(Number(el.dataset.min))}px`; });
+    groups.forEach((list) => {
+      let free = -1;
+      list.forEach((x) => { x.y = Math.max(Y(x.st), free); free = x.y + x.need; });
+      list.forEach((x, i) => {
+        const room = i + 1 < list.length ? list[i + 1].y - x.y : Infinity;
+        x.el.style.top = `${x.y}px`;
+        x.el.style.height = `${Math.min(Math.max(x.need, Y(x.en) - x.y), room) - 2}px`;
+      });
+    });
+  }
+  // 지금 시각 표시와 닿는 시간 이름은 잠시 감춘다
+  function cgNowLabel(body) {
+    const t = body.querySelector(".cg-nowt");
+    if (!t) return;
+    const a = t.getBoundingClientRect();
+    body.querySelectorAll(".cg-hours span").forEach((el) => { const b = el.getBoundingClientRect(); el.style.visibility = b.top < a.bottom && b.bottom > a.top ? "hidden" : ""; });
+  }
+  let cgWasWide = null;
+  function cgResize() {
+    const body = $app.querySelector(".cg-body");
+    if (body && cgWasWide !== null && cgWasWide !== cgWide()) return render(); // 휴대폰 폭 ↔ PC 폭은 칸 모양이 다르다
+    cgFit();
+  }
   function cgFit() {
     const body = $app.querySelector(".cg-body");
     if (!body) return;
+    cgWasWide = cgWide();
+    if (body.classList.contains("wk")) { cgFitWeek(body); cgNowLabel(body); return; }
     const bs = [...body.querySelectorAll(".cg-blk")];
     bs.forEach((b) => { b.dataset.h = b.style.height; b.style.height = "auto"; });
     const px = Math.max(CG_HOUR_PX, ...bs.map((b) => (b.offsetHeight + 2) / Number(b.dataset.len)));
     bs.forEach((b) => { b.style.height = b.dataset.h; });
     body.style.setProperty("--cg-h", `${Math.ceil(px)}px`);
+    cgNowLabel(body);
+  }
+  // v2.95 센터: 갈래 칩이 한두 개만 아랫줄로 떨어지면 → 칩 안쪽 여백을 줄이고, 그래도 넘치면(건수가 큰 센터) 이름 아래에 건수를 둔다
+  function fltFit() {
+    if (!$app.classList.contains("role-c")) return;
+    $app.querySelectorAll(".flt-cats").forEach((box) => {
+      box.classList.remove("tight", "stack");
+      const k = [...box.children];
+      const wraps = () => k.some((el) => el.offsetTop !== k[0].offsetTop);
+      if (k.length > 4 || !wraps()) return;
+      box.classList.add("tight");
+      if (wraps()) box.classList.add("stack");
+    });
   }
   function cCalTab() {
     const view = ccView || "week";
@@ -10905,7 +10986,7 @@
         <div class="field mt12"><label for="dp-cnote">회원·선생님에게 보낼 한마디 (선택)</label><textarea id="dp-cnote" rows="2" placeholder="예: 출석 기록을 확인했어요" aria-label="회원·선생님에게 보낼 한마디"></textarea></div>
         <p class="muted small">결과와 이 한마디가 회원·선생님에게 함께 가고, 기록으로 남아요.</p>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
-        <button class="btn primary" onclick="App.resolveDispute('${rpId}', ${acc})">${acc ? "받아들임" : "받아들이지 않음 (1회 빠짐)"}</button></div>`);
+        <button class="btn primary" onclick="App.resolveDispute('${rpId}', ${acc})">${acc ? "받아들임" : `받아들이지 않음 <span class="b-sub">(1회 빠짐)</span>`}</button></div>`);
     },
     // S-4: 기각 = 확인 성립 → 같은 tx에서 차감+정산 라인
     resolveDispute(rpId, accept) {
@@ -10996,7 +11077,7 @@
           : `아직 차감 전이라 <b>복원 0회</b>로 종결되고, 이 수업은 정산에 들어가지 않아요.`}</p>
         ${l && l.pushed ? `<p class="muted small mt8">이 수업은 이미 샐리로 전송됐어요 — 전송분은 샐리에서 직접 정정해 주세요.</p>` : ""}
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
-        <button class="btn primary" onclick="App.overrideAuto('${rpId}')">이 수업 차감 취소 (회원 1회 돌려줌)</button></div>`);
+        <button class="btn primary" onclick="App.overrideAuto('${rpId}')">이 수업 차감 취소 <span class="b-sub">(회원 1회 돌려줌)</span></button></div>`);
     },
     overrideAuto(rpId) {
       const r = DB.reports.find((x) => x.id === rpId);
@@ -11539,7 +11620,7 @@
     $app.classList.toggle("role-c", roleSeg === "c");
     $app.innerHTML = body != null ? body : vLanding();
     keepToasts.forEach((el) => $app.appendChild(el));
-    cgFit();
+    cgFit(); fltFit();
     // 같은 화면 내 상태 갱신(토글·커밋)은 스크롤 유지 — 화면 이동 시에만 최상단으로
     window.scrollTo(0, h !== lastHash ? 0 : prevY);
     const tlEl = $app.querySelector(".cc-tl-card[data-anchor]");
@@ -11580,8 +11661,8 @@
     const hd = document.querySelector(".hd");
     if (hd) hd.classList.toggle("scrolled", window.scrollY > 4);
   }, { passive: true });
-  window.addEventListener("resize", cgFit);
-  if (document.fonts) document.fonts.addEventListener("loadingdone", cgFit);
+  window.addEventListener("resize", () => { cgResize(); fltFit(); });
+  if (document.fonts) document.fonts.addEventListener("loadingdone", () => { cgFit(); fltFit(); });
   window.addEventListener("hashchange", () => {
     document.querySelectorAll(".toast").forEach((el) => { if (Date.now() - Number(el.dataset.at || 0) > 400) el.remove(); }); // v2.71 D1
     closeModal(true); render(); });
