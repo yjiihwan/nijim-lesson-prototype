@@ -3047,7 +3047,7 @@
   const midMonthHtml = (ym, n) => { const left = monthDaysLeft(ym); const m = Number(ym.slice(5));
     return left > 0 ? `<div class="banner">${icb("cal")}<span>아직 ${m}월이 <b>${left}일</b> 남았어요 — 지금까지 확정된 <b>${n}회</b>만 보내요. 남은 수업은 확정되면 다시 보내면 돼요.</span></div>` : ""; };
   const autoWarnTag = (tid) => { const w = cAutoWarns().find((x) => x.t.id === tid);
-    return w ? ` <span class="badge b-warn">자동 확인 ${w.auto}회 포함</span> <a class="small" href="#/c/confirms" onclick="App.closeModal()" style="font-weight:700">확인하기 ›</a>` : ""; };
+    return w ? ` <span class="badge b-warn">자동 확인 ${w.auto}회 포함</span> <a class="small" href="#/c/confirms" onclick="App.closeModal()" style="font-weight:var(--fw-bold,700)">확인하기 ›</a>` : ""; };
   const cAutoWarns = () => (DB.policy.autoConfirmHours > 0
     ? activeTeachers().map((t) => ({ t, ...autoStats(t.id) })).filter((x) => x.total && x.rate >= DB.policy.autoWarnRate) : []);
   // v2.58 QA: 보고 행의 담당 선생님 — 노쇼 행은 teacherId, 일반 행은 회차→수업, 시드 요약 행(둘 다 없음)은 현재 선생님 것으로 본다
@@ -3160,7 +3160,7 @@
     return `${items.length ? `<div class="sec-title todo-title">${title || "해야 할 일"} <span class="badge ${ST4[tier][1]}">${n}</span></div>
       ${useCard ? cardHtml : ""}
       ${rows.length ? `<div class="card flat todo-card">${rows.map(todoRow).join("")}</div>` : ""}` : ""}
-      ${waiting.length ? `<div class="sec-title todo-title sm muted">진행 중 · 기다리는 일 <span class="muted small" style="font-weight:600">— 할 건 없어요</span></div>
+      ${waiting.length ? `<div class="sec-title todo-title sm muted">진행 중 · 기다리는 일 <span class="muted small" style="font-weight:var(--fw-bold,600)">— 할 건 없어요</span></div>
       <div class="card flat todo-card todo-wait">${waiting.map(todoRow).join("")}</div>` : ""}`;
   }
 
@@ -3234,7 +3234,7 @@
       const s0 = slot(confirmWait[0].slotId); const c0 = cls(s0.classId);
       return `<div class="card confirm-req" onclick="location.hash='#/m/confirms'" style="cursor:pointer">
         <div class="row"><span class="grow"><span class="badge b-rose">수강 확인 요청 ${confirmWait.length}건</span></span><span class="muted small">선생님 수업 끝 보고</span></div>
-        <b class="mt8" style="display:block;font-size:15px">확인을 기다리는 수업이 ${confirmWait.length}건 있어요</b>
+        <b class="mt8" style="display:block;font-size:var(--fs-body,15px)">확인을 기다리는 수업이 ${confirmWait.length}건 있어요</b>
         <div class="muted small mt4">${esc(c0.title)} · ${dlabel(s0.date)} ${t12(s0.time)} 외 ${confirmWait.length - 1}건</div>
         <button class="btn primary mt12" onclick="location.hash='#/m/confirms'">한 건씩 확인하기</button>
         <div class="muted small mt8" style="text-align:center">${DB.policy.methodApp ? "확인하면 멤버십이 차감돼서, 한 건씩만 확인할 수 있어요" : "이 센터는 현장에서 QR로만 수강 확인을 받아요"}</div>
@@ -3245,7 +3245,7 @@
       const auto = rp0 ? autoConfirmHoursOf(rp0) : DB.policy.autoConfirmHours; // v2.58 QA: 보고 시점 스냅샷
       return `<div class="card confirm-req">
         <div class="row"><span class="grow"><span class="badge b-rose">수강 확인 요청</span></span><span class="muted small">선생님 수업 끝 보고</span></div>
-        <b class="mt8" style="display:block;font-size:15px">${esc(c.title)}</b>
+        <b class="mt8" style="display:block;font-size:var(--fs-body,15px)">${esc(c.title)}</b>
         <div class="muted small mt4">${dlabel(s.date)} ${t12(s.time)} · ${slotTeacherName(s)} 선생님${subTag(s)}</div>
         ${DB.policy.methodApp
           ? `<button class="btn primary mt12" onclick="App.confirmAttendAsk('${b.id}')">받았어요 (수강 확인)</button>`
@@ -3522,7 +3522,7 @@
         </span>
         <span class="chev" aria-hidden="true">›</span></div>`;
     };
-    const arrangedHtml = `<div class="sec-title" id="mb-arr">선생님과 시간 정해서 하는 수업 <span class="muted small" style="font-weight:600">— 날짜와 상관없이 원하는 시간을 요청해요</span></div>
+    const arrangedHtml = `<div class="sec-title" id="mb-arr">선생님과 시간 정해서 하는 수업 <span class="muted small" style="font-weight:var(--fw-bold,600)">— 날짜와 상관없이 원하는 시간을 요청해요</span></div>
       ${mBookTeacherHtml(selP)}
       ${arranged.length ? arranged.map((c) => {
         const pend = mArrs().filter((a) => a.memberId === DB.me.member && a.classId === c.id && negoState(a) === "pending").length;
@@ -3624,7 +3624,7 @@
     return shell("m", c.title, `
       <div class="card flat"><div class="muted small">${esc(tName(c.teacherId))} 선생님 · ${t12text(c.scheduleLabel)} · 정원 ${c.capacity}명</div></div>
       ${g.ok ? "" : `<div class="banner warn">${icb("ban")}<span>${g.msg}</span></div>`}
-      <div class="sec-title">예약 가능 수업 <span class="muted small" style="font-weight:600">— «예약»을 누르면 상세를 확인한 뒤 예약해요</span></div>
+      <div class="sec-title">예약 가능 수업 <span class="muted small" style="font-weight:var(--fw-bold,600)">— «예약»을 누르면 상세를 확인한 뒤 예약해요</span></div>
       <div class="card flat">${shown.length ? shown.map((s) => {
         const n = seatCount(s.id); const w = waitBk(s.id).length;
         const full = n >= c.capacity;
@@ -3848,14 +3848,14 @@
     const s = slot(b.slotId); const c = cls(s.classId);
     if (b.status === "confirmed") {
       return shell("m", "수강 확인", `<div class="card" style="text-align:center;padding:32px 16px">
-        <div class="em state-em">${IC.clip}</div><b style="font-size:17px">확인 완료!</b>
+        <div class="em state-em">${IC.clip}</div><b style="font-size:var(--fs-title,17px)">확인 완료!</b>
         <p class="muted mt8">${slotDesc(s)}<br>멤버십 1회가 차감됐어요.</p></div>
         ${disputeOpen(b) ? `<button class="btn danger-ghost" onclick="App.askDispute('${b.id}')">이의 있어요 ( ${DB.policy.disputeDays}일 내)</button>` : ""}
         <a class="btn ghost mt8" href="#/m/home">홈으로</a>`, { back: true });
     }
     if (b.status === "disputed") {
       return shell("m", "수강 확인", `<div class="card" style="text-align:center;padding:32px 16px">
-        <div class="em state-em">${IC.clock}</div><b style="font-size:17px">이의 확인 중</b>
+        <div class="em state-em">${IC.clock}</div><b style="font-size:var(--fs-title,17px)">이의 확인 중</b>
         <p class="muted mt8">${slotDesc(s)}<br>센터가 확인하고 있어요. 결과가 나오면 알려드릴게요.</p></div>
         <a class="btn ghost" href="#/m/book/mine">내 예약으로</a>`, { back: true });
     }
@@ -3863,7 +3863,7 @@
     if (b.status === "noshow_wait") {
       const rn = DB.reports.find((r) => r.bookingId === b.id && r.status === "noshow_wait");
       return shell("m", "수강 확인", `<div class="card" style="text-align:center;padding:32px 16px">
-        <div class="em state-em">${IC.alert}</div><b style="font-size:17px">결석(노쇼)으로 보고됐어요</b>
+        <div class="em state-em">${IC.alert}</div><b style="font-size:var(--fs-title,17px)">결석(노쇼)으로 보고됐어요</b>
         <p class="muted mt8">${slotDesc(s)}<br>${rn ? `${dlabel(noshowDeadline(rn))}까지 이의가 없으면 1회가 차감돼요.` : "이의 기간 안에 이의가 없으면 1회가 차감돼요."}</p></div>
         <button class="btn danger-ghost" onclick="App.askDispute('${b.id}')">이의 있어요</button>
         <a class="btn ghost mt8" href="#/m/book/mine">내 예약으로</a>`, { back: true });
@@ -3875,7 +3875,7 @@
       const ended = ["noshow_final", "forfeited", "canceled", "restored", "class_closed"].includes(b.status);
       const bd = bkBadge(b);
       return shell("m", "수강 확인", `<div class="card" style="text-align:center;padding:32px 16px">
-        <div class="em state-em">${ended ? IC.clip : IC.lock}</div><b style="font-size:17px">${ended ? "이미 종결된 예약이에요" : "아직 확인할 단계가 아니에요"}</b>
+        <div class="em state-em">${ended ? IC.clip : IC.lock}</div><b style="font-size:var(--fs-title,17px)">${ended ? "이미 종결된 예약이에요" : "아직 확인할 단계가 아니에요"}</b>
         <p class="muted mt8">${slotDesc(s)}<br>${ended ? esc(bd.sub) : "수업이 끝나고 선생님이 수업 끝 보고를 하면<br>그때 수강 확인을 요청드려요."}</p></div>
         <a class="btn ghost" href="#/m/book/mine">내 예약으로</a>`, { back: true });
     }
@@ -3884,7 +3884,7 @@
       <div class="card"><b>${esc(c.title)}</b>
         <div class="muted mt4">${dlabel(s.date)} ${t12(s.time)} · ${slotTeacherName(s)} 선생님${subTag(s)}</div>
         <div class="divider"></div>
-        <p style="font-size:15px">수업을 이상 없이 받으셨나요?<br><span class="muted small">확인하면 멤버십 1회가 차감되고 수업 기록이 남아요.</span></p></div>
+        <p style="font-size:var(--fs-body,15px)">수업을 이상 없이 받으셨나요?<br><span class="muted small">확인하면 멤버십 1회가 차감되고 수업 기록이 남아요.</span></p></div>
       <div class="banner">${icb("lock")}<span>확인은 <b>회원 본인 계정</b>에서만 가능해요 — 선생님·센터가 대신 확인할 수 없어요. ${auto ? `${auto}시간 안에 응답이 없으면 자동 확인되며,` : `자동 확인 없이 센터가 수동 처리하며,`} 문제가 있으면 ${DB.policy.disputeDays}일 안에 이의를 낼 수 있어요.</span></div>
       ${DB.policy.methodApp
         ? `<button class="btn primary" onclick="App.confirmAttendAsk('${b.id}')">받았어요 (수강 확인)</button>`
@@ -3901,7 +3901,7 @@
       const s0 = slotOf(b.slotId); const c = cls(s0.classId) || { title: "(삭제된 수업)" };
       return { txt: `${esc(c.title)} ${slotTeacherName(s0)} ${dlabel(s0.date)} ${t12(s0.time)}`, date: s0.date,
         html: `<div class="cfm-row">
-        <div class="row"><span class="grow"><b style="font-size:15px">${esc(c.title)}</b></span><span class="badge b-warn">확인 기다림</span></div>
+        <div class="row"><span class="grow"><b style="font-size:var(--fs-body,15px)">${esc(c.title)}</b></span><span class="badge b-warn">확인 기다림</span></div>
         <div class="muted small mt4">${dlabel(s0.date)} ${t12(s0.time)} · ${slotTeacherName(s0)} 선생님${subTag(s0)}</div>
         <div class="row mt12" style="gap:8px">
           ${DB.policy.methodApp
@@ -3916,7 +3916,7 @@
       ${fltHtml("m-confirms", { cats: [{ k: "wait", label: "확인 기다림", items, empty: "확인을 기다리는 수업이 없어요." }], ph: "수업명·선생님 검색" })}
       <div class="muted small mt8" style="text-align:center">${auto ? `응답이 없으면 보고 ${auto}시간 뒤 자동 확인돼요` : "자동 확인 없이 센터가 수동 처리해요"} · 확인은 내 계정에서만 가능해요</div>`
       : `<div class="card flat" style="text-align:center;padding:32px 16px">
-        <div class="em state-em">${IC.clip}</div><b style="font-size:17px">모두 확인했어요</b>
+        <div class="em state-em">${IC.clip}</div><b style="font-size:var(--fs-title,17px)">모두 확인했어요</b>
         <p class="muted mt8">확인을 기다리는 수업이 없어요.</p></div>
       <a class="btn ghost mt8" href="#/m/home">홈으로</a>`}`, { back: true });
   }
@@ -5202,7 +5202,7 @@
         <div class="row mt8" style="justify-content:space-between"><span class="muted">자동 확인</span><b>${auto}회 ${auto ? '<span class="badge b-warn">자동 확인됨</span>' : ""}</b></div>
         ${rewardOn() && ns.length ? `<div class="row mt8" style="justify-content:space-between"><span class="muted">결석(노쇼) 보상 (센터 정책)</span><b>${ns.length}건 · ${won(nsAmt)}</b></div>` : ""}
         ${held.length ? `<div class="row mt8" style="justify-content:space-between"><span class="muted">이의 확인 중</span><b>${held.length}회</b></div>` : ""}
-        ${pushedN ? `<div class="row mt8" style="justify-content:space-between"><span class="muted">급여 계산(샐리)으로 넘어간 수업</span><b>${pushedN}회${elig.length - pushedN ? ` <span class="muted small">· 아직 ${elig.length - pushedN}회 남음</span>` : ""}</b></div>` : ""}
+        ${pushedN ? `<div class="row mt8" style="justify-content:space-between"><span class="muted">급여 계산(샐리)으로 넘어간 수업</span><b class="val-keep">${pushedN}회${elig.length - pushedN ? ` <span class="muted small">· 아직 ${elig.length - pushedN}회 남음</span>` : ""}</b></div>` : ""}
         ${adjs.length ? `<div class="row mt8" style="justify-content:space-between"><span class="muted">지난 정산 조정</span><b>${adjs.length}건 · ${adjAmt > 0 ? "+" : ""}${won(adjAmt)}</b></div>` : ""}
         ${adjustDetailHtml(adjs)}
         ${auto ? `<div class="hint">«자동 확인됨» = 회원이 직접 누르지 않아 자동으로 확인된 수업이에요. 금액엔 포함되지만 센터가 정산 전에 다시 볼 수 있어요.</div>` : ""}
@@ -5244,13 +5244,13 @@
       <div class="cw2${todoBlock("c") ? "" : " one"}">${todoBlock("c") ? `<div>${todoBlock("c")}</div>` : ""}
       <div><div class="sec-title">바로가기</div>
       <div class="stat-grid">
-        <button class="stat" style="text-align:left" onclick="location.hash='#/c/create'"><div class="k">수업</div><div class="v" style="font-size:15px">${ici("plus")}수업 만들기</div></button>
-        <button class="stat" style="text-align:left" onclick="location.hash='#/c/confirms'"><div class="k">수강 확인</div><div class="v" style="font-size:15px">${ici("clip")}수강 확인</div></button>
-        <button class="stat" style="text-align:left" onclick="location.hash='#/c/products'"><div class="k">판매</div><div class="v" style="font-size:15px">${ici("ticket")}상품 만들기·판매</div></button>
-        <button class="stat" style="text-align:left" onclick="location.hash='#/c/settlement'"><div class="k">월말</div><div class="v" style="font-size:15px">${ici("won")}정산 · 급여 계산 보내기</div></button>
-        <button class="stat" style="text-align:left" onclick="location.hash='#/c/teachers'"><div class="k">계정</div><div class="v" style="font-size:15px">${ici("users")}선생님 관리</div></button>
+        <button class="stat" style="text-align:left" onclick="location.hash='#/c/create'"><div class="k">수업</div><div class="v" style="font-size:var(--fs-body,15px)">${ici("plus")}수업 만들기</div></button>
+        <button class="stat" style="text-align:left" onclick="location.hash='#/c/confirms'"><div class="k">수강 확인</div><div class="v" style="font-size:var(--fs-body,15px)">${ici("clip")}수강 확인</div></button>
+        <button class="stat" style="text-align:left" onclick="location.hash='#/c/products'"><div class="k">판매</div><div class="v" style="font-size:var(--fs-body,15px)">${ici("ticket")}상품 만들기·판매</div></button>
+        <button class="stat" style="text-align:left" onclick="location.hash='#/c/settlement'"><div class="k">월말</div><div class="v" style="font-size:var(--fs-body,15px)">${ici("won")}정산 · 급여 계산 보내기</div></button>
+        <button class="stat" style="text-align:left" onclick="location.hash='#/c/teachers'"><div class="k">계정</div><div class="v" style="font-size:var(--fs-body,15px)">${ici("users")}선생님 관리</div></button>
         ${/* v2.76 M11: 큰 회원 목록 4곳 대신 «회원 찾기» 한 곳 — 회원 이름·전화로 그 회원의 멤버십(남은 횟수·예약·처리)을 연다 */ ""}
-        <button class="stat" style="text-align:left" onclick="App.memberFind()"><div class="k">회원</div><div class="v" style="font-size:15px">${ici("search")}회원 찾기</div></button>
+        <button class="stat" style="text-align:left" onclick="App.memberFind()"><div class="k">회원</div><div class="v" style="font-size:var(--fs-body,15px)">${ici("search")}회원 찾기</div></button>
       </div></div></div>`);
   }
   // v2.9: 실구매가 → 회당 단가 스냅샷 미리보기 문구 (판매·등록 폼과 App.sellPreview가 공유)
@@ -5325,7 +5325,7 @@
       ${/* v2.76 X3(E2): 맨 위 «참고용 화면이에요…» 개발·시연용 안내 삭제(실서비스 대응은 handoff 문서에) */ ""}
       <div class="cw2"><div>
       <button class="btn primary" style="margin:4px 0 14px" onclick="App.newProductAsk()">${ici("plus")}새 상품 만들기</button>
-      <div class="sec-title" style="margin-top:4px">멤버십 상품 ${cProducts().length ? `<span class="muted small" style="font-weight:600">— ${cProducts().length}개${unlinkedN ? ` · <b style="color:var(--danger)">${unlinkedN}개는 아직 수업 연결이 없어요</b>` : ""}</span>` : ""}</div>
+      <div class="sec-title" style="margin-top:4px">멤버십 상품 ${cProducts().length ? `<span class="muted small" style="font-weight:var(--fw-bold,600)">— ${cProducts().length}개${unlinkedN ? ` · <b style="color:var(--danger)">${unlinkedN}개는 아직 수업 연결이 없어요</b>` : ""}</span>` : ""}</div>
       ${fltHtml("c-products", { dated: false, ph: "상품명 검색",
         cats: [{ k: "all", label: "멤버십 상품", empty: "등록된 상품이 없어요. 위 «새 상품 만들기»로 만들어 주세요.", wrap: (rows) => `<div class="cards">${rows}</div>`,
           items: cProducts().map((p) => { const pcs = prodClasses(p); return { txt: `${esc(p.name)} ${p.kind === "private" ? "개인" : "그룹"} ${p.sessions}회 ${pcs.map((c) => c.title).join(" ")}`, date: null,
@@ -6335,7 +6335,7 @@
     const qAllNote = qAllCat ? `<p class="muted small" style="margin:0 2px 8px">«${esc(st.q.trim())}» — 칸과 상관없이 전체에서 찾았어요</p>` : "";
     const capNote = shown.length < list.length
       ? `<p class="muted small mt8">${list.length.toLocaleString("ko-KR")}건 중 <b>${shown.length.toLocaleString("ko-KR")}건</b>만 보여드려요 — 위 검색창에 회원 이름이나 멤버십 이름을 넣으면 바로 찾을 수 있어요.</p>` : "";
-    return `${cat.head || ""}<div class="flt-cnt">${list.length}건${list.length !== all.length ? ` <span style="font-weight:600">/ 전체 ${all.length}건</span>` : ""}</div>
+    return `${cat.head || ""}<div class="flt-cnt">${list.length}건${list.length !== all.length ? ` <span style="font-weight:var(--fw-bold,600)">/ 전체 ${all.length}건</span>` : ""}</div>
       ${qAllNote}${cat.wrap ? cat.wrap(rows) : `<div class="card flat">${rows}</div>`}
       ${capNote}
       ${undatedNote}
@@ -6437,7 +6437,7 @@
     return `
       <div class="field" id="${prefix}-prod-wrap"${mode === "list" ? ' style="display:none"' : ""}><label>이 수업을 들을 수 있는 상품</label>
         <div class="chips" id="${prefix}-prods">${cProducts().map((p) => `<button class="chip${selP.includes(p.id) ? " on" : ""}" data-v="${p.id}" onclick="App.chip(this)">${esc(p.name)}</button>`).join("")}</div>
-        <div class="hint">고른 상품의 멤버십을 가진 회원만 예약할 수 있어요.${role === "c" ? ` <a href="#/c/products" style="font-weight:700">상품 관리 ›</a>` : ""}</div></div>
+        <div class="hint">고른 상품의 멤버십을 가진 회원만 예약할 수 있어요.${role === "c" ? ` <a href="#/c/products" style="font-weight:var(--fw-bold,700)">상품 관리 ›</a>` : ""}</div></div>
       <div class="field" id="${prefix}-mem-wrap"${mode === "pass" ? ' style="display:none"' : ""}><label>내가 고른 회원${scoped ? ' <span class="badge b-rose">내 지정범위 적용</span>' : ""}</label>
         ${(() => { // v2.76 M11·D15·E15: 기본은 «이 센터 멤버십이 있는 회원»만 + «다른 사람 찾기». 수정 화면은 «지정 N명 · 바꾸기 ›» 한 줄로 접어 둔다.
           const id = prefix + "-mems";
@@ -6460,7 +6460,7 @@
     const rows = recurRows(role);
     const on = rows.filter((r) => r.active).length;
     return `
-      ${bare || noTitle ? "" : `<div class="sec-title">🔁 반복 수업 설정 <span class="muted small" style="font-weight:600">— 매주 자동 개설</span></div>`}
+      ${bare || noTitle ? "" : `<div class="sec-title">🔁 반복 수업 설정 <span class="muted small" style="font-weight:var(--fw-bold,600)">— 매주 자동 개설</span></div>`}
       <div class="card flat">
         ${/* v2.76 H3: «전체 켜기/끄기»·끄기 설명·공휴일 기본값 설명 3단을 걷었다 — 수업마다 켜고 끄기만. 공휴일 기본값은 맨 아래 «공휴일 기본값 ›» 안에. */ ""}
         ${rows.length ? `
@@ -6561,7 +6561,7 @@
         : ""}
       ${auth.ok ? `<a class="btn primary" href="#/${role}/create" style="margin-bottom:14px">${ici("plus")}수업 만들기</a>` : ""}
       ${auth.ok && !isT ? recurEntryHtml(role) : ""}${/* v2.82: 선생님 반복 설정은 «설정 › 반복 수업»에 따로 */ ""}
-      <div class="sec-title">${isT ? "내 수업" : "수업 목록"} <span class="muted small" style="font-weight:600">— 눌러서 수정·그만하기</span></div>
+      <div class="sec-title">${isT ? "내 수업" : "수업 목록"} <span class="muted small" style="font-weight:var(--fw-bold,600)">— 눌러서 수정·그만하기</span></div>
       ${/* v2.76 H1: 검색·기간은 «그만한 수업»(기록) 칩 안에서만 — 진행 중 목록은 도구 없이 바로 */ ""}
       ${fltHtml(role + "-classes", { initial: isT && tClsInit === "closed" ? "closed" : "all", cats: [{ k: "all", label: isT ? "내 수업" : "수업 목록",
           empty: isT ? "담당 수업이 없어요. «수업 만들기»로 첫 수업을 만들어 보세요." : "등록된 수업이 없어요.",
@@ -7261,11 +7261,11 @@
             ${near ? `<button class="btn ghost mt12" onclick="App.csDay('${near}')">정산 내역이 있는 가장 가까운 날 ${dlabel(near)}로 이동</button>` : ""}</div>`}` : ""}
       ${noshowN ? `<div class="card flat"><div class="muted small">${rewardOn() && sumNsN
         ? `결석(노쇼) ${noshowN}건은 수강 확인이 안 돼 <b>수업료로는 집계되지 않아요</b>. 다만 이 센터는 보상 지원 정책이라 확정된 결석(노쇼) <b>${sumNsN}건 · ${won(sumNsAmt)}</b>은 <b>결석(노쇼) 보상으로 정산에 포함</b>돼요.${sumNsZero ? ` (보상액 0원 ${sumNsZero}건 제외)` : ""}`
-        : `결석(노쇼) ${noshowN}건은 수강 확인이 안 돼 정산에 포함되지 않았어요.${rewardOn() && sumNsZero ? ` (보상액 0원 ${sumNsZero}건은 집계·전송에서 빠졌어요)` : ""}`} 결석(노쇼) 보상은 현재 <b>${rewardLabel}</b>이에요 — <a href="#/c/policy" style="color:var(--link);font-weight:600">설정에서 변경 ›</a></div></div>` : ""}
+        : `결석(노쇼) ${noshowN}건은 수강 확인이 안 돼 정산에 포함되지 않았어요.${rewardOn() && sumNsZero ? ` (보상액 0원 ${sumNsZero}건은 집계·전송에서 빠졌어요)` : ""}`} 결석(노쇼) 보상은 현재 <b>${rewardLabel}</b>이에요 — <a href="#/c/policy" style="color:var(--link);font-weight:var(--fw-bold,600)">설정에서 변경 ›</a></div></div>` : ""}
       ${per.length ? `<div class="card"><div class="row" style="gap:12px"><span class="grow"><b>엑셀로 내려받기</b>
         <div class="muted small mt4">지금 화면 그대로 — <b>${y}년 ${m}월</b>${csUI.teacher === "all" ? "" : ` · <b>${esc(tName(csUI.teacher))} 선생님</b>`} 정산 내역을 엑셀 파일로 저장해요. 이의 확인 중인 수업은 제외 표시가 붙고, 마지막 줄에 합계가 들어 있어요.</div></span>
         <button class="btn sm" onclick="App.exportSettlement()">${ici("down")}내려받기</button></div></div>` : ""}
-      <div class="banner">${icb("link")}<span>여기서는 <b>확정된 수업(횟수·회당 금액)</b>만 넘겨요. 배분율·공제·급여명세는 급여 계산 프로그램 <b>샐리</b>가 계산해요. 같은 수업은 여러 번 보내도 한 번만 반영되니 안심하고 누르세요.${sallyPref() === "hidden" ? ` <a href="javascript:void 0" onclick="App.sallyIntro('open')" style="color:var(--link);font-weight:600">샐리 안내 다시 보기 ›</a>` : ""}</span></div></div></div>`);
+      <div class="banner">${icb("link")}<span>여기서는 <b>확정된 수업(횟수·회당 금액)</b>만 넘겨요. 배분율·공제·급여명세는 급여 계산 프로그램 <b>샐리</b>가 계산해요. 같은 수업은 여러 번 보내도 한 번만 반영되니 안심하고 누르세요.${sallyPref() === "hidden" ? ` <a href="javascript:void 0" onclick="App.sallyIntro('open')" style="color:var(--link);font-weight:var(--fw-bold,600)">샐리 안내 다시 보기 ›</a>` : ""}</span></div></div></div>`);
   }
   // ══ v2.29 §B14 (U12): 센터 «정책 설정» 2,707px 단일 스크롤 → 목록 → 상세 2단 ══
   // 상세 화면 문법은 기존 «회원 범위 · 박코치»(#/c/policy/scope/:tid)를 그대로 복제한다 — 새 문법을 만들지 않는다.
@@ -7317,7 +7317,7 @@
         <div class="toggle-row"><span><div class="tl">취소 기한</div><div class="td">기한 지나 취소하면 횟수 차감</div></span>
           ${polSelect("App.setCancelHours(this.value)", CANCEL_HOURS, P.cancelHours)}</div>
         <div class="toggle-row"><span><div class="tl">결석(노쇼) 시 횟수 차감</div><div class="td">끄면 결석(노쇼)여도 횟수를 차감하지 않아요</div></span>${polSw("noshowDeduct", P.noshowDeduct)}</div>
-        <div class="toggle-row"><span><div class="tl">결석(노쇼) 처리</div><div class="td">선생님이 결석(노쇼)을 보고하면 회원에게 알림이 가요. 이의 기간(지금 ${P.disputeDays}일) 안에 이의가 없으면 자동 확인되고 횟수가 차감돼요. 이의가 들어온 건만 센터가 판단해요. <a href="#/c/policy/confirm" style="font-weight:700">이의 기간은 수강 확인에서 바꿔요 ›</a></div></span>
+        <div class="toggle-row"><span><div class="tl">결석(노쇼) 처리</div><div class="td">선생님이 결석(노쇼)을 보고하면 회원에게 알림이 가요. 이의 기간(지금 ${P.disputeDays}일) 안에 이의가 없으면 자동 확인되고 횟수가 차감돼요. 이의가 들어온 건만 센터가 판단해요. <a href="#/c/policy/confirm" style="font-weight:var(--fw-bold,700)">이의 기간은 수강 확인에서 바꿔요 ›</a></div></span>
           ${polSelect("App.setNoshowActor(this.value)", NOSHOW_ACTOR, P.noshowActor)}</div>
       </div>`;
       },
@@ -7345,7 +7345,7 @@
       body: () => `<div class="card">
         <div class="field"><label>센터 지정 선생님</label>
           ${polEditBlock("auth", polSummary(polAuthNames(), "명"), "선생님 이름·직군 검색", `재직 선생님 총 ${activeTeachers().length.toLocaleString("ko-KR")}명 — 검색해 지정·해제해 주세요`)}
-          <div class="hint">지정된 선생님은 본인 수업의 개설·수정·그만하기이 가능해요. 소속 선생님 추가·퇴사는 <a href="#/c/teachers" style="font-weight:700">선생님 관리 ›</a>에서 해요.</div></div>
+          <div class="hint">지정된 선생님은 본인 수업의 개설·수정·그만하기이 가능해요. 소속 선생님 추가·퇴사는 <a href="#/c/teachers" style="font-weight:var(--fw-bold,700)">선생님 관리 ›</a>에서 해요.</div></div>
         <div class="muted small">${(() => {
           const authed = activeTeachers().filter((t) => classAuth(t).ok);
           return `현재 개설 권한 보유: <b>${authed.length.toLocaleString("ko-KR")}명</b> / 재직 선생님 ${activeTeachers().length.toLocaleString("ko-KR")}명`;
@@ -7379,9 +7379,9 @@
         ${P.noshowRewardPrice === "custom" ? `<div class="toggle-row"><span><div class="tl">별도 단가 방식</div><div class="td">고정 금액 또는 수업료 대비 비율</div></span>
           ${polSelect("App.setNoshowRewardCustomMode(this.value)", [["amount", "고정 금액(원)"], ["percent", "수업료의 %"]], P.noshowRewardCustomMode || "amount")}</div>
         ${(P.noshowRewardCustomMode || "amount") === "percent" ? `<div class="toggle-row"><span><div class="tl">보상 비율 (%)</div><div class="td">회당 단가(정상 단가)의 n% · 0~100 · 원 단위 반올림</div></span>
-          <span style="display:inline-flex;align-items:center;gap:6px"><input type="number" min="0" max="100" value="${P.noshowRewardPercent}" oninput="App.previewNoshowPct(this.value)" onchange="App.setNoshowRewardPercent(this.value)" style="width:80px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:700"><b>%</b></span></div>
+          <span style="display:inline-flex;align-items:center;gap:6px"><input type="number" min="0" max="100" value="${P.noshowRewardPercent}" oninput="App.previewNoshowPct(this.value)" onchange="App.setNoshowRewardPercent(this.value)" style="width:80px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:var(--fw-bold,700)"><b>%</b></span></div>
         <div class="muted small" id="nsPctPreview" style="padding:0 4px 10px">${pctPreviewText(P.noshowRewardPercent)}</div>` : `<div class="toggle-row"><span><div class="tl">별도 단가 (원)</div><div class="td">결석(노쇼) 1건당 보상액</div></span>
-          <input type="number" value="${P.noshowRewardCustom}" onchange="App.setNoshowRewardCustom(this.value)" style="width:110px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:700"></div>`}` : ""}
+          <input type="number" value="${P.noshowRewardCustom}" onchange="App.setNoshowRewardCustom(this.value)" style="width:110px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:var(--fw-bold,700)"></div>`}` : ""}
         <div class="toggle-row"><span><div class="tl">샐리 전달 방식</div><div class="td">자동이면 급여 계산(샐리)으로 바로 보내요 · 수동이면 샐리에서 직접 체크해 지급해요</div></span>
           ${polSelect("App.setNoshowRewardPush(this.value)", [["auto", "자동 push"], ["manual", "샐리 수동 체크"]], P.noshowRewardPush)}</div>` : ""}
       </div>
@@ -7394,7 +7394,7 @@
         <div class="toggle-row"><span><div class="tl">소액 조정 생략</div><div class="td">«비대칭»은 <b>깎는 건 생략 / 주는 건 항상 반영</b>이에요 — 오차가 늘 선생님에게 유리한 쪽으로만 기울어서 분쟁이 구조적으로 사라져요.</div></span>
           ${polSelect("App.setSmallAdjMode(this.value)", [["asymmetric", "비대칭 (기본·권장)"], ["symmetric", "대칭 생략"], ["none", "생략 없음"]], P.smallAdjMode || "asymmetric")}</div>
         ${(P.smallAdjMode || "asymmetric") !== "none" ? `<div class="toggle-row"><span><div class="tl">생략 임계값 (원)</div><div class="td">멤버십 1건 <b>합계</b> 기준이에요 — 수업별로 쪼개 판정하면 10회권 전체가 새어나가요.</div></span>
-          <input type="number" min="0" value="${P.smallAdjThreshold || 0}" onchange="App.setSmallAdjThreshold(this.value)" style="width:110px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:700"></div>` : ""}
+          <input type="number" min="0" value="${P.smallAdjThreshold || 0}" onchange="App.setSmallAdjThreshold(this.value)" style="width:110px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:var(--fw-bold,700)"></div>` : ""}
         <div class="pol-basis muted small">
           <div><b>귀속 변경은 생략하지 않아요</b> — 대강·담당 교체처럼 «누구에게 가느냐»가 바뀌는 조정은 금액이 작아도 반드시 두 줄(전임 −/신임 +) 다 만들어요. 총액 변동은 0이에요.</div>
           <div class="mt4"><b>생략해도 기록은 남아요</b> — 감사 로그에 «소액 생략으로 조정 미생성»이 그대로 남아요. 생략은 «없던 일로 한다»가 아니에요.</div>
@@ -7412,7 +7412,7 @@
         <div class="toggle-row"><span><div class="tl">이용분 공제 기준</div><div class="td">이미 쓴 수업을 얼마로 쳐서 뺄지예요. 계산 화면에는 두 기준을 <b>둘 다</b> 보여주고 그때 고를 수 있어요.</div></span>
           ${polSelect("App.setRefundBasis(this.value)", [["sale", "실구매 단가 (기본·권장)"], ["list", "정가 단가"]], P.refundDeductBasis || "sale")}</div>
         <div class="toggle-row"><span><div class="tl">위약금 (%)</div><div class="td">실구매가 기준 · 0~10%</div></span>
-          <input type="number" min="0" max="10" step="0.1" value="${P.refundPenaltyRate || 0}" onchange="App.setRefundRate(this.value)" style="width:90px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:700"></div>
+          <input type="number" min="0" max="10" step="0.1" value="${P.refundPenaltyRate || 0}" onchange="App.setRefundRate(this.value)" style="width:90px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:var(--fw-bold,700)"></div>
         <div class="pol-basis muted small">
           <div><b>실구매 단가</b> — 회원에게 유리하고 분쟁이 거의 없어요.</div>
           <div class="mt4"><b>정가 단가</b> — 센터에 유리해요. 할인 등록자가 조기 해지하면 할인을 회수하는 효과가 있어요.</div>
@@ -7422,9 +7422,9 @@
       <div class="sec-title">일시정지</div>
       <div class="card flat">
         <div class="toggle-row"><span><div class="tl">연 최대 정지 일수</div><div class="td">한 해에 이 멤버십으로 정지할 수 있는 총 일수예요</div></span>
-          <input type="number" min="0" value="${(P.freezeMaxDays ?? FREEZE_MAX_DEFAULT)}" onchange="App.setFreezeMax(this.value)" style="width:90px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:700"></div>
+          <input type="number" min="0" value="${(P.freezeMaxDays ?? FREEZE_MAX_DEFAULT)}" onchange="App.setFreezeMax(this.value)" style="width:90px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:var(--fw-bold,700)"></div>
         <div class="toggle-row"><span><div class="tl">최소 정지 단위 (일)</div><div class="td">이보다 짧게는 정지할 수 없어요</div></span>
-          <input type="number" min="1" value="${P.freezeMinDays ?? FREEZE_MIN_DEFAULT}" onchange="App.setFreezeMin(this.value)" style="width:90px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:700"></div>
+          <input type="number" min="1" value="${P.freezeMinDays ?? FREEZE_MIN_DEFAULT}" onchange="App.setFreezeMin(this.value)" style="width:90px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:var(--fw-bold,700)"></div>
         <div class="pol-basis muted small">
           <div>정지 중에는 <b>예약할 수 없어요.</b> 해제하면 <b>실제 정지한 일수만큼 유효기간이 뒤로 밀려요</b> — 수업은 그대로 남아요.</div>
           <div class="mt4">연장 기준은 «예정 종료일»이 아니라 <b>실제 해제일</b>이에요. 일찍 해제하면 그만큼만 연장돼요.</div>
@@ -7486,7 +7486,7 @@
             <button${S.mode === "all" ? ' class="on"' : ""} onclick="App.scopeMode('${tid}','all')">전체 회원</button>
             <button${S.mode === "custom" ? ' class="on"' : ""} onclick="App.scopeMode('${tid}','custom')">범위 지정</button></div>
           ${S.mode === "custom" ? `<div class="scope-prod">
-            <div class="muted small" style="font-weight:700;margin-bottom:6px">멤버십 단위 (보유 회원 전체 포함)</div>
+            <div class="muted small" style="font-weight:var(--fw-bold,700);margin-bottom:6px">멤버십 단위 (보유 회원 전체 포함)</div>
             <div class="chips">${cProducts().map((p) => {
               const full = (S.productIds || []).includes(p.id);
               return `<button class="chip${full ? " on" : ""}" onclick="App.scopeProduct('${tid}','${p.id}')">${esc(p.name)} 전체 (${holdersOf(p.id).length.toLocaleString("ko-KR")}명)</button>`;
@@ -7628,7 +7628,7 @@
     const wrap = (rows) => `<div class="cards">${rows}</div>`;
     return shell("c", "선생님", `
       ${/* v2.77 (센터 I13): 초대가 두 곳(여기·직원 관리)이라 헷갈리던 것 — 무엇을 어디서 하는지 한 줄 */ ""}
-      <p class="muted small" style="margin:0 2px 10px">선생님 초대는 여기서 해요. 카운터·매니저 같은 직원은 <a href="${STAFF_MGMT_URL}" target="_blank" rel="noopener" style="font-weight:700">직원 관리 ↗</a>에서 해요.</p>
+      <p class="muted small" style="margin:0 2px 10px">선생님 초대는 여기서 해요. 카운터·매니저 같은 직원은 <a href="${STAFF_MGMT_URL}" target="_blank" rel="noopener" style="font-weight:var(--fw-bold,700)">직원 관리 ↗</a>에서 해요.</p>
       <div class="cw2"><div>
       <div class="sec-title" style="margin-top:4px">소속 선생님</div>
       ${fltHtml("c-staff", { dated: false, ph: "이름·과목·전화 검색", cats: [
@@ -7817,7 +7817,7 @@
   function vMQr(token) {
     const errCard = (em, title, desc, backTo) => shell("m", "QR 수강 확인", `
       <div class="card" style="text-align:center;padding:32px 16px">
-        <div class="em state-em">${em}</div><b style="font-size:17px">${title}</b>
+        <div class="em state-em">${em}</div><b style="font-size:var(--fs-title,17px)">${title}</b>
         <p class="muted mt8">${desc}</p></div>
       <a class="btn ghost" href="${backTo || "#/m/home"}">돌아가기</a>`, { back: true });
     const t = qrTokens[token];
@@ -7835,7 +7835,7 @@
       <div class="card"><b>${esc(c.title)}</b>
         <div class="muted mt4">${dlabel(s.date)} ${t12(s.time)} · ${slotTeacherName(s)} 선생님${subTag(s)}</div>
         <div class="divider"></div>
-        <p style="font-size:15px">현장에서 QR로 확인 중이에요.<br><span class="muted small">확인하면 멤버십 1회가 차감되고 수업 기록이 남아요.</span></p></div>
+        <p style="font-size:var(--fs-body,15px)">현장에서 QR로 확인 중이에요.<br><span class="muted small">확인하면 멤버십 1회가 차감되고 수업 기록이 남아요.</span></p></div>
       <div class="banner">${icb("lock")}<span>이 QR은 <b>이 수업 1건 전용</b>이에요 · 발급 후 <b>5분 만료</b> · 확인이 끝나면 바로 만료돼 다시 쓸 수 없어요. 확인은 <b>회원 본인 계정</b>에서만 할 수 있어요.</span></div>
       <button class="btn primary" onclick="App.qrConfirm('${token}')">받았어요 (수강 확인)</button>
       <button class="btn danger-ghost mt8" onclick="App.askDispute('${b.id}')">이의 있어요</button>`, { back: true });
@@ -9937,7 +9937,7 @@
       const needConfirm = isPrivateClass(c) ? DB.policy.signPrivate : DB.policy.signGroup;
       modal(`<h3>수업 끝 보고</h3>${tCtrLine(classCenter(c))}<p>${slotDesc(s)} · ${seats.length}명</p>
         ${seats.map((b) => `<div class="toggle-row"><span><div class="tl">${seatNameHtml(b)}</div></span>
-          <div class="seg seg-sm" id="att-${b.id}" style="width:150px">
+          <div class="seg seg-sm seg-att" id="att-${b.id}" style="width:150px">
             <button class="on" data-v="attend" onclick="App.seg(this)">참석</button>
             <button data-v="noshow" onclick="App.seg(this)">결석(노쇼)</button></div></div>`).join("")}
         <p class="muted small mt8">${needConfirm
