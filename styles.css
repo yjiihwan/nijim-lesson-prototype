@@ -1469,7 +1469,7 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .role-c .mt12 > .badge.say { margin-bottom: 8px; }
 /* 시간표 왼쪽 시각: PC는 칸을 넓혀 한 줄, 휴대폰은 칸 폭 그대로 두고 «오전 / 10시» 두 줄 */
 @media (min-width: 768px) {
-  .role-c .cg-wrap { min-width: calc(76px + var(--lanes) * var(--lane)); }
+  .role-c .cg-wrap { --lane: 86px; min-width: calc(76px + var(--lanes) * var(--lane)); } /* 88px면 1440 주 보기(9칸)가 2px 넘쳐 마지막 칸 테두리가 잘린다 */
   .role-c :is(.cg-colhead, .cg-body) { grid-template-columns: 76px var(--cg-cols); }
 }
 @media (max-width: 767px) { .role-c .cg-hours span { left: 0; white-space: normal; text-align: right; line-height: 1.2; word-break: keep-all; } }
