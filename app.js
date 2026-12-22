@@ -3171,7 +3171,7 @@
     return `${items.length ? `<div class="sec-title todo-title">${title || "해야 할 일"} <span class="badge ${ST4[tier][1]}">${n}</span></div>
       ${useCard ? cardHtml : ""}
       ${rows.length ? `<div class="card flat todo-card">${rows.map(todoRow).join("")}</div>` : ""}` : ""}
-      ${waiting.length ? `<div class="sec-title todo-title sm muted">진행 중 · 기다리는 일 <span class="muted small" style="font-weight:var(--fw-bold,600)">— 할 건 없어요</span></div>
+      ${waiting.length ? `<div class="sec-title todo-title sm muted">진행 중 · 기다리는 일 <span class="muted small" style="font-weight:var(--fw-text,400)">— 할 건 없어요</span></div>
       <div class="card flat todo-card todo-wait">${waiting.map(todoRow).join("")}</div>` : ""}`;
   }
 
@@ -3291,7 +3291,9 @@
         <button type="button" class="todo-row" onclick="location.hash='#/m/slot/${nextS.id}'"><span class="ic">${IC.cal}</span><span class="tr-t">다음 수업 · <b>${dlabel(nextS.date)} ${t12(nextS.time)}</b> ${esc(clsTitle(nextS.classId))}<span class="tr-sub">${slotTeacherName(nextS)} 선생님${subTag(nextS)}</span></span><span class="chev" aria-hidden="true">›</span></button>
       </div>` : ""}
       ${todoBlock("m", null, "확인이 필요한 일", "need")}
-      ${(() => { // v2.77 회원 I12: 큰 버튼은 «가장 최근에 산 쓸 수 있는 멤버십» 종류를 따라간다 — 그룹을 막 샀는데 PT 버튼이 크던 문제
+      ${(() => { // v2.96: 배정 중이라 예약에 쓸 멤버십이 하나도 없으면 큰 버튼 대신 작은 링크 — 담당이 정해지면 큰 버튼이 돌아온다
+        if (mPendBig()) return `<div class="pend-link"><a class="t-link" href="#/m/book">수업 예약하기 ›</a></div>`;
+        // v2.77 회원 I12: 큰 버튼은 «가장 최근에 산 쓸 수 있는 멤버십» 종류를 따라간다 — 그룹을 막 샀는데 PT 버튼이 크던 문제
         const last = ps.filter((p) => passState(p) === "active").sort((a, b) => passBuyDate(b).localeCompare(passBuyDate(a)))[0];
         const groupFirst = !!last && last.kind === "group";
         const arrBtn = (cl) => arrCls.length ? `<a class="btn ${cl}" href="${arrCls.length === 1 ? `#/m/class/${arrCls[0].id}` : "#/m/book"}">${ici("plus")}${arrCls.length === 1 ? `${esc(arrCls[0].title)} 시간 잡기` : "선생님과 시간 정해서 수업 잡기"}</a>` : "";
@@ -3553,7 +3555,7 @@
     //   v2.71 B3 ②(일정 맞춤 수업이 있는 회원이 못 보고 나가던 문제)는 달력 위 한 줄 바로가기로 지킨다(누르면 그 칸으로 내려감).
     const arrN = arranged.filter((c) => bookGuard(c, DB.me.member).ok).length;
     const topRows = mTodoRowHtml() + (arrMine ? `<button type="button" class="todo-row" onclick="App.mbToArr()">
-      <span class="ic">${IC.users}</span><span class="tr-t">선생님과 시간 정해서 하는 수업</span><span class="tr-n">${arrN}개</span><span class="chev" aria-hidden="true">›</span></button>` : "") + (selP ? "" : mTeacherTodoRows());
+      <span class="ic">${IC.users}</span><span class="tr-t">선생님과 시간 정해서 하는 수업</span><span class="tr-n">${arrN}개</span><span class="chev" aria-hidden="true">›</span></button>` : "") + (mPendBig() ? asgPendWhyRow() : selP ? "" : mTeacherTodoRows());
     return shell("m", "예약", `
       ${vMBookSeg()}
       ${selP ? mPassSelHtml(selP) : ""}
@@ -5715,6 +5717,9 @@
   const asgPendBigHtml = (ps) => `<button type="button" class="card card-tap asg-pend" onclick="location.hash='#/m/teacher/${ps[0].id}'">
     <span class="asg-av none" aria-hidden="true">${IC.users}</span><span class="grow"><b class="asg-big">담당 선생님을 정하는 중이에요</b>
     <span class="muted">${asgPassNames(ps)}<br>센터가 정하면 알려드려요. 그때부터 예약할 수 있어요.</span></span><span class="chev" aria-hidden="true">›</span></button>`;
+  // 예약하기 화면 맨 위 — 왜 아직 예약이 안 되는지
+  const asgPendWhyRow = () => `<button type="button" class="todo-row" onclick="location.hash='#/m/teacher/${mPendPasses()[0].id}'"><span class="ic">${IC.users}</span>
+    <span class="tr-t">아직 예약할 수 없어요<span class="tr-sub">담당 선생님을 정하는 중이에요. 정해지면 알려드려요.</span></span><span class="chev" aria-hidden="true">›</span></button>`;
   const asgPendRow = (p) => `<button type="button" class="todo-row" onclick="location.hash='#/m/teacher/${p.id}'"><span class="ic">${IC.users}</span>
     <span class="tr-t">담당 선생님 배정 중<span class="tr-sub">${esc(passDisplayName(p))} · 배정되면 예약할 수 있어요</span></span><span class="chev" aria-hidden="true">›</span></button>`;
   // 이 멤버십의 담당 선생님과 지금 실제로 잡을 수 있는 1:1 수업(시간표 수업은 빈 자리가 있을 때만)
@@ -8066,7 +8071,8 @@
   // ── 센터: 수업 › 예약 현황 [일 | 주 | 월] ──
   let ccView = null; // null = 주(기본)
   const CG_HOUR_PX = 64; // 1시간 높이의 최솟값 — 실제 높이는 cgFit()이 --cg-h 로 정한다
-  const CG_WEEK_PX = 52; // PC 주 보기에서 수업 없는 시간의 높이
+  const cgWeekPx = () => (cgWide() ? 52 : 30); // 주 보기에서 수업 없는 시간의 높이
+  const CG_NOW_PX = 42; // 휴대폰에서 «지금»이 든 시간의 최소 높이 — 이보다 낮으면 위아래 시각이 둘 다 «지금» 표시에 가린다
   const cgY = (h) => `calc(var(--cg-h, ${CG_HOUR_PX}px) * ${h})`;
   const CG_TONES = 5; // 선생님별 옅은 바탕 5가지 — 사방 같은 얇은 테두리만(한쪽 색 띠 없음)
   const cgTone = (tid) => Math.max(0, DB.teachers.findIndex((t) => t.id === tid)) % CG_TONES;
@@ -8110,12 +8116,10 @@
           return { key: d, d, head: `<span class="cg-dw">${DOW[calDow(d)]}</span><span class="cg-dn">${Number(d.slice(8))}</span>${isHoli(d) ? `<span class="cg-holi">${esc(holiName(d))}</span>` : ""}`, list: inView.filter((s) => s.date === d) }; });
     let h0 = 7, h1 = 21;
     inView.forEach((s) => { const st = cgMin(s.time); h0 = Math.min(h0, Math.floor(st / 60)); h1 = Math.max(h1, Math.ceil(Math.min(MIN_PER_DAY, st + ((cls(s.classId) || {}).duration || DEFAULT_DURATION_MIN)) / 60)); });
-    cgH0 = h0;
-    // v2.95: PC 주 보기는 요일 7칸 폭이 늘 같다 — 겹친 수업은 칸을 넓히지 않고 위아래로 쌓는다(cgFitWeek 이 자리를 잡는다).
-    // 휴대폰 주 보기(옆으로 미는 표)와 일 보기는 그대로.
-    const wk = view === "week" && cgWide();
-    // 겹친 수업이 있는 날은 칸을 그만큼 넓게 — 나란히 놓인 두 수업도 글자가 잘리지 않는다
-    const lanes = cols.map((c) => Math.max(1, ...cgLanes(c.list).map((x) => (view === "week" ? Math.min(2, x.n) : x.n))));
+    // v2.95 PC · v2.96 휴대폰: 주 보기는 요일 7칸 폭이 늘 같다 — 겹친 수업은 칸을 넓히지 않고 위아래로 쌓는다(cgFitWeek 이 자리를 잡는다).
+    const wk = view === "week";
+    // 일 보기: 겹친 수업이 있는 선생님 칸은 그만큼 넓게 — 나란히 놓인 두 수업도 글자가 잘리지 않는다
+    const lanes = cols.map((c) => Math.max(1, ...cgLanes(c.list).map((x) => x.n)));
     const hours = Array.from({ length: h1 - h0 }, (_, i) => h0 + i);
     const blk = (x) => {
       const s = x.s; const c = cls(s.classId) || { title: "(삭제된 수업)", capacity: 0 };
@@ -8131,7 +8135,7 @@
         data-len="${len}" style="top:${cgY((x.st - h0 * 60) / 60)};height:calc(${cgY(len)} - 2px);left:calc(${(x.lane / x.n) * 100}% + 1.5px);width:calc(${100 / x.n}% - 3px)"
         onclick="location.hash='#/c/slot/${s.id}'" aria-label="${esc(calLabel(s.date))} ${t12(s.time)} ${esc(c.title)} ${esc(tName(slotTeacher(s)))} 선생님">
         <span class="cg-tm">${t12(s.time)}${off || ended || slotNeedsReport(s) ? ` ${slotStateBadge(s)}` : ""}</span><span class="cg-t">${esc(c.title)}</span>
-        <span class="cg-s">${isSub(s) ? `<span class="badge b-rose">대강</span> ` : ""}${view === "day" ? "" : `${esc(tName(slotTeacher(s)))}${off ? "" : " · "}`}${off ? "" : `${n}/${c.capacity}명`}${s.recurId ? " 🔁" : ""}</span></button>`;
+        <span class="cg-s">${isSub(s) ? `<span class="badge b-rose">대강</span> ` : ""}${off ? "" : `${n}/${c.capacity}명`}${s.recurId ? " 🔁" : ""}</span></button>`;
     };
     const step = view === "day" ? 1 : 7;
     const rangeLabel = view === "day" ? calLabel(sel) : `${calLabel(days[0])} – ${calLabel(days[6])}`;
@@ -8154,16 +8158,16 @@
             ${nowOn ? `<i class="cg-nowl" data-min="${nowMin}" style="top:${cgY((nowMin - h0 * 60) / 60)}"></i>` : ""}
             ${cols.map((c) => `<div class="cg-col${c.d === DB.TODAY ? " today" : ""}">${hours.map((h) => `<i class="cg-line" data-min="${h * 60}" style="top:${cgY(h - h0)}"></i>`).join("")}
               ${nowOn && (c.d === DB.TODAY || view === "day") ? `<i class="cg-now" data-min="${nowMin}" style="top:${cgY((nowMin - h0 * 60) / 60)}"></i>` : ""}
-              ${cgColHtml(c, view, blk, wk)}</div>`).join("")}
+              ${cgColHtml(c, blk, wk)}</div>`).join("")}
           </div></div></div>`
         : calEmpty(view === "day" ? "이 날은 수업이 없어요." : "이 주에는 수업이 없어요.", nearestDate(cbSlots().map((s) => s.date), sel), "cb")}
         <div class="mb-legend cb-legend"><span>칸을 누르면 수업 상세</span>${view === "week" ? "<span>· 요일을 누르면 그날 선생님별 보기</span>" + (wk ? "<span>· 겹친 수업은 위아래로 놓여요</span>" : "") : "<span>· 선생님별로 나눠 보여요</span>"}${wk ? `<span class="cg-off-lg"><i class="lg-past"></i>끝남</span><span class="cg-off-lg"><i class="lg-rp"></i>보고 기다림</span>` : ""}<span class="cg-off-lg"><i class="off"></i>쉬어요·취소</span></div>
       </div>`;
   }
   // 주 보기에서 한 시간대에 3개 이상 겹치면 칸이 좁아 글자가 안 읽힌다 — 첫 줄만 그리고 나머지는 «+N» (누르면 그날 선생님별 보기)
-  function cgColHtml(c, view, blk, wk) {
+  function cgColHtml(c, blk, wk) {
     const items = cgLanes(c.list);
-    if (view !== "week") return items.map(blk).join("");
+    if (!wk) return items.map(blk).join("");
     const groups = {};
     items.forEach((x) => (groups[x.g] = groups[x.g] || []).push(x));
     return Object.values(groups).map((gr) => {
@@ -8171,19 +8175,19 @@
       const first = gr.filter((x) => x.lane === 0).map((x) => blk(Object.assign({}, x, { n: 2 }))).join("");
       const rest = gr.filter((x) => x.lane > 0);
       const st = Math.min(...rest.map((x) => x.st));
-      if (wk) return `${first}<button type="button" class="cg-more" data-st="${st}" data-en="${Math.max(...rest.map((x) => x.en))}" data-g="${gr[0].g}" onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 겹친 수업 ${rest.length}건 더 — 그날 선생님별 보기">+${rest.length} 더 보기</button>`;
-      return `${first}<button type="button" class="cg-more" style="top:${cgY((st - cgH0 * 60) / 60)}" onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 겹친 수업 ${rest.length}건 더 — 그날 선생님별 보기">+${rest.length}<span>더 보기</span></button>`;
+      return `${first}<button type="button" class="cg-more" data-st="${st}" data-en="${Math.max(...rest.map((x) => x.en))}" data-g="${gr[0].g}" onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 겹친 수업 ${rest.length}건 더 — 그날 선생님별 보기">+${rest.length} 더 보기</button>`;
     }).join("");
   }
-  let cgH0 = 7;
   // v2.91: 시간표 칸 안 글자가 16px이 되면서 «1시간 = 64px» 고정으론 글자가 칸 밖으로 잘린다 —
   // 그린 뒤 가장 빽빽한 칸이 다 들어가는 «1시간 높이»를 재서 표 전체에 똑같이 쓴다(시각 비례는 그대로).
   const cgWide = () => window.innerWidth >= 768;
-  // PC 주 보기: 시간마다 높이를 따로 정한다 — 수업 글자가 다 들어갈 만큼만 키우고, 빈 시간은 최솟값 그대로 둬 화면이 길어지지 않게 한다.
+  // 주 보기: 시간마다 높이를 따로 정한다 — 수업 글자가 다 들어갈 만큼만 키우고, 빈 시간은 최솟값 그대로 둬 화면이 길어지지 않게 한다.
   // 시작·끝 시각은 시간 줄과 맞고, 겹친 수업만 앞 수업 바로 아래로 이어 놓는다.
   function cgFitWeek(body) {
     const h0 = Number(body.dataset.h0), n = Number(body.dataset.h1) - h0;
-    const H = Array(n).fill(CG_WEEK_PX);
+    const H = Array(n).fill(cgWeekPx());
+    const now = body.querySelector(".cg-nowt"), nowI = now ? Math.floor(Number(now.dataset.min) / 60) - h0 : -1;
+    if (nowI >= 0 && nowI < n) H[nowI] = Math.max(H[nowI], CG_NOW_PX);
     const share = (st, en) => H.map((_, i) => Math.max(0, Math.min(en, (h0 + i + 1) * 60) - Math.max(st, (h0 + i) * 60)) / 60);
     const Y = (min) => H.reduce((a, px, i) => a + px * Math.min(1, Math.max(0, min / 60 - h0 - i)), 0);
     const groups = [];
@@ -8226,16 +8230,9 @@
     const a = t.getBoundingClientRect();
     body.querySelectorAll(".cg-hours span").forEach((el) => { const b = el.getBoundingClientRect(); el.style.visibility = b.top < a.bottom && b.bottom > a.top ? "hidden" : ""; });
   }
-  let cgWasWide = null;
-  function cgResize() {
-    const body = $app.querySelector(".cg-body");
-    if (body && cgWasWide !== null && cgWasWide !== cgWide()) return render(); // 휴대폰 폭 ↔ PC 폭은 칸 모양이 다르다
-    cgFit();
-  }
   function cgFit() {
     const body = $app.querySelector(".cg-body");
     if (!body) return;
-    cgWasWide = cgWide();
     if (body.classList.contains("wk")) { cgFitWeek(body); cgNowLabel(body); return; }
     const bs = [...body.querySelectorAll(".cg-blk")];
     bs.forEach((b) => { b.dataset.h = b.style.height; b.style.height = "auto"; });
@@ -8245,7 +8242,13 @@
     cgNowLabel(body);
   }
   // v2.95 센터: 갈래 칩이 한두 개만 아랫줄로 떨어지면 → 칩 안쪽 여백을 줄이고, 그래도 넘치면(건수가 큰 센터) 이름 아래에 건수를 둔다
+  // v2.96 선생님 요청: 칩 세 개가 넘치면 여백만 줄이고, 다 들어오면 «옆으로 더 있다»는 오른쪽 흐림을 뺀다
   function fltFit() {
+    $app.querySelectorAll("#ts-seg ~ .flt .flt-cats").forEach((box) => {
+      box.classList.remove("tight", "fits");
+      if (box.scrollWidth > box.clientWidth) box.classList.add("tight");
+      box.classList.toggle("fits", box.scrollWidth <= box.clientWidth);
+    });
     if (!$app.classList.contains("role-c")) return;
     $app.querySelectorAll(".flt-cats").forEach((box) => {
       box.classList.remove("tight", "stack");
@@ -11661,7 +11664,7 @@
     const hd = document.querySelector(".hd");
     if (hd) hd.classList.toggle("scrolled", window.scrollY > 4);
   }, { passive: true });
-  window.addEventListener("resize", () => { cgResize(); fltFit(); });
+  window.addEventListener("resize", () => { cgFit(); fltFit(); });
   if (document.fonts) document.fonts.addEventListener("loadingdone", () => { cgFit(); fltFit(); });
   window.addEventListener("hashchange", () => {
     document.querySelectorAll(".toast").forEach((el) => { if (Date.now() - Number(el.dataset.at || 0) > 400) el.remove(); }); // v2.71 D1

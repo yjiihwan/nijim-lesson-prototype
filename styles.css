@@ -984,7 +984,7 @@ select { min-height: 44px; }
 .mp-extra b { color: var(--text); }
 .mp-extra .warn { color: var(--danger); }
 .cc-fold { display: block; width: 100%; padding: 10px 12px; font-size: var(--fs-body, 12.5px); font-weight: var(--fw-bold, 600); color: var(--text-muted); background: var(--surface-2, #f6f6f8); border: 0; border-bottom: 1px solid var(--border); text-align: left; } /* H7b */
-.todo-title.sm { font-size: var(--fs-sub, 13px); margin-top: 14px; }
+.todo-title.sm { font-size: var(--fs-body, 13px); margin-top: 14px; }
 .todo-wait .todo-row { opacity: .72; }
 .seg button[type=button] { cursor: pointer; }
 .pd summary { cursor: pointer; }
@@ -1517,8 +1517,8 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .cg-nowl { position: absolute; left: 0; right: 0; height: 0; border-top: 1px solid var(--cta); opacity: .3; }
 .cg-hours .cg-nowt { position: absolute; z-index: 1; right: 4px; transform: translateY(-50%); padding: 0 5px; border-radius: 8px; background: var(--cta); color: var(--text-on-brand); font-size: var(--fs-body, 12px); font-weight: var(--fw-bold, 700); line-height: 22px; font-variant-numeric: tabular-nums; }
 /* 지난 수업은 칸째 비치게 하지 않고(뒤의 빨간 줄이 비친다) 같은 옅기를 바탕·글자에 나눠 준다 */
-.cg-blk.past:not(.rp) { opacity: 1; background-image: linear-gradient(rgba(255,255,255,.38), rgba(255,255,255,.38)); }
-.cg-blk.past:not(.rp) > * { opacity: .62; }
+.cg-blk.past:not(.rp) { opacity: 1; border-color: var(--border-strong); background-image: linear-gradient(rgba(255,255,255,.55), rgba(255,255,255,.55)); }
+.cg-blk.past:not(.rp) .cg-t { color: var(--text-muted); } /* v2.96: 지난 수업은 바탕만 흐리게, 글자는 읽히는 진하기로 */
 .cg-blk .cg-rc { font-style: normal; font-size: var(--fs-tag, 12px); margin-left: 3px; vertical-align: 1px; }
 .cg-body.wk .cg-blk .cg-tm { white-space: nowrap; }
 .cg-body.wk .cg-blk, .cg-body.wk .cg-more { left: 1.5px; width: calc(100% - 3px); }
@@ -1546,3 +1546,16 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 /* 크기가 다른 표시가 한 줄에 섞이면 아랫줄과 붙는다 → 줄·칸 간격을 같게 */
 :is(.role-t, .role-c) .mt8:has(> .badge.say) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 :is(.role-t, .role-c) .mt8:has(> .badge.say) > .badge { margin: 0; }
+
+/* ══ v2.96 배정 중 홈의 작은 예약 링크 · 선생님 요청 고르기 줄 ══ */
+.pend-link { margin-top: 12px; padding: 10px 0; text-align: center; }
+.pend-link .t-link::before { inset: -13px -16px; } /* 누르는 높이 44 */
+.role-t .flt-cats.tight { gap: 4px; }
+.role-t .flt-cats.tight .flt-cat { padding-inline: 10px; }
+.role-t .flt-cats.fits { -webkit-mask-image: none; mask-image: none; }
+/* 휴대폰 주 시간표: 왼쪽 시각을 한 줄로 — 빈 시간 줄을 낮출 수 있다(일 보기는 두 줄 그대로) */
+@media (max-width: 767px) {
+  .role-c .cg-wrap:has(> .cg-body.wk) { min-width: calc(70px + var(--lanes) * var(--lane)); }
+  .role-c .cg-wrap:has(> .cg-body.wk) > :is(.cg-colhead, .cg-body) { grid-template-columns: 70px var(--cg-cols); }
+  .role-c .cg-body.wk .cg-hours span { left: auto; right: 5px; white-space: nowrap; }
+}
