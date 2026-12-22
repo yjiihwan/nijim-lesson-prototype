@@ -1453,7 +1453,10 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .role-c .cb-frow { flex-wrap: wrap; overflow: visible; row-gap: 8px; column-gap: 5px; position: relative; padding-left: 46px; }
 .role-c .cb-chip { padding-left: 10px; padding-right: 10px; }
 .role-c .cb-flabel { position: absolute; left: 0; top: 0; height: 44px; display: flex; align-items: center; }
-.role-c button > .muted.small { font-weight: var(--fw-text); } /* 제목 옆 설명은 보통 굵기 */
+.role-c button .muted.small { font-weight: var(--fw-text); } /* 제목 옆 설명은 보통 굵기 */
+.role-c .cg-ch:disabled { font-size: var(--fs-body); } /* 일 보기 머리의 선생님 이름 */
+.role-c .cb-legend { align-items: center; }
+.role-c .cb-legend > span:not(:has(i)) { font-size: var(--fs-body); line-height: var(--lh-body, 1.5); word-break: keep-all; } /* «칸을 누르면 수업 상세» 안내문 */
 /* 센터는 PC에서 넓게 쓰므로, 좁은 폭에서만 필요한 줄 정리는 폭 조건을 단다 */
 @media (max-width: 767px) {
   .role-c .asg-dl { grid-template-columns: minmax(0, 1.32fr) minmax(0, 1fr); }
