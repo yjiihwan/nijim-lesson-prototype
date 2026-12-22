@@ -1042,6 +1042,30 @@ window.DB = {
   const endOf = (p) => (expired(p) ? { to: `${p.expiresAt} 23:59`, endReason: "expired" } : p.remaining <= 0 ? { to: `${D.TODAY} 00:00`, endReason: "exhausted" } : {});
   // 손으로 정한 장면
   ["ps1", "ps_sh1", "ps14", "ps6", "ps16", "psC2a", "psC2b"].forEach((id) => { const p = ps(id); if (p) row(p, "t1", buy(p), endOf(p)); });
+  // v2.88 장면 ⑥ 여러 센터에서 가르치는 박코치 «끝난 회원» — 코어핏 강남(지금 소속)에서 기간이 끝난 회원, 리포즈 필라테스 목동(지난 소속)에서 맡았던 회원
+  const SNAP = { cancelHours: 24, cancelMode: "conditional" };
+  D.members.push({ id: "m22", name: "윤하경", phone: "010-7000-0022" });
+  D.affils.push({ id: "af" + (D.affils.length + 1), centerId: "ct3", memberId: "m22", role: "member", status: "active", startedAt: "2026-03-02", source: "purchase" });
+  D.products.push({ id: "pr3c1", centerId: "ct3", name: "PT 30회", kind: "private", sessions: 30, price: 2400000, validityDays: 180 });
+  D.passes.push(
+    { id: "psC2c", memberId: "m21", productId: "pr2c3", centerId: "ct2", name: "PT 10회", kind: "private",
+      total: 10, unitPrice: 90000, purchasePrice: 900000, listPrice: 900000, expiresAt: "2026-06-30", remaining: 1 },
+    { id: "psC3a", memberId: "m22", productId: "pr3c1", centerId: "ct3", name: "PT 30회", kind: "private",
+      total: 30, unitPrice: 80000, purchasePrice: 2400000, listPrice: 2400000, expiresAt: "2026-08-29", remaining: 6 });
+  D.classes.push({ id: "cC3", title: "PT 1:1 (리포즈)", teacherId: "t1", centerId: "ct3", kind: "private", capacity: 1,
+    schedule: "arranged", scheduleLabel: "회원과 일정 맞춤", duration: 50, eligibility: "list", eligibleProductIds: ["pr3c1"], memberIds: ["m22"],
+    status: "closed", closedAt: "2026-06-30 18:00", closedReason: "선생님 퇴사" });
+  D.slots.push({ id: "sC2z", classId: "cC2", date: "2026-06-26", time: "20:00", status: "done", adhoc: true },
+    { id: "sC3z", classId: "cC3", date: "2026-06-27", time: "11:00", status: "done", adhoc: true });
+  D.bookings.push({ id: "bkC2z", slotId: "sC2z", memberId: "m21", usedBy: "m21", passId: "psC2c", status: "confirmed", policySnap: SNAP },
+    { id: "bkC3z", slotId: "sC3z", memberId: "m22", usedBy: "m22", passId: "psC3a", status: "confirmed", policySnap: SNAP });
+  D.ledger.push(
+    { passId: "psC2c", delta: +10, reason: "purchase", detail: "PT 10회 · 900,000원", at: "2026-04-01 11:00" },
+    { passId: "psC2c", delta: -9, reason: "attend", detail: "4~6월 수강 9회 (요약)", at: "2026-06-26 21:00" },
+    { passId: "psC3a", delta: +30, reason: "purchase", detail: "PT 30회 · 2,400,000원", at: "2026-03-02 11:00" },
+    { passId: "psC3a", delta: -24, reason: "attend", detail: "3~6월 수강 24회 (요약)", at: "2026-06-27 12:00" });
+  row(ps("psC2c"), "t1", "2026-05-01 10:00", { to: "2026-06-30 23:59", endReason: "expired", byName: "코어핏 강남 사장님" });
+  row(ps("psC3a"), "t1", "2026-03-02 11:00", { to: "2026-06-30 23:59", endReason: "teacher_left", byName: "리포즈 필라테스 목동 사장님" });
   const p4 = ps("ps4");
   if (p4) { row(p4, "t1", "2026-07-01 10:00", { to: "2026-08-14 18:20", endReason: "changed" }); row(p4, "gt5", "2026-08-14 18:20", { note: "회원이 저녁 시간대 선생님을 원함" }); }
   // 나머지 1:1 멤버십 — 이 센터 재직 PT 선생님에게 나눠 둔다(박코치는 40장 중 1장꼴). 담당 없음 3장을 일부러 남긴다.

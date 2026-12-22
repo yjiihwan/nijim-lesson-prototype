@@ -104,6 +104,10 @@ a { color: var(--link); text-decoration: none; }
 .ctr-tag { display: inline-block; font-size: 11px; font-weight: 700; border-radius: 6px; padding: 1px 6px;
   margin-right: 6px; background: var(--surface-blue); color: #1673ab; vertical-align: 1px;
   max-width: 11em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* v2.88 회원 이름이 나오는 줄의 센터 이름 — 자기 줄을 따로 쓰고, 길면 자르지 않고 줄을 바꾼다 */
+.ctr-tag.full { font-size: 12px; line-height: 1.4; max-width: 100%; margin-right: 0; overflow: visible; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.ctr-line { margin-top: 4px; }
+.tm-ctrs .chip { max-width: 100%; text-align: left; word-break: keep-all; overflow-wrap: anywhere; }
 .b-rose { background: var(--surface-rose); color: var(--cta); }
 .b-blue { background: var(--surface-blue); color: #1673ab; }
 .b-green { background: #e2f8ef; color: #067a56; }
