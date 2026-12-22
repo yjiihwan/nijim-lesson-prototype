@@ -1143,3 +1143,29 @@ window.DB = {
   };
   walk(D);
 })();
+
+// ══ v2.97 프로필 사진·선생님 «내 정보» 시연 값 (형 12-22) ══
+// 사람과 사진은 이름이 아니라 id 로 잇는다(같은 이름의 회원이 여럿). 표에 없는 사람은 일부러 사진 없음 → 이름 첫 글자.
+// 사진은 모두 무료 사진이고 실제 회원·직원이 아니다: photos/PHOTOS.md
+// 회원 사진(member.photo)은 실서비스에선 니짐 앱의 기존 프로필 사진 값을 그대로 받는다 — 이 시험판에 고치는 화면 없음.
+// 선생님 항목 이름은 관리자 «선생님 정보 입력» 폼과 같다(photo·short_intro·certifications·awards·careers·photos·intro_html·instagram_url·naver_blog_url).
+//   이 화면에서 새로 필요한 값 3개: photo_round(동그란 얼굴 사진) · photo_src(맞추기 전 원본) · photo_crop(맞춘 자리, 원본 대비 비율)
+(() => {
+  const D = window.DB, F = (id) => `photos/face/${id}.jpg`;
+  "m1 m2 m3 m4 m5 m6 m7 m21 gm6 gm89 gm228 gm298 gm461 gm467 gm856 gm1057 gm1220 gm1406 gm1647 gm1759 gm1839 gm2308 gm2585 gm2742 gm2939".split(" ")
+    .forEach((id) => { const m = D.members.find((x) => x.id === id); if (m) m.photo = F(id); });
+  // photo_crop: x·y = 자른 자리의 왼쪽 위(원본 너비·높이 대비), w = 자른 너비(원본 너비 대비)
+  const R = { t1: [.175, .0275, .4857], t2: [.1857, .105, .6476], gt3: [.0833, .045, .819], gt4: [.2738, .1575, .5762], gt28: [.1214, .0108, .7571], gt23: [.1202, 0, .7286] };
+  Object.keys(R).forEach((id) => { const t = D.teachers.find((x) => x.id === id), [x, y, w] = R[id]; if (!t) return;
+    t.profile = { photo: `photos/hero/${id}.jpg`, photo_round: F(id), photo_src: `photos/hero/${id}.jpg`, photo_crop: { big: { x: 0, y: 0, w: 0.9949 }, round: { x, y, w } } }; });
+  const t1 = D.teachers.find((x) => x.id === "t1");
+  if (t1) Object.assign(t1.profile, {
+    short_intro: "처음 시작하는 분을 위한 1:1 PT",
+    certifications: "생활스포츠지도사 2급 (보디빌딩)\n퍼스널 트레이닝 자격증",
+    awards: [],
+    careers: [{ status: "current", title: "엔짐 개봉점 PT 선생님" }, { status: "current", title: "코어핏 강남 PT 선생님" }, { status: "past", title: "리포즈 필라테스 목동 PT 선생님" }],
+    photos: [1, 2, 3, 4].map((n) => ({ url: `photos/activity/t1_${n}.jpg`, order: n })),
+    intro_html: "<p>운동이 처음이어도 괜찮아요. 자세부터 천천히 맞추고, 매번 몸 상태를 물어본 뒤 그날 운동을 정해요.</p><h4>이런 분께 맞아요</h4><ul><li>운동을 처음 시작하는 분</li><li>앉아 있는 시간이 길어 몸이 뻐근한 분</li><li>혼자 하면 자세가 걱정되는 분</li></ul>",
+    instagram_url: "", naver_blog_url: "",
+  });
+})();

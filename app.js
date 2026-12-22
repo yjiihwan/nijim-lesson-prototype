@@ -3015,9 +3015,10 @@
     const tabBadge = (h) => (h === todoTab ? mAlerts : role === "t" && h === "#/t/schedule" ? tPendingArrs().length : role === "t" && h === "#/t/report" ? tReportNeedN()
       : role === "t" && h === "#/t/settings" ? myCenterInvites().length : 0); // v2.82: 받은 소속 초대 — 수락·거절하면 바로 0
     return `
-      <header class="hd"><div class="hd-in">
+      <header class="hd${opts.hero ? " on-hero over" : ""}"><div class="hd-in">
         ${opts.back ? `<button class="hd-back" onclick="${opts.backTo ? `location.hash='${opts.backTo}'` : "App.back()"}" aria-label="뒤로">‹</button>` : ""}
         <div class="hd-title${opts.center ? " center" : ""}">${esc(title)}</div>
+        ${opts.right || ""}
         <button class="hd-role" onclick="location.hash='#/'">역할: <b>${ROLE_LABEL[role] || "-"}</b></button>
       </div></header>
       <main class="screen${tabs.length ? "" : " no-tab"}">${body}</main>
@@ -5563,7 +5564,7 @@
     const same = ts.filter((t) => t.subject === subj), other = ts.filter((t) => t.subject !== subj);
     const fut = cur ? futureBookingsOfPass(p).filter((b) => { const s = slot(b.slotId); const c = s && cls(s.classId); return c && c.kind === "private" && slotTeacher(s) === cur && b.status === "booked"; }) : [];
     const row = (t) => `<button type="button" class="mh-row asg-row${t.id === cur ? " cur" : ""}" data-t="${t.id}" data-q="${esc((t.name + " " + (t.subject || "")).toLowerCase())}" ${t.id === cur ? "disabled aria-disabled=\"true\"" : ""} role="radio" aria-checked="false" onclick="App.asgPick('${t.id}')">
-      <span class="asg-av" aria-hidden="true">${esc(t.name.slice(0, 1))}</span>
+      ${av("t", t.id, "m")}
       <span class="mh-r-main"><span class="mh-r-nm">${esc(t.name)} 선생님</span><span class="mh-r-sub">${esc(t.subject || "")} · 담당 회원 ${asgCount(t.id)}명</span></span>
       <span class="mh-r-side">${t.id === cur ? `<span class="badge b-gray">지금 담당</span>` : `<span class="asg-ck" aria-hidden="true"></span>`}</span></button>`;
     return `<div class="mh-sheet asg-sheet">
@@ -5715,7 +5716,7 @@
   const passBookable = (p) => passState(p) === "active" && DB.classes.some((c) => c.status !== "closed" && myCenterClass(c) && passFits(p, c));
   const mPendBig = () => mPendPasses().some((p) => passState(p) === "active") && !myPasses().some(passBookable);
   const asgPendBigHtml = (ps) => `<button type="button" class="card card-tap asg-pend" onclick="location.hash='#/m/teacher/${ps[0].id}'">
-    <span class="asg-av none" aria-hidden="true">${IC.users}</span><span class="grow"><b class="asg-big">담당 선생님을 정하는 중이에요</b>
+    ${avIcon("users", "m")}<span class="grow"><b class="asg-big">담당 선생님을 정하는 중이에요</b>
     <span class="muted">${asgPassNames(ps)}<br>센터가 정하면 알려드려요. 그때부터 예약할 수 있어요.</span></span><span class="chev" aria-hidden="true">›</span></button>`;
   // 예약하기 화면 맨 위 — 왜 아직 예약이 안 되는지
   const asgPendWhyRow = () => `<button type="button" class="todo-row" onclick="location.hash='#/m/teacher/${mPendPasses()[0].id}'"><span class="ic">${IC.users}</span>
@@ -5754,26 +5755,483 @@
       .sort((x, y) => slotAt(slot(x.slotId)) - slotAt(slot(y.slotId)))[0];
     const ns = nb ? slot(nb.slotId) : null;
     const reqCls = t ? DB.classes.filter((c) => c.teacherId === t.id && c.kind === "private" && c.schedule === "arranged" && c.status !== "closed" && myCenterClass(c) && bookGuard(c, DB.me.member).ok) : [];
-    const ctr = isMultiCenterMember() ? ` · ${esc(centerNameOf(passCenter(p)))}` : "";
-    return shell("m", "내 담당 선생님", t ? `
-      <div class="card asg-tcard"><span class="asg-av lg" aria-hidden="true">${esc(t.name.slice(0, 1))}</span>
-        <div class="grow"><b class="asg-big">${esc(t.name)} 선생님</b><div class="muted small mt4">${esc(t.subject || "")}${ctr}</div></div></div>
-      <div class="sec-title">이 선생님이 맡은 내 멤버십</div>
-      <div class="card flat asg-mps">${myLessonPasses().filter((x) => assigneeOf(x) === t.id).map((x) => { const fz = openFreeze(x);
-        return `<div class="asg-mp"><b>${esc(passDisplayName(x))}</b>${isMultiCenterMember() ? ` <span class="muted small">· ${esc(centerNameOf(passCenter(x)))}</span>` : ""}${fz ? ` <span class="badge b-warn">정지 중</span>` : ""}
-        <div class="muted small mt4">남은 ${x.remaining}회 · ${x.expiresAt ? `${dlabel(x.expiresAt)}까지` : "기간 제한 없음"}</div></div>`; }).join("")}</div>
+    // v2.97: 큰 사진 → 다음 수업·요청 → 맡은 멤버십 → 소개. 소속 센터는 «내가 이 선생님께 배우는 센터»만 적는다.
+    const mine = t ? [...new Set(myLessonPasses().filter((x) => assigneeOf(x) === t.id).map(passCenter))] : [];
+    return shell("m", "내 담당 선생님", t ? `${heroHtml(t)}
       <div class="sec-title">다음 수업</div>
       ${ns ? `<button type="button" class="card card-tap" onclick="location.hash='#/m/slot/${ns.id}'"><div class="row"><span class="grow"><b>${dlabel(ns.date)} ${t12(ns.time)}</b>
         <div class="muted small mt4">${esc(clsTitle(ns.classId))} · ${slotTeacherName(ns)} 선생님${subTag(ns)}</div></span><span class="arrow">›</span></div></button>`
         : `<div class="card flat"><p class="muted">잡힌 수업이 없어요.</p></div>`}
       ${reqCls.length ? reqCls.map((c) => `<a class="btn primary mt12" href="#/m/class/${c.id}">${ici("plus")}${esc(t.name)} 선생님께 수업 요청</a>`).join("")
         : `<p class="muted small mt12">${esc(t.name)} 선생님이 요청을 받는 1:1 수업이 아직 없어요. 시간표에 열린 수업으로 예약해 주세요.</p>`}
+      <div class="sec-title">이 선생님이 맡은 내 멤버십</div>
+      <div class="card flat asg-mps">${myLessonPasses().filter((x) => assigneeOf(x) === t.id).map((x) => { const fz = openFreeze(x);
+        return `<div class="asg-mp"><b>${esc(passDisplayName(x))}</b>${isMultiCenterMember() ? ` <span class="muted small">· ${esc(centerNameOf(passCenter(x)))}</span>` : ""}${fz ? ` <span class="badge b-warn">정지 중</span>` : ""}
+        <div class="muted small mt4">남은 ${x.remaining}회 · ${x.expiresAt ? `${dlabel(x.expiresAt)}까지` : "기간 제한 없음"}</div></div>`; }).join("")}</div>
+      ${tpIntro(t, mine)}
       <p class="muted small mt12">담당 선생님은 센터가 정해요. 바꾸고 싶으면 센터에 말해 주세요.</p>`
-      : `<div class="card asg-tcard"><span class="asg-av lg none" aria-hidden="true">${IC.users}</span>
+      : `<div class="card asg-tcard">${avIcon("users", "l")}
         <div class="grow"><b class="asg-big">담당 선생님 배정 중</b><div class="muted small mt4">${esc(passDisplayName(p))}</div></div></div>
       <div class="banner">${icb("info")}<span>1:1 레슨은 담당 선생님과 해요. <b>센터가 담당 선생님을 정하면 알림이 가고, 그때부터 예약할 수 있어요.</b></span></div>`,
-      { back: true }); // v2.94: 온 곳(홈 알림·예약하기·수업 상세)으로 돌아간다
+      Object.assign({ back: true }, t ? heroOpts(t) : {})); // v2.94: 온 곳(홈 알림·예약하기·수업 상세)으로 돌아간다
   }
+
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // [구역 v2.97] 프로필 사진 부품 · 선생님 «내 정보» (형 12-22)
+  //   사진 부품 av() 는 회원·선생님·센터 화면 공용. 크기는 s 28 · m 44 · l 72 세 가지 + 큰 사진(39:56)뿐.
+  //   ⛔이름으로 사진을 찾지 마라(같은 이름의 회원이 여럿) — 반드시 id. ⛔회원 화면에 다른 회원 사진을 넣지 마라.
+  //   인계 문서 = handoff/profile_photo.md
+  // ═══════════════════════════════════════════════════════════════════════════════
+  // 글자를 먼저 깔고 사진을 덮는다 → 받는 중·사진 없음·못 받음이 저절로 같은 모양이 되고 깨진 그림이 안 나온다.
+  const firstCh = (n) => [...String(n || "").trim()][0] || "?";
+  const avHtml = (url, name, size) => `<span class="av av-${size}" aria-hidden="true"><i>${esc(firstCh(name))}</i>${url ? `<img src="${esc(url)}" alt="" draggable="false" decoding="sync" onerror="this.remove()">` : ""}</span>`;
+  const av = (kind, id, size) => { const p = (kind === "t" ? teacher(id) : member(id)) || {}; return avHtml(kind === "t" ? tProf(p).photo_round : p.photo, p.name, size); };
+  const avIcon = (ic, size) => `<span class="av av-${size} none" aria-hidden="true">${IC[ic]}</span>`; // 담당 배정 중·넘기지 않음
+  const PF_EMPTY = { photo: "", photo_round: "", photo_src: "", photo_crop: null, short_intro: "", certifications: "", awards: [], careers: [], photos: [], intro_html: "", instagram_url: "", naver_blog_url: "" };
+  const tProf = (t) => Object.assign({}, PF_EMPTY, t && t.profile);
+  const PIC = {
+    cam: svgIc(`<path d="M4 8.500A1.500 1.500 0 0 1 5.500 7h2.200l1.400-2.200h5.800L16.300 7h2.200A1.500 1.500 0 0 1 20 8.500v9a1.500 1.500 0 0 1-1.500 1.500h-13A1.500 1.500 0 0 1 4 17.500z"/><circle cx="12" cy="12.800" r="3.400"/>`),
+    ok: svgIc(`<circle cx="12" cy="12" r="8.500"/><path d="m8.300 12.300 2.500 2.500 5-5.300"/>`),
+    medal: svgIc(`<circle cx="12" cy="15.200" r="5"/><path d="M9.600 10.800 6.500 3.500h3.700L12 7.800l1.800-4.300h3.700l-3.100 7.300"/>`),
+    eye: svgIc(`<path d="M2.800 12S6 5.800 12 5.800 21.200 12 21.200 12 18 18.200 12 18.200 2.800 12 2.800 12z"/><circle cx="12" cy="12" r="2.800"/>`),
+    x: svgIc(`<path d="m7 7 10 10M17 7 7 17"/>`),
+    grip: svgIc(`<path d="M5 8.500h14M5 12h14M5 15.500h14"/>`),
+    insta: svgIc(`<rect x="3.500" y="3.500" width="17" height="17" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="16.900" cy="7.100" r="1" fill="currentColor" stroke="none"/>`),
+  };
+
+  // ── 값 다듬기 ──
+  const oneLine = (s) => String(s || "").replace(/[\u0000-\u001f\u007f\u2028\u2029]+/g, " ").replace(/ {2,}/g, " ").trim();
+  const certList = (s) => String(s || "").split("\n").map((x) => oneLine(x).replace(/^[-·•]\s*/, "")).filter(Boolean);
+  // 자세한 소개: 휴대폰에선 글로 고치고 저장은 관리자 폼과 같은 intro_html. 화면에는 항상 조각으로 나눠 esc 로만 그린다(태그를 그대로 내보내지 않음).
+  //   빈 줄 = 문단 나눔 · «- » 로 시작 = 점 목록 · 목록 바로 윗줄 한 줄 = 작은 제목
+  function introBlocks(text) {
+    const out = []; let cur = [];
+    const flush = (beforeList) => { if (!cur.length) return; out.push(beforeList && cur.length === 1 ? { h: cur[0] } : { p: cur }); cur = []; };
+    String(text || "").replace(/\r\n?/g, "\n").split("\n").forEach((raw) => {
+      const li = raw.match(/^\s*[-·•]\s+(.*\S)\s*$/), s = raw.trim();
+      if (li) { flush(true); const last = out[out.length - 1]; last && last.ul && last.open ? last.ul.push(li[1]) : out.push({ ul: [li[1]], open: true }); return; }
+      const last = out[out.length - 1]; if (last && last.open) last.open = false;
+      if (s) cur.push(s); else flush(false);
+    });
+    flush(false);
+    return out;
+  }
+  const introHtml = (text) => introBlocks(text).map((b) => b.h ? `<h4>${esc(b.h)}</h4>` : b.ul ? `<ul>${b.ul.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p>${b.p.map(esc).join("<br>")}</p>`).join("");
+  function introText(html) {
+    if (!html) return "";
+    const doc = new DOMParser().parseFromString(String(html), "text/html"), out = [];
+    const lines = (el) => { const c = el.cloneNode(true); c.querySelectorAll("br").forEach((b) => b.replaceWith("\n")); return c.textContent.split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n"); };
+    const walk = (n) => [...n.childNodes].forEach((c) => {
+      if (c.nodeType === 3) { const s = c.textContent.trim(); if (s) out.push({ k: "p", s }); return; }
+      if (c.nodeType !== 1 || /^(SCRIPT|STYLE|IFRAME|TEMPLATE)$/.test(c.tagName)) return;
+      if (/^H[1-6]$/.test(c.tagName)) out.push({ k: "h", s: lines(c) });
+      else if (/^[UO]L$/.test(c.tagName)) out.push({ k: "ul", s: [...c.children].map((li) => `- ${lines(li).replace(/\n/g, " ")}`).join("\n") });
+      else if (c.querySelector("p,div,ul,ol,h1,h2,h3,h4,h5,h6")) walk(c);
+      else { const s = lines(c); if (s) out.push({ k: "p", s }); }
+    });
+    walk(doc.body);
+    return out.filter((b) => b.s).map((b, i, a) => (i ? (a[i - 1].k === "h" && b.k === "ul" ? "\n" : "\n\n") : "") + b.s).join("");
+  }
+  // 인스타그램: @아이디·아이디·주소 → https://instagram.com/아이디 · 네이버 블로그: 전체 주소만 → https://blog.naver.com/아이디. 틀리면 null.
+  function normInsta(v) {
+    let s = String(v || "").trim(); if (!s) return "";
+    const m = s.match(/^(?:https?:\/\/)?(?:www\.|m\.)?instagram\.com(?:\/(.*))?$/i);
+    if (m) { const seg = (m[1] || "").split(/[?#]/)[0].split("/").filter(Boolean); if (seg.length !== 1 || /^(p|reel|reels|tv|stories|explore|accounts|direct)$/i.test(seg[0])) return null; s = seg[0]; }
+    else if (/^@/.test(s)) s = s.slice(1);
+    else if (/\.(com|net|kr|org|me|io|co)$/i.test(s)) return null; // 다른 사이트 주소를 아이디로 읽지 않는다
+    return /^[A-Za-z0-9._]{1,30}$/.test(s) ? `https://instagram.com/${s}` : null;
+  }
+  function normBlog(v) {
+    const s = String(v || "").trim(); if (!s) return "";
+    const m = s.match(/^(?:https?:\/\/)?(?:www\.)?(?:m\.)?blog\.naver\.com\/([^/?#]+)/i);
+    return m && /^[A-Za-z0-9_-]{1,50}$/.test(m[1]) ? `https://blog.naver.com/${m[1]}` : null;
+  }
+
+  // ── 회원이 보는 선생님 소개 — «내 담당 선생님»과 선생님 «회원 화면 보기»가 같은 함수를 쓴다 ──
+  const heroHtml = (t) => { const f = tProf(t), nm = `<b class="asg-big">${esc(t.name)} 선생님</b>${f.short_intro ? `<span>${esc(f.short_intro)}</span>` : ""}`;
+    const none = `<div class="tp-none">${av("t", t.id, "l")}<div class="tp-nm">${nm}</div></div>`;
+    return f.photo ? `<div class="tp-hero"><img src="${esc(f.photo)}" alt="${esc(t.name)} 선생님 사진" draggable="false" onerror="App.heroFail(this)"><div class="tp-cap">${nm}</div></div><template class="tp-alt">${none}</template>` : none; };
+  const heroOpts = (t) => { const f = tProf(t), u = normInsta(f.instagram_url);
+    return { hero: !!f.photo, right: u ? `<a class="hd-ic" href="${esc(u)}" target="_blank" rel="noopener noreferrer" aria-label="인스타그램 열기">${PIC.insta}</a>` : "" }; };
+  const tpCenters = (t, cids) => `<div class="card flat tp-ctr"><span class="muted">소속 센터</span>${cids.map((cid) => { const c = centerOf(cid) || {}; return `<div><b>${esc(c.name || centerNameOf(cid))}</b><div class="muted">${[c.area, t.subject].filter(Boolean).map(esc).join(" · ")}</div></div>`; }).join("")}</div>`;
+  function tpIntro(t, cids) {
+    const f = tProf(t), certs = certList(f.certifications), blocks = introBlocks(introText(f.intro_html)), blog = normBlog(f.naver_blog_url);
+    const sec = (ti, n, body, extra) => `<section class="tp-sec"><div class="tp-h"><h3>${ti}${n ? ` <span class="muted">${n}</span>` : ""}</h3>${extra || ""}</div>${body}</section>`;
+    const li = (r, ic) => `<ul class="tp-li">${r.map((x) => `<li>${PIC[ic]}<span>${esc(x)}</span></li>`).join("")}</ul>`;
+    const secs = [
+      f.awards.length ? sec("수상", f.awards.length, li(f.awards, "medal")) : "",
+      certs.length ? sec("자격", certs.length, li(certs, "ok")) : "",
+      f.careers.length ? sec("경력", f.careers.length, `<ul class="tp-car">${f.careers.map((c) => `<li class="${c.status === "current" ? "now" : ""}"><em>${c.status === "current" ? "현" : "전"}</em><span>${esc(c.title)}</span></li>`).join("")}</ul>`) : "",
+      f.photos.length ? sec("사진", f.photos.length, `<div class="tp-strip">${f.photos.map((p, i) => `<button type="button" class="tp-ph" onclick="App.pvOpen('${t.id}',${i})" aria-label="${i + 1}번째 활동 사진 크게 보기"><img src="${esc(p.url)}" alt="" draggable="false" onerror="App.phFail(this)"></button>`).join("")}</div>`,
+        `<button type="button" class="tp-all" onclick="App.pvOpen('${t.id}',0)">전체보기 <span aria-hidden="true">›</span></button>`) : "",
+      blocks.length || blog ? sec("소개", 0, `<div class="tp-intro">${blocks.map((b) => b.h ? `<h4>${esc(b.h)}</h4>` : b.ul ? `<ul class="tp-dot">${b.ul.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : `<p>${b.p.map(esc).join("<br>")}</p>`).join("")}</div>
+        ${blog ? `<a class="tp-blog" href="${esc(blog)}" target="_blank" rel="noopener noreferrer" aria-label="네이버 블로그 열기"><i aria-hidden="true">N</i>네이버 블로그에서 더 보기<span aria-hidden="true">›</span></a>` : ""}`) : "",
+    ].join("");
+    return `<div class="sec-title">선생님 소개</div>${tpCenters(t, cids)}${secs ? `<div class="card flat tp-secs">${secs}</div>` : ""}`;
+  }
+  // 큰 사진이 있는 화면: 머리줄이 사진 위에 투명하게 얹히고, 사진을 지나 내려가면 보통 머리줄로 돌아온다
+  function hdSync() {
+    const hd = $app.querySelector(".hd.on-hero"); if (!hd) return;
+    const hero = $app.querySelector(".tp-hero");
+    if (!hero) { hd.classList.remove("on-hero", "over"); hd.style.marginBottom = ""; return; }
+    if (!hd.style.marginBottom) hd.style.marginBottom = `-${hd.offsetHeight}px`;
+    hd.classList.toggle("over", hero.getBoundingClientRect().bottom > hd.offsetHeight + 8);
+  }
+
+  // ── 활동 사진 크게 보기 ──
+  let pvEl = null, pvFrom = null;
+  const pvKey = (e) => { if (!pvEl) return; if (e.key === "Escape") pvClose(); if (e.key === "Tab") { e.preventDefault(); pvEl.querySelector(".pv-x").focus(); }
+    if (/^Arrow(Left|Right)$/.test(e.key)) { const s = pvEl.querySelector(".pv-s"); s.scrollBy({ left: (e.key === "ArrowRight" ? 1 : -1) * s.clientWidth, behavior: REDUCE.matches ? "auto" : "smooth" }); } };
+  function pvClose(instant) {
+    if (!pvEl) return; const el = pvEl; pvEl = null; document.removeEventListener("keydown", pvKey); unlockBg();
+    if (instant) { el.remove(); return; }
+    el.classList.remove("on"); setTimeout(() => el.remove(), 220); if (pvFrom && pvFrom.isConnected) pvFrom.focus({ preventScroll: true });
+  }
+  function pvOpen(tid, i) {
+    const ps = tProf(teacher(tid)).photos; if (!ps.length) return; pvClose(true); pvFrom = document.activeElement;
+    const el = document.createElement("div"); el.className = "pv"; el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); el.setAttribute("aria-label", "활동 사진");
+    el.innerHTML = `<div class="pv-top"><span class="pv-n">${i + 1} / ${ps.length}</span><button type="button" class="pv-x" aria-label="닫기">${PIC.x}</button></div>
+      <div class="pv-s">${ps.map((p, k) => `<div><img src="${esc(p.url)}" alt="${k + 1}번째 활동 사진" draggable="false" onerror="App.phFail(this)"></div>`).join("")}</div>`;
+    $app.appendChild(el); pvEl = el;
+    document.documentElement.classList.add("modal-open"); document.body.classList.add("modal-open");
+    const s = el.querySelector(".pv-s"); s.scrollLeft = i * s.clientWidth;
+    s.addEventListener("scroll", () => { el.querySelector(".pv-n").textContent = `${Math.min(ps.length, Math.max(1, Math.round(s.scrollLeft / s.clientWidth) + 1))} / ${ps.length}`; }, { passive: true });
+    el.querySelector(".pv-x").addEventListener("click", () => pvClose()); document.addEventListener("keydown", pvKey);
+    requestAnimationFrame(() => { el.classList.add("on"); el.querySelector(".pv-x").focus({ preventScroll: true }); });
+  }
+
+  // ── 선생님 «내 정보»: 항목 하나씩 고치기 ──
+  // 필수/선택·개수·글자 수 = 관리자 «선생님 정보 입력» v3 규격. 저장은 항목마다 따로 한다.
+  const PF_BASE = "#/t/settings/profile";
+  const PF = {
+    photo: { t: "대표 사진", req: true },
+    name: { t: "이름", req: true, max: 10, lab: "회원에게 보이는 이름", need: "이름을 적어 주세요." },
+    subject: { t: "대표 과목", max: 30, lab: "주로 가르치는 과목", ph: "예: PT · 필라테스 · 요가", hint: "센터마다 맡은 과목은 그 센터가 정해요." },
+    tag: { t: "간략 소개", max: 20, lab: "한 줄로 나를 소개해 주세요", ph: "예: 처음 시작하는 분을 위한 1:1 PT", hint: "큰 사진 위, 이름 바로 아래에 나와요. 비워 두면 이름만 나와요." },
+    intro: { t: "자세한 소개", req: true, lab: "나와 내 수업을 소개해 주세요", need: "자세한 소개를 적어 주세요.", ph: "예: 운동이 처음이어도 괜찮아요. 자세부터 천천히 맞춰요.", hint: "빈 줄을 넣으면 문단이 나뉘어요. 줄 맨 앞에 - 를 넣으면 점 목록이 되고, 목록 바로 윗줄은 작은 제목이 돼요." },
+    certs: { t: "자격사항", n: 20, each: 60, sum: 500, unit: "개", add: "자격사항 추가", ph: "예: 운동재활지도자 1급", lead: "한 줄에 하나씩 적어 주세요. 자격증·수료 위주로, 대회 입상은 «수상»에 적어요." },
+    awards: { t: "수상", n: 10, each: 60, unit: "개", add: "수상 추가", ph: "예: 2023 ICN 경기클래식 비키니 3위", lead: "연도·대회·종목·순위를 한 줄에 하나씩 적어 주세요." },
+    careers: { t: "경력", n: 10, each: 40, unit: "개", add: "경력 추가", ph: "예: 엔짐 개봉점 PT 선생님", lead: "최근 순서로 적어 주세요. 저장하면 «현재»가 «이전»보다 위에 나와요." },
+    photos: { t: "활동 사진", n: 10, unit: "장", lead: "수업·대회·자격증 사진을 넣어 주세요. 1번이 가장 먼저 보여요. 대표 사진과 같은 사진은 빼 주세요." },
+    insta: { t: "인스타그램", max: 100, lab: "아이디나 프로필 주소", ph: "예: @my_id", mode: "url", bad: "인스타그램 아이디나 프로필 주소를 확인해 주세요.", hint: "@아이디나 프로필 주소 어느 쪽이든 괜찮아요. 회원 화면 오른쪽 위 인스타그램 버튼으로 연결돼요." },
+    blog: { t: "네이버 블로그", max: 100, lab: "블로그 주소", ph: "https://blog.naver.com/아이디", mode: "url", bad: "네이버 블로그 주소를 확인해 주세요 (예: https://blog.naver.com/아이디).", hint: "블로그 주소를 그대로 붙여 넣어 주세요. 소개 글 아래 «네이버 블로그에서 더 보기» 버튼으로 연결돼요." },
+  };
+  const PF_FIELD = { tag: "short_intro", insta: "instagram_url", blog: "naver_blog_url" };
+  const pfChip = (req) => `<span class="badge ${req ? "b-req" : "b-gray"}">${req ? "필수" : "선택"}</span>`;
+  const pfMissing = (t) => { const f = tProf(t); return [f.photo ? "" : "대표 사진", t.name ? "" : "이름", introText(f.intro_html) ? "" : "자세한 소개"].filter(Boolean); };
+  let pfUI = null; // { hash, tid, key, draft, base, … } — 저장 전 값은 여기에만 있다
+  let pfKey = 0;
+  function pfRead(t, key) {
+    const f = tProf(t);
+    switch (key) {
+      case "name": return t.name || "";
+      case "subject": return t.subject || "";
+      case "intro": return introText(f.intro_html);
+      case "certs": return certList(f.certifications).map((x) => ({ k: ++pfKey, v: x }));
+      case "awards": return f.awards.map((x) => ({ k: ++pfKey, v: x }));
+      case "careers": return f.careers.map((x) => ({ k: ++pfKey, v: x.title, now: x.status === "current" }));
+      case "photos": return f.photos.map((x) => ({ k: ++pfKey, url: x.url }));
+      case "photo": return { url: f.photo_src || f.photo, big: f.photo_crop && { ...f.photo_crop.big }, round: f.photo_crop && { ...f.photo_crop.round } };
+      default: return f[PF_FIELD[key]];
+    }
+  }
+  function pfClean(key, d) {
+    if (key === "photo") return { url: d.url, big: d.big, round: d.round };
+    if (key === "photos") return d.map((x) => x.url);
+    if (key === "certs" || key === "awards") return d.map((x) => oneLine(x.v)).filter(Boolean);
+    if (key === "careers") { const r = d.map((x) => ({ status: x.now ? "current" : "past", title: oneLine(x.v) })).filter((x) => x.title); return [...r.filter((x) => x.status === "current"), ...r.filter((x) => x.status !== "current")]; }
+    if (key === "intro") return String(d).replace(/\r\n?/g, "\n").trim();
+    return oneLine(d);
+  }
+  const pfDirty = () => !!pfUI && JSON.stringify(pfClean(pfUI.key, pfUI.draft)) !== pfUI.base;
+  function pfInit(key) {
+    const h = location.hash, t = teacher(DB.me.teacher);
+    if (!pfUI || pfUI.hash !== h || pfUI.tid !== t.id) { const draft = pfRead(t, key); pfUI = { hash: h, tid: t.id, key, draft, base: JSON.stringify(pfClean(key, draft)), tab: "round", made: [] }; }
+    return pfUI;
+  }
+  const pfDrop = () => { if (pfUI) { pfUI.made.forEach((u) => URL.revokeObjectURL(u)); pfUI.token = null; } pfUI = null; pcView = null; };
+  // 저장 안 하고 나가려 할 때 — 화면 안 버튼·탭은 누르는 순간, 휴대폰 뒤로 가기는 주소가 바뀐 순간 잡는다
+  let pfGo = null;
+  const pfAskLeave = (go) => { pfGo = go; modal(`<h3>저장하지 않고 나갈까요?</h3><p>고친 내용이 아직 저장되지 않았어요. 나가면 사라져요.</p>
+    <div class="btn-row"><button type="button" class="btn ghost" onclick="App.pfLeave()">나가기</button><button type="button" class="btn primary" onclick="App.closeModal()">계속 고치기</button></div>`); };
+  document.addEventListener("click", (e) => {
+    const el = pfUI && location.hash === pfUI.hash && e.target.closest(".hd-back, .hd-role, .tabbar a, main a[href^='#']");
+    if (!el || !pfDirty()) return;
+    e.preventDefault(); e.stopPropagation(); pfAskLeave(() => el.click());
+  }, true);
+  const pfHoldBack = () => { if (!pfUI || location.hash === pfUI.hash || !pfDirty()) return false; history.pushState(null, "", pfUI.hash); pfAskLeave(() => history.back()); return true; };
+
+  const pfShell = (title, body, opts) => shell("t", title, body, Object.assign({ back: true, backTo: PF_BASE }, opts));
+  function vTSetProfile() {
+    const t = teacher(DB.me.teacher) || {}, me = member(myAccount()) || {}, f = tProf(t), certs = certList(f.certifications), miss = pfMissing(t);
+    const row = (key, val) => `<a class="pf-row" href="${PF_BASE}/${key}"><span class="pf-k">${PF[key].t}${pfChip(PF[key].req)}</span><span class="pf-v${val ? "" : " empty"}">${val ? esc(val) : "비어 있어요"}</span><span class="chev" aria-hidden="true">›</span></a>`;
+    const n = (r, u) => (r.length ? `${r.length}${u}` : "");
+    const ctrs = tMyCenters(t);
+    return shell("t", "내 정보", `
+      <div class="card pf-top">
+        <a class="pf-big" href="${PF_BASE}/photo" aria-label="대표 사진 ${f.photo ? "바꾸기" : "넣기"}"><i aria-hidden="true">${esc(firstCh(t.name))}</i>${f.photo ? `<img src="${esc(f.photo)}" alt="" draggable="false" onerror="this.remove()">` : ""}</a>
+        <div class="pf-side">${av("t", t.id, "l")}<b class="pf-nm">${esc(t.name || "")}</b>${t.subject ? `<span class="muted">${esc(t.subject)}</span>` : ""}</div>
+        <div class="btn-row pf-btns"><a class="btn sm ghost" href="${PF_BASE}/photo"><span class="ic-inline">${PIC.cam}</span>${f.photo ? "사진 바꾸기" : "사진 넣기"}</a><a class="btn sm ghost" href="${PF_BASE}/preview"><span class="ic-inline">${PIC.eye}</span>회원 화면 보기</a></div></div>
+      ${miss.length ? `<div class="banner warn">${icb("alert")}<span><b>꼭 필요한 항목이 비어 있어요.</b> ${miss.join("·")}</span></div>` : ""}
+      <div class="sec-title">회원에게 보여요</div>
+      <p class="muted pf-lead">${pfChip(true)} 항목은 꼭 입력해 주세요. ${pfChip(false)} 항목은 비워 두고 저장해도 돼요. 비어 있으면 회원 화면에 나오지 않아요.</p>
+      <div class="card flat pf-list">
+        ${row("name", t.name)}${row("subject", t.subject)}${row("tag", f.short_intro)}${row("intro", introText(f.intro_html).replace(/\s+/g, " "))}
+        ${row("certs", n(certs, "개"))}${row("awards", n(f.awards, "개"))}${row("careers", n(f.careers, "개"))}${row("photos", n(f.photos, "장"))}
+        ${row("insta", f.instagram_url.replace("https://instagram.com/", "@"))}${row("blog", f.naver_blog_url.replace("https://blog.naver.com/", ""))}</div>
+      <div class="sec-title">회원에게 안 보여요</div>
+      <div class="card flat pf-list"><div class="pf-row off"><span class="pf-k">휴대폰 번호</span><span class="pf-v">${esc(me.phone || "-")}</span></div></div>
+      <p class="muted pf-note">휴대폰 번호·비밀번호는 니짐내짐 앱 계정 설정에서 바꿔요.</p>
+      <div class="sec-title">소속 센터</div>
+      <div class="card flat pf-list">${ctrs.map((c) => `<div class="pf-row off"><span class="pf-k">${esc(centerNameOf(c))}</span></div>`).join("") || `<div class="pf-row off"><span class="pf-v empty">소속된 센터가 없어요</span></div>`}</div>
+      <p class="muted pf-note">센터마다 맡은 과목은 그 센터가 정해요.</p>`, { back: true, backTo: "#/t/settings" });
+  }
+  const tMyCenters = (t) => [...new Set(DB.affils.filter((a) => a.memberId === t.memberId && a.role === "teacher" && a.status === "active").map((a) => a.centerId))];
+  const pfErr = `<p class="pf-err" id="pf-err" role="alert" hidden></p>`;
+  const pfSaveBtn = `<button type="button" class="btn primary mt12" id="pf-save" onclick="App.pfSave()">저장</button>`;
+  const pfOff = (key) => `입력하지 않으면 회원 화면에 나오지 않아요.`;
+  function vTProfEdit(key) {
+    const S = PF[key], U = pfInit(key), d = U.draft;
+    if (key === "photo") return vTProfPhoto(U);
+    if (key === "photos") return vTProfPhotos(U);
+    if (S.n) return vTProfList(U);
+    const hint = [S.hint, S.req || key === "tag" ? "" : pfOff(key)].filter(Boolean).join(" ");
+    const cnt = S.max ? `<span class="pf-n" id="pf-cnt">${d.length}/${S.max}</span>` : "";
+    const inp = key === "intro" ? `<textarea id="pf-in" rows="11" placeholder="${esc(S.ph)}" oninput="App.pfIn(this)" aria-describedby="pf-hint pf-err">${esc(d)}</textarea>`
+      : `<input type="text" id="pf-in" autocomplete="off" maxlength="${S.max}"${S.mode ? ` inputmode="url" autocapitalize="none" autocorrect="off" spellcheck="false"` : ""} placeholder="${esc(S.ph || "")}" value="${esc(d)}" oninput="App.pfIn(this)" onkeydown="if(event.key==='Enter'&&!event.isComposing)App.pfSave()" aria-describedby="pf-hint pf-err">`;
+    return pfShell(S.t, `<div class="card"><div class="field pf-field"><div class="pf-lab"><label for="pf-in">${S.lab}</label>${pfChip(S.req)}${cnt}</div>${inp}${pfErr}
+      ${hint ? `<p class="hint" id="pf-hint">${hint}</p>` : ""}</div>${pfSaveBtn}</div>`);
+  }
+  const pfSum = (d) => d.reduce((a, x) => a + oneLine(x.v).length, 0);
+  const pfCount = (key, d) => (PF[key].sum ? `${d.length}/${PF[key].n} · 합계 ${pfSum(d)}/${PF[key].sum}자` : `${d.length}/${PF[key].n}`);
+  const pfFull = (key) => `${PF[key].t}${{ certs: "은", awards: "은", careers: "은", photos: "은" }[key]} ${PF[key].n}${PF[key].unit}까지 넣을 수 있어요.`;
+  function vTProfList(U) {
+    const key = U.key, S = PF[key], d = U.draft, full = d.length >= S.n;
+    const row = (x) => { const seg = key === "careers" ? `<div class="seg pf-seg" role="group" aria-label="지금 일하는 곳인지"><button type="button" class="${x.now ? "on" : ""}" aria-pressed="${!!x.now}" onclick="App.pfNow(this,1)">현재</button><button type="button" class="${x.now ? "" : "on"}" aria-pressed="${!x.now}" onclick="App.pfNow(this,0)">이전</button></div>` : "";
+      const inp = `<textarea rows="1" maxlength="${S.each}" autocomplete="off" placeholder="${esc(S.ph)}" aria-label="${S.t}" oninput="App.pfRowIn(this)" onkeydown="App.pfRowKey(event,this)">${esc(x.v)}</textarea>`;
+      const grip = `<button type="button" class="pf-ib pf-grip" aria-label="순서 바꾸기 — 끌거나 위아래 화살표 키">${PIC.grip}</button>`, del = `<button type="button" class="pf-ib" aria-label="지우기" onclick="App.pfDel(this)">${PIC.x}</button>`;
+      return `<div class="pf-it" data-k="${x.k}">${seg ? `<div class="pf-ih">${grip}${seg}<span class="grow"></span>${del}</div><div class="field">${inp}</div>` : `<div class="pf-ih">${grip}<div class="field grow">${inp}</div>${del}</div>`}</div>`; };
+    return pfShell(S.t, `<p class="muted pf-lead">${pfChip(false)} ${S.lead} ${pfOff(key)}</p>
+      ${d.length ? `<div class="card flat pf-edit" id="pf-sort">${d.map(row).join("")}</div>` : `<div class="card flat pf-none"><p class="muted">아직 없어요. 아래 버튼으로 넣어 주세요.</p></div>`}
+      ${pfErr}<button type="button" class="btn ghost pf-add" id="pf-add" onclick="App.pfAdd()"${full ? " disabled" : ""}><span class="ic-inline">${IC.plus}</span>${S.add}</button>
+      <p class="muted pf-cl" id="pf-cnt">${pfCount(key, d)}</p>${full ? `<p class="muted pf-cl">${pfFull(key)}</p>` : ""}${pfSaveBtn}`);
+  }
+  const PF_FILE = (multi) => `<input type="file" id="pf-file" class="pf-file" accept="image/*"${multi ? " multiple" : ""} tabindex="-1" aria-hidden="true" onchange="App.${multi ? "pfFiles" : "pcFile"}(this)">`;
+  function vTProfPhotos(U) {
+    const S = PF.photos, d = U.draft, full = d.length >= S.n;
+    return pfShell(S.t, `<p class="muted pf-lead">${pfChip(false)} ${S.lead} ${pfOff("photos")}</p>
+      <div class="card flat"><div class="pf-grid" id="pf-sort">${d.map((x, i) => `<div class="pf-tile" data-k="${x.k}" tabindex="0" role="group" aria-label="${i + 1}번째 사진 — 화살표 키로 순서 바꾸기"><img src="${esc(x.url)}" alt="" draggable="false" onerror="App.phFail(this)"><span class="pf-no">${i + 1}</span><button type="button" class="pf-tx" aria-label="${i + 1}번째 사진 지우기" onclick="App.pfDel(this)">${PIC.x}</button></div>`).join("")}
+        ${full ? "" : `<button type="button" class="pf-tadd" id="pf-add" onclick="App.pfPick()"${U.busy ? " disabled" : ""}><span class="ic-inline">${IC.plus}</span>${U.busy ? "넣는 중" : "사진 추가"}</button>`}</div></div>
+      ${PF_FILE(true)}${pfErr}<p class="muted pf-cl" id="pf-cnt">${pfCount("photos", d)}</p>
+      <p class="muted pf-cl">${full ? pfFull("photos") : ""}${d.length > 1 ? `${full ? " " : ""}사진을 길게 눌러 끌면 순서가 바뀌어요.` : ""}</p>${pfSaveBtn.replace("<button", `<button${U.busy ? " disabled" : ""}`)}`);
+  }
+  function vTProfPreview() {
+    const t = teacher(DB.me.teacher) || {}, f = tProf(t);
+    const off = [[f.short_intro, "간략 소개"], [f.awards.length, "수상"], [certList(f.certifications).length, "자격사항"], [f.careers.length, "경력"], [f.photos.length, "활동 사진"], [introText(f.intro_html), "자세한 소개"], [f.instagram_url, "인스타그램"], [f.naver_blog_url, "네이버 블로그"]].filter((x) => !x[0]).map((x) => x[1]);
+    const cs = tMyCenters(t);
+    return pfShell("회원에게 이렇게 보여요", `${heroHtml(t)}${tpIntro(t, cs)}
+      ${cs.length > 1 ? `<p class="muted pf-note">소속 센터는 그 회원이 다니는 곳만 나와요.</p>` : ""}
+      ${off.length ? `<p class="muted pf-note">비어 있어서 회원에게 안 보이는 항목: ${off.join(", ")}</p>` : ""}
+      <a class="btn ghost mt12" href="${PF_BASE}">고치러 가기</a>`, heroOpts(t));
+  }
+
+  // ── 사진 파일 읽기 — 기기 안에서만 줄이고 바깥으로 보내지 않는다 ──
+  // <img> 로 읽으면 아이폰 세로 사진의 방향 값이 반영된 채로 그려진다. 다시 그려 저장하므로 위치·촬영 기록도 함께 지워진다.
+  const IMG_BAD = "사진 파일이 아니에요. JPG·PNG 사진을 골라 주세요.";
+  async function photoLoad(file, max) {
+    if (!file || !file.size || (file.type && !/^image\/(?!svg)/.test(file.type)) || (!file.type && !/\.(jpe?g|png|webp|gif|heic|heif|avif|bmp)$/i.test(file.name || ""))) throw new Error(IMG_BAD);
+    const u = URL.createObjectURL(file), im = new Image();
+    try {
+      im.src = u;
+      try { await im.decode(); } catch (e) { throw new Error(/hei[cf]/i.test(file.type + file.name) ? "이 기기에서는 HEIC 사진을 열 수 없어요. JPG로 바꿔서 골라 주세요." : "이 사진은 열 수 없어요. 파일이 깨졌거나 사진이 아닐 수 있어요. 다른 사진을 골라 주세요."); }
+      const W = im.naturalWidth, H = im.naturalHeight;
+      if (!W || !H) throw new Error(IMG_BAD);
+      if (Math.min(W, H) < 200) throw new Error("사진이 너무 작아요. 가로·세로 200픽셀보다 큰 사진을 골라 주세요.");
+      const k = Math.min(1, max / Math.max(W, H)), c = document.createElement("canvas"); c.width = Math.round(W * k); c.height = Math.round(H * k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = "high"; g.drawImage(im, 0, 0, c.width, c.height);
+      const url = await canvasUrl(c, 0.9); c.width = c.height = 0;
+      return url;
+    } finally { im.src = ""; URL.revokeObjectURL(u); }
+  }
+  const canvasUrl = (c, q) => new Promise((ok, no) => { try { c.toBlob((b) => (b ? ok(URL.createObjectURL(b)) : no(new Error("사진을 저장하지 못했어요. 다시 해 주세요."))), "image/jpeg", q); } catch (e) { no(new Error("이 사진은 다시 맞출 수 없어요. 새 사진을 골라 주세요.")); } });
+
+  // ── 대표 사진 맞추기 ── 원본 한 장에서 큰 사진(39:56)과 동그란 사진을 따로 자른다.
+  // 값은 전부 «원본 대비 비율»(x·y = 왼쪽 위, w = 너비). 화면에 보이는 자리와 저장되는 자리가 같은 식(pcRect)에서 나온다.
+  const PC = { W: 210, H: 210 * 56 / 39, D: 190 };
+  const PC_FR = { big: { x: 0, y: 0, w: PC.W, h: PC.H, ar: 56 / 39, zoom: 3 }, round: { x: (PC.W - PC.D) / 2, y: (PC.H - PC.D) / 2, w: PC.D, h: PC.D, ar: 1, zoom: 6 } };
+  const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
+  const pcMaxW = (tab, W, H) => Math.min(1, H / (W * PC_FR[tab].ar));
+  function pcFix(tab, c, W, H) { const F = PC_FR[tab], mx = pcMaxW(tab, W, H), w = clampN(c.w, mx / F.zoom, mx), h = (w * W * F.ar) / H; return { x: clampN(c.x, 0, Math.max(0, 1 - w)), y: clampN(c.y, 0, Math.max(0, 1 - h)), w }; }
+  const pcRect = (tab, c, W, H) => [c.x * W, c.y * H, c.w * W, c.w * W * PC_FR[tab].ar];
+  const pcStart = (W, H) => { const b = pcMaxW("big", W, H), bh = (b * W * 56 / 39) / H, r = Math.min(0.72, 0.8 * H / W); return { big: { x: (1 - b) / 2, y: (1 - bh) * 0.15, w: b }, round: { x: (1 - r) / 2, y: Math.min(0.08, 1 - (r * W) / H), w: r } }; };
+  let pcView = null; // 화면에 붙은 동안만: { im, W, H, thumb, cur:{tx,ty,k}, anims }
+  function vTProfPhoto(U) {
+    const t = teacher(U.tid) || {}, d = U.draft, on = !!d.url && !U.busy;
+    const tab = (k, l) => `<button type="button" role="tab" aria-selected="${U.tab === k}" class="${U.tab === k ? "on" : ""}" data-tab="${k}" onclick="App.pcTab('${k}')">${l}</button>`;
+    return pfShell("대표 사진 맞추기", `
+      <div class="seg pc-tabs" role="tablist">${tab("big", "큰 사진")}${tab("round", "동그란 사진")}</div>
+      <div class="pc-stage${on ? "" : " blank"}" id="pc-stage" data-tab="${U.tab}" ${on ? `tabindex="0" role="group" aria-label="사진 자리 맞추기 — 끌거나 화살표 키로 옮겨요"` : ""}>
+        ${on ? `<img id="pc-img" src="${esc(d.url)}" alt="" draggable="false"><span class="pc-hole" aria-hidden="true"></span><span class="pc-safe" aria-hidden="true"><i>제목이 겹쳐요</i><i>이름이 겹쳐요</i></span>`
+          : `<span class="pc-wait">${U.busy ? "사진을 불러오는 중이에요" : "아직 사진이 없어요"}</span>`}</div>
+      ${pfErr}<p class="pc-tip" id="pc-tip"></p>
+      <div class="pc-zoom"><span>작게</span><div class="pc-bar" id="pc-bar" role="slider" tabindex="${on ? 0 : -1}" aria-label="사진 크기" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"${on ? "" : ` aria-disabled="true"`}><i></i></div><span>크게</span></div>
+      <div class="card flat pc-prev"><span class="muted">회원에게 이렇게 보여요</span><div class="pc-pr">${[["l", 72], ["m", 44], ["s", 28]].map(([s, n]) => `<span class="av av-${s}" aria-hidden="true"><i>${esc(firstCh(t.name))}</i>${on ? `<canvas width="${n * 3}" height="${n * 3}"></canvas>` : ""}</span>`).join("")}<span class="grow"><b>${esc(t.name)} 선생님</b>${t.subject ? `<span class="muted">${esc(t.subject)}</span>` : ""}</span></div></div>
+      ${PF_FILE(false)}
+      <div class="btn-row"><button type="button" class="btn ghost" onclick="App.pfPick()"${U.busy ? " disabled" : ""}>${d.url ? "다른 사진 고르기" : "사진 고르기"}</button><button type="button" class="btn primary" id="pf-save" onclick="App.pfSave()"${U.busy ? " disabled" : ""}>이 사진으로 정하기</button></div>`);
+  }
+  const PC_TIP = { round: "얼굴이 동그라미 안에 다 들어오게 사진을 움직여 주세요.", big: "얼굴이 두 점선 사이에 오게 사진을 움직여 주세요." };
+  function pcMount() {
+    const img = document.getElementById("pc-img"); pcView = null; const tip = document.getElementById("pc-tip"); if (tip) tip.textContent = pfUI && pfUI.draft.url && !pfUI.busy ? PC_TIP[pfUI.tab] : "세로 사진이 잘 어울려요. 얼굴이 잘 보이는 사진을 골라 주세요.";
+    if (!img) return;
+    const U = pfUI, V = { img, U, stage: img.parentNode, bar: document.getElementById("pc-bar"), anims: {}, ready: false }; pcView = V; V.stage.classList.add("wait");
+    const start = () => {
+      if (pcView !== V) return;
+      const W = V.W = img.naturalWidth, H = V.H = img.naturalHeight; V.base = Math.min(W, 900); img.style.width = V.base + "px";
+      const d = U.draft, s = pcStart(W, H); ["big", "round"].forEach((k) => { d[k] = pcFix(k, d[k] || s[k], W, H); });
+      if (!U.fresh) { U.fresh = true; if (!U.isNew) U.base = JSON.stringify(pfClean("photo", d)); }
+      const k = Math.min(1, 700 / Math.max(W, H)), c = V.thumb = document.createElement("canvas"); c.width = W * k; c.height = H * k; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(img, 0, 0, c.width, c.height);
+      V.cur = pcTo(U.tab, d[U.tab], V); V.ready = true; V.stage.classList.remove("wait"); pcDraw(V);
+      if (d.big.w * W < 600) { const tp = document.getElementById("pc-tip"); tp.textContent = "사진이 작아서 큰 사진이 조금 흐리게 보일 수 있어요."; }
+    };
+    img.addEventListener("error", () => { if (pcView === V) { pcView = null; V.stage.classList.add("blank"); V.stage.classList.remove("wait"); img.remove(); pfShowErr("사진을 불러오지 못했어요. 다른 사진을 골라 주세요."); } });
+    img.complete && img.naturalWidth ? start() : img.addEventListener("load", start);
+    pcGestures(V);
+  }
+  // 자른 자리 ↔ 화면 자리
+  const pcTo = (tab, c, V) => { const F = PC_FR[tab], k = F.w / (c.w * V.W); return { k, tx: F.x - c.x * V.W * k, ty: F.y - c.y * V.H * k }; };
+  const pcFrom = (tab, v, V) => { const F = PC_FR[tab]; return { x: (F.x - v.tx) / (V.W * v.k), y: (F.y - v.ty) / (V.H * v.k), w: F.w / (V.W * v.k) }; };
+  const pcFixV = (tab, v, V) => pcTo(tab, pcFix(tab, pcFrom(tab, v, V), V.W, V.H), V);
+  const pcZoomV = (tab, c, V) => { const mx = pcMaxW(tab, V.W, V.H); return clampN(Math.log(mx / c.w) / Math.log(PC_FR[tab].zoom), 0, 1); };
+  function pcDraw(V) {
+    const { cur, U } = V; V.img.style.transform = `translate(${cur.tx}px,${cur.ty}px) scale(${(cur.k * V.W) / V.base})`;
+    const c = U.tab === "round" ? pcFix("round", pcFrom("round", cur, V), V.W, V.H) : U.draft.round, r = pcRect("round", c, V.thumb.width, V.thumb.height);
+    $app.querySelectorAll(".pc-pr canvas").forEach((cv) => { const g = cv.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(V.thumb, r[0], r[1], r[2], r[3], 0, 0, cv.width, cv.height); });
+    const z = pcZoomV(U.tab, pcFrom(U.tab, cur, V), V); V.bar.firstElementChild.style.transform = `translateX(${z * V.bar.clientWidth}px)`; V.bar.setAttribute("aria-valuenow", Math.round(z * 100));
+  }
+  const pcStop = (V) => { Object.values(V.anims).forEach((a) => a.stop()); V.anims = {}; };
+  const pcSet = (V, to, vel) => { // 목표 자리로 — 저장 값은 곧바로 목표로 바꾸고 화면만 스프링으로 따라간다
+    pcStop(V); V.U.draft[V.U.tab] = pcFix(V.U.tab, pcFrom(V.U.tab, to, V), V.W, V.H);
+    if (REDUCE.matches) { V.cur = to; pcDraw(V); return; }
+    const run = (key, unit, v) => { if (Math.abs(V.cur[key] - to[key]) < 1e-9 && !v) return; V.anims[key] = spring({ from: V.cur[key] * unit, to: to[key] * unit, velocity: (v || 0) * unit, damping: 1, response: 0.34, onUpdate: (x) => { V.cur[key] = x / unit; pcDraw(V); }, onDone: () => { delete V.anims[key]; } }); };
+    run("tx", 1, vel && vel.x); run("ty", 1, vel && vel.y); run("k", 1000 * V.W / 210);
+  };
+  const pcZoomAt = (V, z) => { const tab = V.U.tab, F = PC_FR[tab], mx = pcMaxW(tab, V.W, V.H), k = F.w / ((mx / Math.pow(F.zoom, clampN(z, 0, 1))) * V.W), cx = F.x + F.w / 2, cy = F.y + F.h / 2, r = k / V.cur.k;
+    return pcFixV(tab, { k, tx: cx - (cx - V.cur.tx) * r, ty: cy - (cy - V.cur.ty) * r }, V); };
+  function pcGestures(V) {
+    const st = V.stage, ps = new Map(); let G = null;
+    const xy = (e) => { const r = st.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    const begin = () => { pcStop(V); const a = [...ps.values()]; G = { v0: { ...V.cur }, a0: a.map((p) => ({ ...p })), hist: [] }; };
+    st.addEventListener("pointerdown", (e) => { if (!V.ready || ps.size > 1 || e.button) return; e.preventDefault(); st.focus({ preventScroll: true }); st.setPointerCapture(e.pointerId); ps.set(e.pointerId, xy(e)); st.classList.add("grab"); begin(); });
+    st.addEventListener("pointermove", (e) => {
+      if (!ps.has(e.pointerId) || !G) return; ps.set(e.pointerId, xy(e)); const a = [...ps.values()], tab = V.U.tab, F = PC_FR[tab]; let v;
+      if (a.length === 2 && G.a0.length === 2) {
+        const dist = (p) => Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y) || 1, mid = (p) => ({ x: (p[0].x + p[1].x) / 2, y: (p[0].y + p[1].y) / 2 }), m0 = mid(G.a0), m = mid(a), mx = pcMaxW(tab, V.W, V.H), kMin = F.w / (mx * V.W);
+        const k = clampN(G.v0.k * dist(a) / dist(G.a0), kMin * 0.85, kMin * F.zoom * 1.1), r = k / G.v0.k; v = { k, tx: m.x - (m0.x - G.v0.tx) * r, ty: m.y - (m0.y - G.v0.ty) * r };
+      } else v = { k: G.v0.k, tx: G.v0.tx + a[0].x - G.a0[0].x, ty: G.v0.ty + a[0].y - G.a0[0].y };
+      const ok = pcFixV(tab, v, V), soft = (x, b, dim) => b + Math.sign(x - b) * rubberband(Math.abs(x - b), dim); // 끝을 넘으면 점점 뻑뻑하게
+      V.cur = ok.k === v.k || Math.abs(ok.k / v.k - 1) < 1e-6 ? { k: v.k, tx: soft(v.tx, ok.tx, F.w), ty: soft(v.ty, ok.ty, F.h) } : v;
+      V.U.draft[tab] = pcFix(tab, pcFrom(tab, V.cur, V), V.W, V.H);
+      const now = performance.now(); G.hist.push([now, V.cur.tx, V.cur.ty]); while (G.hist.length > 2 && now - G.hist[0][0] > 80) G.hist.shift(); pcDraw(V);
+    });
+    const up = (e) => { if (!ps.delete(e.pointerId)) return; if (ps.size) { begin(); return; } st.classList.remove("grab");
+      const h = G.hist, A = h[0], B = h[h.length - 1], dt = B && performance.now() - B[0] < 60 ? B[0] - A[0] : 0, vel = dt > 0 ? { x: ((B[1] - A[1]) / dt) * 1000, y: ((B[2] - A[2]) / dt) * 1000 } : { x: 0, y: 0 }; G = null;
+      const to = pcFixV(V.U.tab, { k: V.cur.k, tx: V.cur.tx + project(vel.x, 0.99), ty: V.cur.ty + project(vel.y, 0.99) }, V); pcSet(V, to, vel); };
+    st.addEventListener("pointerup", up); st.addEventListener("pointercancel", up);
+    st.addEventListener("wheel", (e) => { if (!V.ready) return; e.preventDefault(); pcStop(V); const z = pcZoomV(V.U.tab, pcFrom(V.U.tab, V.cur, V), V) - e.deltaY / 900; V.cur = pcZoomAt(V, z); V.U.draft[V.U.tab] = pcFix(V.U.tab, pcFrom(V.U.tab, V.cur, V), V.W, V.H); pcDraw(V); }, { passive: false });
+    st.addEventListener("keydown", (e) => { const m = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[e.key]; if (!m || !V.ready) return; e.preventDefault(); const c = pcTo(V.U.tab, V.U.draft[V.U.tab], V); pcSet(V, pcFixV(V.U.tab, { k: c.k, tx: c.tx + m[0], ty: c.ty + m[1] }, V)); });
+    const bar = V.bar; let bd = false, off = 0;
+    const zAt = (e) => { const r = bar.getBoundingClientRect(); return (e.clientX - off - r.left) / r.width; };
+    const slide = (e) => { V.cur = pcZoomAt(V, zAt(e)); V.U.draft[V.U.tab] = pcFix(V.U.tab, pcFrom(V.U.tab, V.cur, V), V.W, V.H); pcDraw(V); };
+    bar.addEventListener("pointerdown", (e) => { if (!V.ready || e.button) return; e.preventDefault(); bar.focus({ preventScroll: true }); bar.setPointerCapture(e.pointerId); pcStop(V); bd = true; const tr = bar.firstElementChild.getBoundingClientRect(), dx = e.clientX - (tr.left + tr.width / 2); off = Math.abs(dx) < 24 ? dx : 0; if (!off) slide(e); });
+    bar.addEventListener("pointermove", (e) => { if (bd) slide(e); }); ["pointerup", "pointercancel"].forEach((n) => bar.addEventListener(n, () => { bd = false; }));
+    bar.addEventListener("keydown", (e) => { const s = { ArrowLeft: -0.05, ArrowDown: -0.05, ArrowRight: 0.05, ArrowUp: 0.05, Home: -1, End: 1 }[e.key]; if (!s || !V.ready) return; e.preventDefault(); pcStop(V); const z = pcZoomV(V.U.tab, V.U.draft[V.U.tab], V); pcSet(V, pcZoomAt(V, z + s)); });
+  }
+  async function pcCut(V, tab, outW) { const c = V.U.draft[tab], r = pcRect(tab, c, V.W, V.H), w = Math.round(Math.min(outW, Math.max(r[2], tab === "round" ? 192 : 1))), cv = document.createElement("canvas"); cv.width = w; cv.height = Math.round(w * PC_FR[tab].ar);
+    const g = cv.getContext("2d"); g.imageSmoothingQuality = "high"; g.drawImage(V.img, r[0], r[1], r[2], r[3], 0, 0, cv.width, cv.height); return canvasUrl(cv, 0.85); }
+
+  // ── 끌어서 순서 바꾸기(글 줄 = 손잡이, 사진 = 길게 누르기) ── 끄는 동안 transform 만 쓰고 놓을 때 한 번 자리를 바꾼다
+  let srt = null;
+  function sortMount() {
+    const box = document.getElementById("pf-sort"); if (!box) return;
+    const grid = box.classList.contains("pf-grid"), sel = grid ? ".pf-tile" : ".pf-it"; let hold = null;
+    const items = () => [...box.querySelectorAll(sel)];
+    const sync = () => { const U = pfUI; if (!U) return; const by = new Map(U.draft.map((x) => [String(x.k), x])); U.draft = items().map((el) => by.get(el.dataset.k)); if (grid) items().forEach((el, i) => { el.querySelector(".pf-no").textContent = i + 1; el.setAttribute("aria-label", `${i + 1}번째 사진 — 화살표 키로 순서 바꾸기`); el.querySelector(".pf-tx").setAttribute("aria-label", `${i + 1}번째 사진 지우기`); }); };
+    const finish = () => { if (!srt) return; const S = srt; srt = null; S.anim && S.anim.forEach((a) => a.stop()); cancelAnimationFrame(S.raf); box.classList.remove("sorting"); S.el.classList.remove("lift"); S.els.forEach((el) => { el.style.transform = ""; });
+      if (S.i !== S.i0) { const o = S.els.filter((x) => x !== S.el); o.splice(S.i, 0, S.el); const tail = grid ? box.querySelector(".pf-tadd") : null; const f = document.activeElement; o.forEach((x) => box.insertBefore(x, tail)); if (f && box.contains(f)) f.focus({ preventScroll: true }); sync(); } };
+    const slots = (S) => { const o = S.els.filter((x) => x !== S.el); o.splice(S.i, 0, S.el); const pos = new Map(); if (grid) o.forEach((x, n) => pos.set(x, S.r[n])); else { let y = S.r[0].y; o.forEach((x) => { const q = S.r[S.els.indexOf(x)]; pos.set(x, { x: q.x, y }); y += q.h; }); } return pos; };
+    const place = (S) => { const pos = slots(S); S.els.forEach((x, n) => { if (x === S.el) return; const p = pos.get(x), q = S.r[n]; x.style.transform = p.x === q.x && p.y === q.y ? "" : `translate(${p.x - q.x}px,${p.y - q.y}px)`; }); };
+    const move = () => { const S = srt; if (!S || S.done) return; S.dx = grid ? S.cx - S.sx : 0; S.dy = S.cy + window.scrollY - S.sy; S.el.style.transform = `translate(${S.dx}px,${S.dy}px)`;
+      const me = S.r[S.i0], mx = me.x + me.w / 2 + S.dx, my = me.y + me.h / 2 + S.dy; let best = 0, bd = 1e9; S.r.forEach((q, n) => { const d = Math.hypot(grid ? q.x + q.w / 2 - mx : 0, q.y + q.h / 2 - my); if (d < bd) { bd = d; best = n; } }); if (best !== S.i) { S.i = best; place(S); } };
+    const start = (el, e) => { finish(); const els = items(), i = els.indexOf(el); if (els.length < 2) return; const r = els.map((x) => { const q = x.getBoundingClientRect(); return { x: q.left, y: q.top + window.scrollY, w: q.width, h: q.height }; });
+      srt = { el, els, r, i0: i, i, cx: e.clientX, cy: e.clientY, sx: e.clientX, sy: e.clientY + window.scrollY, dx: 0, dy: 0, id: e.pointerId }; box.classList.add("sorting"); el.classList.add("lift"); try { el.setPointerCapture(e.pointerId); } catch (x) { /* 이미 뗀 손가락 */ }
+      const tick = () => { const S = srt; if (!S || S.done) return; const v = S.cy < 90 ? S.cy - 90 : S.cy > innerHeight - 110 ? S.cy - innerHeight + 110 : 0; if (v) { const y0 = window.scrollY; window.scrollBy(0, clampN(v / 6, -12, 12)); if (window.scrollY !== y0) move(); } S.raf = requestAnimationFrame(tick); }; tick(); };
+    const drop = (e) => { clearTimeout(hold && hold.t); hold = null; const S = srt; if (!S || S.done || (e && e.pointerId !== S.id)) return; S.done = true; cancelAnimationFrame(S.raf); const p = slots(S).get(S.el), q = S.r[S.i0], tx = p.x - q.x, ty = p.y - q.y; if (REDUCE.matches) { finish(); return; }
+      let left = 2; const end = () => { if (--left === 0 && srt === S) finish(); }, set = () => { S.el.style.transform = `translate(${S.dx}px,${S.dy}px)`; }; S.anim = [spring({ from: S.dx, to: tx, damping: 1, response: 0.28, onUpdate: (v) => { S.dx = v; set(); }, onDone: end }), spring({ from: S.dy, to: ty, damping: 1, response: 0.28, onUpdate: (v) => { S.dy = v; set(); }, onDone: end })]; };
+    box.addEventListener("pointerdown", (e) => { if (e.button || (srt && !srt.done)) return; const el = e.target.closest(sel); if (!el || (grid ? e.target.closest(".pf-tx") : !e.target.closest(".pf-grip"))) return;
+      if (!grid) { e.preventDefault(); e.target.closest(".pf-grip").focus({ preventScroll: true }); start(el, e); return; }
+      hold = { el, x: e.clientX, y: e.clientY, ev: e, mouse: e.pointerType === "mouse" }; if (!hold.mouse) hold.t = setTimeout(() => { if (hold) { const h = hold; hold = null; start(h.el, h.ev); if (navigator.vibrate) navigator.vibrate(8); } }, 260); });
+    box.addEventListener("pointermove", (e) => { if (hold) { const far = Math.hypot(e.clientX - hold.x, e.clientY - hold.y); if (hold.mouse && far > 5) { const h = hold; hold = null; start(h.el, h.ev); } else if (!hold.mouse && far > 8) { clearTimeout(hold.t); hold = null; } }
+      if (srt && !srt.done && e.pointerId === srt.id) { srt.cx = e.clientX; srt.cy = e.clientY; move(); } });
+    box.addEventListener("pointerup", drop); box.addEventListener("pointercancel", drop);
+    box.addEventListener("touchmove", (e) => { if (srt && !srt.done) e.preventDefault(); }, { passive: false }); box.addEventListener("contextmenu", (e) => { if (grid) e.preventDefault(); });
+    box.addEventListener("keydown", (e) => { const s = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key]; const at = grid ? e.target.closest(sel) === e.target : e.target.closest(".pf-grip"); if (!s || !at) return; e.preventDefault(); finish(); const el = e.target.closest(sel), els = items(), i = els.indexOf(el), j = i + s; if (j < 0 || j >= els.length) return; const keep = document.activeElement; box.insertBefore(el, s < 0 ? els[j] : els[j].nextSibling); keep.focus(); sync(); });
+  }
+  const pfGrow = (el) => { el.style.height = "auto"; el.style.height = `${el.scrollHeight + 2}px`; }; // 긴 글은 칸이 아래로 늘어난다
+  const pfShowErr = (msg, el) => { const p = document.getElementById("pf-err"); if (!p) return; p.textContent = msg || ""; p.hidden = !msg; $app.querySelectorAll("[aria-invalid]").forEach((x) => x.removeAttribute("aria-invalid")); if (msg && el) { el.setAttribute("aria-invalid", "true"); el.focus(); } };
+  const pfAt = (el) => pfUI.draft.findIndex((x) => String(x.k) === el.closest("[data-k]").dataset.k);
+  const pfCntSync = () => { const c = document.getElementById("pf-cnt"), U = pfUI, S = PF[U.key]; if (c) c.textContent = S.n ? pfCount(U.key, U.draft) : `${U.draft.length}/${S.max}`; };
+  function pfMount() { if (!pfUI || pfUI.hash !== location.hash) return; srt = null; pfUI.key === "photo" ? pcMount() : sortMount(); $app.querySelectorAll(".pf-it textarea").forEach(pfGrow); }
+  // 이름은 사람 기록 하나에서 읽는다. 계정 이름과 이미 만들어진 알림 글 속 이름까지 같이 바꿔 옛 이름이 남지 않게 한다.
+  function pfRename(t, nm) {
+    const old = t.name, m = member(t.memberId); t.name = nm; if (m) m.name = nm; if (!old || old === nm) return;
+    const only = !DB.teachers.some((x) => x.id !== t.id && x.name === old) && !DB.members.some((x) => x.id !== t.memberId && x.name === old); if (!only) return;
+    const pairs = [[old, nm], [esc(old), esc(nm)]];
+    [DB.alerts, DB.cAlerts, DB.tAlerts, DB.audits, DB.audit].forEach((r) => Array.isArray(r) && r.forEach((a) => ["title", "body", "text", "desc", "detail"].forEach((k) => { if (typeof a[k] === "string") a[k] = a[k].split(pairs[k === "body" ? 1 : 0][0]).join(pairs[k === "body" ? 1 : 0][1]); })));
+  }
+  async function pfSave() {
+    const U = pfUI; if (!U || U.busy) return; const key = U.key, S = PF[key], t = teacher(U.tid), v = pfClean(key, U.draft), el = document.getElementById("pf-in"); if (!t) return;
+    pfShowErr("");
+    const p = Object.assign({}, tProf(t)); let old = [];
+    if (key === "photo") {
+      const V = pcView; if (!v.url) { pfShowErr("대표 사진은 꼭 있어야 해요. 사진을 골라 주세요."); return; } if (!V || !V.ready) return;
+      U.busy = true; const btn = document.getElementById("pf-save"); btn.disabled = true; btn.textContent = "저장하는 중";
+      try { const big = await pcCut(V, "big", 1170), round = await pcCut(V, "round", 384); if (pfUI !== U) { URL.revokeObjectURL(big); URL.revokeObjectURL(round); return; }
+        old = [p.photo, p.photo_round, p.photo_src].filter((u) => u !== v.url); Object.assign(p, { photo: big, photo_round: round, photo_src: v.url, photo_crop: { big: v.big, round: v.round } }); U.made = U.made.filter((u) => u !== v.url); }
+      catch (e) { U.busy = false; btn.disabled = false; btn.textContent = "이 사진으로 정하기"; pfShowErr(e.message); return; }
+    } else if (key === "photos") { old = p.photos.map((x) => x.url).filter((u) => !v.includes(u)); p.photos = v.map((url, i) => ({ url, order: i + 1 })); U.made = U.made.filter((u) => !v.includes(u)); }
+    else if (key === "certs") { if (v.join("").length > S.sum) { pfShowErr(`자격사항은 합쳐서 ${S.sum}자까지 입력할 수 있어요.`); return; } p.certifications = v.join("\n"); }
+    else if (key === "awards" || key === "careers") p[key] = v;
+    else {
+      if (S.req && !v) { pfShowErr(S.need, el); return; }
+      if (S.max && v.length > S.max) { pfShowErr(`${S.max}자까지 입력할 수 있어요.`, el); return; }
+      if (key === "name") pfRename(t, v); else if (key === "subject") t.subject = v; else if (key === "intro") p.intro_html = introHtml(v); else if (key === "tag") p.short_intro = v;
+      else { const u = key === "insta" ? normInsta(v) : normBlog(v); if (u === null || u.length > S.max) { pfShowErr(S.bad, el); return; } p[PF_FIELD[key]] = u; }
+    }
+    t.profile = p; pfDrop(); old.filter((u) => /^blob:/.test(u)).forEach((u) => URL.revokeObjectURL(u));
+    location.hash = PF_BASE; toast(`${S.t} 저장했어요.`);
+  }
+  const PF_APP = {
+    heroFail(img) { const h = img.closest(".tp-hero"); if (!h) return; h.replaceWith(h.nextElementSibling.content.cloneNode(true)); hdSync(); },
+    phFail(img) { const s = document.createElement("span"); s.className = "ph-x"; s.textContent = "사진을 못 불러왔어요"; img.replaceWith(s); },
+    pvOpen, pfSave,
+    pfLeave() { const go = pfGo; pfGo = null; pfDrop(); closeModal(true); go && go(); },
+    pfIn(el) { pfUI.draft = el.value; pfCntSync(); pfShowErr(""); },
+    pfRowIn(el) { const U = pfUI, S = PF[U.key], x = U.draft[pfAt(el)]; if (/[\r\n]/.test(el.value)) el.value = oneLine(el.value); x.v = el.value; let msg = "";
+      if (S.sum && pfSum(U.draft) > S.sum) { msg = `자격사항은 합쳐서 ${S.sum}자까지 입력할 수 있어요.`; if (!(window.event && window.event.isComposing)) { const ov = pfSum(U.draft) - S.sum; el.value = x.v = oneLine(x.v).slice(0, -ov); } } pfGrow(el); pfCntSync(); pfShowErr(msg); },
+    pfRowKey(e, el) { if (e.key !== "Enter" || e.isComposing) return; e.preventDefault(); const r = [...$app.querySelectorAll(".pf-it textarea")], n = r[r.indexOf(el) + 1]; if (n) n.focus(); else if (el.value.trim()) App.pfAdd(); },
+    pfNow(b, on) { pfUI.draft[pfAt(b)].now = !!on; [...b.parentNode.children].forEach((x) => { const y = x === b; x.classList.toggle("on", y); x.setAttribute("aria-pressed", y); }); },
+    pfAdd() { const U = pfUI, S = PF[U.key]; if (U.draft.length >= S.n) return; if (S.sum && pfSum(U.draft) >= S.sum) { pfShowErr(`자격사항은 합쳐서 ${S.sum}자까지 입력할 수 있어요.`); return; } U.draft.push({ k: ++pfKey, v: "", now: true }); render(); const r = $app.querySelectorAll(".pf-it textarea"); const last = r[r.length - 1]; last.focus({ preventScroll: true }); last.scrollIntoView({ block: "center" }); },
+    pfDel(b) { const i = pfAt(b); pfUI.draft.splice(i, 1); render(); const r = $app.querySelectorAll("#pf-sort [data-k]"), n = r[Math.min(i, r.length - 1)]; const f = n ? n.querySelector(".pf-grip") || n : document.getElementById("pf-add"); f && f.focus({ preventScroll: true }); },
+    pfPick() { const f = document.getElementById("pf-file"); f.value = ""; f.click(); },
+    async pfFiles(inp) { const U = pfUI, all = [...inp.files]; if (!all.length || U.busy) return; const room = PF.photos.n - U.draft.length, cut = Math.max(0, all.length - room), tk = (U.token = {}); let bad = 0, why = ""; U.busy = true; render();
+      for (const f of all.slice(0, room)) { try { const url = await photoLoad(f, 1600); if (pfUI !== U || U.token !== tk) { URL.revokeObjectURL(url); return; } U.made.push(url); U.draft.push({ k: ++pfKey, url }); } catch (e) { bad++; why = e.message; } if (pfUI !== U) return; }
+      U.busy = false; render(); const msg = [bad ? (bad === 1 ? why : `${bad}개는 사진으로 열 수 없어서 뺐어요.`) : "", cut ? `${pfFull("photos")} ${cut}장은 넣지 않았어요.` : ""].filter(Boolean).join(" "); if (msg) pfShowErr(msg); },
+    async pcFile(inp) { const U = pfUI, f = inp.files[0]; if (!f || U.busy) return; const tk = (U.token = {}); U.busy = true; render(); let url = null, err = "";
+      try { url = await photoLoad(f, 2400); } catch (e) { err = e.message; } if (pfUI !== U || U.token !== tk) { url && URL.revokeObjectURL(url); return; }
+      U.busy = false; if (url) { U.made.push(url); U.isNew = true; U.draft = { url, big: null, round: null }; } render(); if (err) pfShowErr(err); },
+    pcTab(k) { const U = pfUI, V = pcView; if (!U || U.tab === k) return; U.tab = k; $app.querySelectorAll(".pc-tabs button").forEach((b) => { const on = b.dataset.tab === k; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+      const st = document.getElementById("pc-stage"); st.dataset.tab = k; if (!V || !V.ready) return; document.getElementById("pc-tip").textContent = PC_TIP[k]; pcSet(V, pcTo(k, U.draft[k], V)); },
+  };
 
   // ═══════════════════════════════════════════════════════════════════════════════
   // [구역 v2.84] 멤버십 상태 변화 반응 · 정리 필요 예약 · 선생님 퇴사 정리 (형 12-20 D안 2/2)
@@ -5969,7 +6427,7 @@
     const L = leaveOfAffil(aid);
     if (a.status !== "active" && !(L && L.status === "done")) return shell("c", "퇴사 정리", `<div class="card"><b>${esc(t.name)} 선생님</b><div class="muted small mt4">${a.status === "left" ? `${dlabel(a.endedAt)} 소속이 끝났어요.` : "재직 중인 선생님이 아니에요."}</div></div>`, { back: true, backTo: `#/c/teacher/${aid}` });
     const U = lvInit(aid, "center");
-    const head = `<div class="card lv-head"><span class="asg-av lg" aria-hidden="true">${esc(t.name.slice(0, 1))}</span><div class="grow"><b class="asg-big">${esc(t.name)} 선생님</b>
+    const head = `<div class="card lv-head">${av("t", t.id, "l")}<div class="grow"><b class="asg-big">${esc(t.name)} 선생님</b>
       <div class="muted small mt4">${esc(t.subject || "")} · ${L && L.status === "done" ? `${dlabel(L.endedOn)} 퇴사${L.mode === "now" ? "(즉시)" : ""}` : L && L.status === "planned" ? `퇴사 예정 · ${dlabel(L.date)}까지 근무` : "재직 중"}${L && L.by === "self" ? " · 본인 신청" : ""}</div></div>
       <span class="badge ${L && L.status === "done" ? "b-gray" : L ? "b-warn" : "b-green"}">${L && L.status === "done" ? "퇴사함" : L ? "퇴사 예정" : "재직"}</span></div>`;
     if (L && L.status === "done") {
@@ -6021,12 +6479,12 @@
     const c = kind === "cls" ? cls(key) : null, p = kind === "mem" ? pass(key) : null;
     const ts = activeTeachers().filter((x) => x.id !== t.id).sort((x, y) => (x.subject === t.subject ? 0 : 1) - (y.subject === t.subject ? 0 : 1) || x.name.localeCompare(y.name, "ko"));
     const row = (x) => `<button type="button" class="mh-row asg-row${x.id === cur ? " on" : ""}" role="radio" aria-checked="${x.id === cur}" data-q="${esc((x.name + " " + (x.subject || "")).toLowerCase())}" onclick="App.lvPick('${x.id}')">
-      <span class="asg-av" aria-hidden="true">${esc(x.name.slice(0, 1))}</span><span class="mh-r-main"><span class="mh-r-nm">${esc(x.name)} 선생님</span><span class="mh-r-sub">${esc(x.subject || "")} · 담당 회원 ${asgCount(x.id)}명</span></span>
+      ${av("t", x.id, "m")}<span class="mh-r-main"><span class="mh-r-nm">${esc(x.name)} 선생님</span><span class="mh-r-sub">${esc(x.subject || "")} · 담당 회원 ${asgCount(x.id)}명</span></span>
       <span class="mh-r-side"><span class="asg-ck" aria-hidden="true"></span></span></button>`;
     return `<div class="mh-sheet asg-sheet lv-sheet"><h3>${kind === "bulk" ? "담당 회원 모두 넘길 선생님" : kind === "cls" ? "수업 넘길 선생님" : "담당 넘길 선생님"}</h3>
       <p class="muted small asg-sub">${kind === "cls" ? esc(c.title) : kind === "mem" ? `${esc(memberName(p.memberId))} · ${esc(p.name)}` : `${esc(t.name)} 선생님 담당 회원 전부`}</p>
       <div class="mh-q-wrap"><label class="mh-q"><span class="mh-q-ic">${IC.search}</span><input class="mh-q-in" id="asg-q" type="search" autocomplete="off" placeholder="선생님 이름 찾기" oninput="App.asgFilter(this.value)" aria-label="선생님 이름 찾기"></label></div>
-      ${kind !== "bulk" ? `<button type="button" class="mh-row asg-row lv-nopick${cur ? "" : " on"}" role="radio" aria-checked="${!cur}" data-q="" onclick="App.lvPick('')"><span class="asg-av none" aria-hidden="true">${IC.ban}</span>
+      ${kind !== "bulk" ? `<button type="button" class="mh-row asg-row lv-nopick${cur ? "" : " on"}" role="radio" aria-checked="${!cur}" data-q="" onclick="App.lvPick('')">${avIcon("ban", "m")}
         <span class="mh-r-main"><span class="mh-r-nm">넘기지 않음</span><span class="mh-r-sub">${kind === "cls" ? "수업은 담당 없이 멈춰요(예약 안 받음)" : "담당 없음 — 예약이 막히고 센터 할 일로"}</span></span><span class="mh-r-side"><span class="asg-ck" aria-hidden="true"></span></span></button>` : ""}
       <div class="mh-rows" data-g="same">${ts.map(row).join("")}</div>
       <p class="muted small mh-none" id="asg-none" hidden>찾는 선생님이 없어요.</p>
@@ -7830,8 +8288,8 @@
   function vTSettings() {
     const t = teacher(DB.me.teacher) || {};
     const me = member(myAccount()) || {};
-    const row = (go, title, sum, n) => `<div class="slot tapable pol-row" role="button" tabindex="0" onclick="location.hash='${go}'">
-      <span class="grow"><span class="t">${title}</span><div class="muted small mt4">${sum}</div></span>
+    const row = (go, title, sum, n, face) => `<div class="slot tapable pol-row" role="button" tabindex="0" onclick="location.hash='${go}'">
+      ${face || ""}<span class="grow"><span class="t">${title}</span><div class="muted small mt4">${sum}</div></span>
       ${n ? `<i class="row-n" aria-label="받은 초대 ${n}건">${n}</i>` : ""}<span class="chev" aria-hidden="true">›</span></div>`;
     const list = DB.classes.filter((c) => c.teacherId === DB.me.teacher && myTeacherCenters().includes(classCenter(c)));
     const live = list.filter((c) => c.status !== "closed").length, closed = list.length - live;
@@ -7852,7 +8310,7 @@
       <div class="sec-title">알림</div>
       <div class="card flat">${row("#/t/settings/notify", "알림 설정", `${nfOn === T_NOTIFY.length ? "모두 받기" : nfOn ? `${T_NOTIFY.length}가지 중 ${nfOn}가지 받기` : "모두 끔"}`)}</div>
       <div class="sec-title">내 정보</div>
-      <div class="card flat">${row("#/t/settings/profile", "내 정보", `${esc(t.name || me.name || "-")}${t.subject ? ` · ${esc(t.subject)}` : ""} · 계정 ${esc(me.phone || "-")}`)}</div>
+      <div class="card flat">${row("#/t/settings/profile", "내 정보", `${esc(t.name || me.name || "-")}${t.subject ? ` · ${esc(t.subject)}` : ""}<br>사진·소개·경력 고치기`, 0, av("t", t.id, "m"))}</div>
       <div class="sec-title">소속 센터</div>
       <div class="card flat">${row("#/t/settings/centers", "소속 센터", `${ctrN}곳${inv ? ` · 수락을 기다리는 초대 ${inv}건` : ""} — 초대 수락·거절, 퇴사`, inv)}</div>`);
   }
@@ -7873,21 +8331,6 @@
         <button class="sw${nf[k] ? " on" : ""}" onclick="App.tNotifyToggle('${k}')" aria-label="${tl} 알림" aria-pressed="${!!nf[k]}"></button></div>`).join("")}</div>
       <p class="muted small mt8">니짐내짐 앱 알림으로 와요. 휴대폰 설정에서 니짐내짐 알림을 꺼 두면 여기서 켜도 오지 않아요.</p>`, { back: true, backTo: "#/t/settings" });
   }
-  function vTSetProfile() {
-    const t = teacher(DB.me.teacher) || {};
-    const me = member(myAccount()) || {};
-    return shell("t", "내 정보", `
-      <div class="card" id="tp-form">
-        <div class="field"><label for="tp-name">이름 <span class="muted small">— 회원에게 보이는 이름</span></label>
-          <input type="text" id="tp-name" autocomplete="off" maxlength="20" value="${esc(t.name || "")}"></div>
-        <div class="field"><label for="tp-subject">대표 과목</label>
-          <input type="text" id="tp-subject" autocomplete="off" maxlength="30" placeholder="예: PT · 필라테스 · 요가" value="${esc(t.subject || "")}"></div>
-        <button class="btn primary" onclick="App.tProfileSave()">저장</button>
-      </div>
-      <div class="card flat"><div class="muted small"><b>계정</b> ${esc(me.phone || "-")}${me.kakao ? " · 카카오 연동" : ""}<br>
-        휴대폰 번호·비밀번호는 니짐내짐 앱 계정 설정에서 바꿔요. 센터마다 맡은 과목은 그 센터가 정해요(«소속 센터»에서 볼 수 있어요).</div></div>`, { back: true, backTo: "#/t/settings" });
-  }
-
   // ── v2.13: 현장 일회용 QR (04 수단 B — PIN 폐지 대체) ──
   // 토큰=완료 보고(rpId) 1건 전용·발급 후 5분 만료 표기·확인 성립 즉시 무효화(used). 회원 본인 계정만 확인 가능.
   const qrTokens = {};
@@ -8510,12 +8953,6 @@
       location.hash = "#/c/teachers";
     },
     tNotifyToggle(k) { const nf = tNotify(); nf[k] = !nf[k]; render(); toast(`${(T_NOTIFY.find((x) => x[0] === k) || [])[1]} 알림을 ${nf[k] ? "켰어요" : "껐어요"}.`); }, // v2.82
-    tProfileSave() { // v2.82 설정 › 내 정보
-      const t = teacher(DB.me.teacher); if (!t) return;
-      const nm = (document.getElementById("tp-name").value || "").trim(), sj = (document.getElementById("tp-subject").value || "").trim();
-      if (!nm) { toast("이름을 적어 주세요."); document.getElementById("tp-name").focus(); return; }
-      t.name = nm; t.subject = sj; render(); toast("내 정보를 저장했어요.");
-    },
     tcAccept(id) {
       const a = affilById(id);
       if (!a || a.status !== "invited") { toast("이미 처리됐거나 취소된 초대예요."); render(); return; } // v2.58 QA
@@ -11437,6 +11874,7 @@
     // v2.14: PC 마우스 드래그 스와이프 — 터치는 네이티브 스크롤(스냅)에 맡김
   };
   Object.assign(App, CAL_APP); // v2.78 달력 보기 조작
+  Object.assign(App, PF_APP);  // v2.97 프로필 사진·선생님 내 정보
   window.App = App;
   // v2.64 §4: 롤링 수동 트리거 — 실서비스 배치(매일 04:00 KST)가 호출하는 진입점이자 QA·인계용 훅이다.
   // 멱등이라 몇 번을 불러도 회차가 늘지 않는다. 사양 전문 = handoff/recur_batch_spec.md
@@ -11475,6 +11913,8 @@
     [/^#\/t\/settings\/overlaps$/, () => vOverlaps("t", { backTo: "#/t/settings" })],
     [/^#\/t\/settings\/notify$/, vTSetNotify],
     [/^#\/t\/settings\/profile$/, vTSetProfile],
+    [/^#\/t\/settings\/profile\/preview$/, vTProfPreview], // v2.97 회원에게 이렇게 보여요
+    [/^#\/t\/settings\/profile\/(photo|name|subject|tag|intro|certs|awards|careers|photos|insta|blog)$/, vTProfEdit],
     [/^#\/t\/settings\/centers$/, vTCenters],
     [/^#\/t\/settings\/center\/(.+)$/, vTCenter], // v2.76 H2 → v2.82 설정 탭 안
     // v2.59 (형 확정 09-06 · v255 미결 «선생님 반복 패널 진입점» 동시 확정): 선생님의 반복 설정 패널은
@@ -11528,6 +11968,7 @@
     { key: "pdUI", keepOn: (h) => h.startsWith("#/c/pass/"), reset: () => { pdUI = null; pdLast = null; } }, // v2.84
     { key: "lvUI", keepOn: (h) => h.startsWith("#/c/leave/"), reset: () => { lvUI = null; } }, // v2.84
     { key: "tlvUI", keepOn: (h) => h.startsWith("#/t/leave/"), reset: () => { tlvUI = null; } }, // v2.84
+    { key: "pfUI", keepOn: (h) => !!pfUI && pfUI.hash === h, reset: pfDrop }, // v2.97 내 정보 고치는 중인 값
     { key: "ccUI", keepOn: (h) => h === "#/t/create" || h === "#/c/create", reset: () => { ccUI = null; } },
     { key: "mCalSel", keepOn: (h) => h === "#/m/book/mine" || h.startsWith("#/m/slot/") || h.startsWith("#/m/teacher/"), reset: () => { mCalSel = null; } }, // v2.78
     { key: "ccView", keepOn: (h) => h === "#/c/classes" || h === "#/c/classes/manage" || h.startsWith("#/c/slot/"), reset: () => { ccView = null; } }, // v2.78
@@ -11623,7 +12064,7 @@
     $app.classList.toggle("role-c", roleSeg === "c");
     $app.innerHTML = body != null ? body : vLanding();
     keepToasts.forEach((el) => $app.appendChild(el));
-    cgFit(); fltFit();
+    cgFit(); fltFit(); pfMount();
     // 같은 화면 내 상태 갱신(토글·커밋)은 스크롤 유지 — 화면 이동 시에만 최상단으로
     window.scrollTo(0, h !== lastHash ? 0 : prevY);
     const tlEl = $app.querySelector(".cc-tl-card[data-anchor]");
@@ -11636,7 +12077,7 @@
       const sc = $app.querySelector(".screen");
       if (sc) sc.classList.add("enter");
     }
-    lastHash = h;
+    lastHash = h; hdSync();
   }
   // v2.11: 캘린더 좌우 스와이프 (수평 48px 이상 · 탭과 구분, 이후 클릭 1회 억제)
   // v2.20: 센터 월간 캘린더(.cb-grid)도 지원 — 회원 주간 스트립=주 이동, 센터=월 이동
@@ -11663,10 +12104,13 @@
   window.addEventListener("scroll", () => {
     const hd = document.querySelector(".hd");
     if (hd) hd.classList.toggle("scrolled", window.scrollY > 4);
+    hdSync();
   }, { passive: true });
   window.addEventListener("resize", () => { cgFit(); fltFit(); });
   if (document.fonts) document.fonts.addEventListener("loadingdone", () => { cgFit(); fltFit(); });
   window.addEventListener("hashchange", () => {
+    if (pfHoldBack()) return; // v2.97: 저장 전에 뒤로 가기
+    pvClose(true);
     document.querySelectorAll(".toast").forEach((el) => { if (Date.now() - Number(el.dataset.at || 0) > 400) el.remove(); }); // v2.71 D1
     closeModal(true); render(); });
   normalizeSeedTimeText(); // v2.62: 시드 문자열의 24시간 표기 → 12시간 (부팅 1회)
