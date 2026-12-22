@@ -1661,3 +1661,57 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .pc-pr { display: flex; align-items: center; gap: 12px; margin-top: 10px; } .pc-pr .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .sorting > *, .pc-hole, .pc-safe, .hd.on-hero { transition: none !important; } }
 :is(.pf-tile, .pc-stage, .pc-bar):focus-visible { outline: 2px solid var(--secondary); outline-offset: 2px; }
+
+/* ══ v2.98 모든 화면의 얼굴 사진 자리 (형 12-22) — 색·글자 단계는 기존 변수만. 얼굴 칸 크기가 고정이라 사진이 늦게 떠도 줄이 안 밀린다 ══ */
+.av2 { position: relative; flex: none; width: 44px; height: 44px; }
+.av2 .av { position: absolute; } .av2 .av:first-child { left: 0; top: 0; } .av2 .av:last-child { right: 0; bottom: 0; box-shadow: 0 0 0 2px var(--surface); }
+.sg { display: flex; flex-wrap: wrap; margin-left: -14px; clip-path: inset(0 0 0 14px); }
+.sg > span { position: relative; padding-left: 14px; } .sg > span::before { content: "·"; position: absolute; left: 5px; }
+.fp-sub { display: block; }
+.fp-row { display: flex; align-items: center; gap: 12px; } .fp-row > .grow { flex: 1; min-width: 0; }
+.fp-h { margin-bottom: 8px; }
+.fp-time { margin-right: 6px; font-variant-numeric: tabular-nums; } .slot.next .t { color: var(--text); } .slot.next .fp-time { color: var(--cta); }
+.todo-row .fp-ic { margin: 0 -4px; } .todo-row.off-row .fp-ic { padding-top: 0; }
+.fp-st .av + .av { margin-left: -10px; box-shadow: 0 0 0 2px var(--surface); }
+.fp-link { width: 100%; margin-top: 12px; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; } button.fp-link { cursor: pointer; } button.fp-link:active { opacity: .6; }
+.fp-link .chev { color: var(--text-disabled); font-size: var(--fs-title); font-weight: var(--fw-bold); line-height: 1; } .fp-link .badge { margin-left: 4px; }
+.fp-in { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.fp-who { gap: 8px; margin: 8px 0; } .modal h3 + .ctr-line + .fp-who { margin-top: 0; }
+.fp-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding-top: 12px; } .fp-wait > .muted { flex-basis: 100%; }
+.fp-chip { gap: 6px; } .fp-chip.cb-chip i.cg-dot { margin-right: 0; } .fp-chip.chip { padding-left: 8px; }
+.fp-al { width: 28px; height: 28px; margin: 0 -3px; }
+.asg-sub.fp-row { gap: 8px; }
+.fp-att > .fp-row { min-width: 0; } .fp-att .tl { min-width: 0; }
+.asg-card-main.fp-row { flex-direction: row; gap: 12px; }
+.banner.calm { background: var(--surface-sunken); border-color: var(--border); color: var(--text); } .banner.calm .ic { color: var(--text-muted); }
+.lv-pick .av { margin-left: -4px; }
+.cg-ch:has(.av) { flex-wrap: nowrap; gap: 6px; } .cg-ch:has(.av) i.cg-dot { margin-right: 0; flex: none; } .cg-ch:has(.av) .cg-tn { min-width: 0; overflow-wrap: anywhere; }
+.field label.fp-row { display: flex; } .pk-row:has(> .av) > .grow { flex: 1; min-width: 0; }
+/* 내 회원 — 회원 한 명 = 한 묶음 */
+.ml-card { padding: 4px 16px; } .ml-box:not(:has(.ml-row:not([hidden]))) { display: none; }
+.ml-row { display: flex; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--border); } .ml-row[hidden] { display: none; } .ml-row:last-child { border-bottom: 0; } .ml-row > .grow { flex: 1; min-width: 0; }
+.ml-1 { display: flex; gap: 8px; align-items: baseline; } .ml-1 .grow { flex: 1; min-width: 0; } .ml-n { flex: none; color: var(--text-muted); font-variant-numeric: tabular-nums; } .ml-n b { color: var(--text); }
+.ml-p + .ml-p { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--border); } /* 정지·끝난 까닭은 이름 아래 한 줄로 */ .ml-b { margin: 2px 0; } .ml-next { color: var(--cta); font-weight: var(--fw-bold); }
+/* 얼굴이 앞에 있는 줄 — 배지·버튼이 글을 누르지 않게 아랫줄로(얼굴 폭만큼 들여서), «›»는 첫 줄 끝 */
+.role-m .slot:has(> .av):has(> .badge), .role-t .slot:has(> :is(.av, .av2)):has(> :is(.badge ~ .badge, .btn)) { flex-wrap: wrap; row-gap: 6px; }
+.role-m .slot:has(> .av):has(> .badge) > .grow, .role-t .slot:has(> :is(.av, .av2)):has(> :is(.badge ~ .badge, .btn)) > .grow { flex: 1 1 calc(100% - 78px); }
+.role-m .slot:has(> .av):has(> .badge) > .chev, .role-t .slot:has(> :is(.av, .av2)):has(> :is(.badge ~ .badge, .btn)) > .chev { order: 1; }
+.role-m .slot:has(> .av):has(> .chev) > .badge, .role-t .slot:has(> :is(.av, .av2)):has(> .chev):has(> :is(.badge ~ .badge, .btn)) > .badge { order: 2; }
+.role-m .slot:has(> .av) > .grow + .badge:not(#_), .role-t .slot:has(> :is(.av, .av2)):has(> :is(.badge ~ .badge, .btn)) > .grow + :is(.badge, .btn):not(#_) { margin-left: 54px; }
+:is(.role-m, .role-t) .slot.slot2:has(> .av) > :is(.badge, .btn) { margin-top: 0; }
+@media (max-width: 767px) {
+  .role-c .slot:has(> .av-m):has(> .badge ~ .badge) { flex-wrap: wrap; row-gap: 6px; }
+  .role-c .slot:has(> .av-m):has(> .badge ~ .badge) > .grow { flex: 1 1 calc(100% - 78px); }
+  .role-c .slot:has(> .av-m):has(> .badge ~ .badge) > .grow + .badge:not(#_) { margin-left: 54px; }
+}
+@media (max-width: 599px) {
+  .pc-only, .hon { display: none; }
+  /* 회원이 길게 이어지는 센터 목록(담당 정하기·퇴사 정리·판매 멤버십·예약자·선생님) — 얼굴이 들어가도 줄 높이가 예전보다 커지지 않게 보조 글만 14px(--fs-sub) */
+  .role-c :is(.asg-card-main, .lv-mem) > .grow .muted { font-size: var(--fs-sub); }
+  .role-c :is(.slot:has(> .av-m), .card-tap > .row:has(> .av)) > .grow .muted:not(#_) { font-size: var(--fs-sub); }
+  /* 초대 답 기다림·지난 소속: 긴 설명이 눌리지 않게 버튼은 아랫줄 */
+  .role-c .card > .row:has(> .av + .grow > .badge):has(> .btn) { flex-wrap: wrap; align-items: flex-start; row-gap: 10px; } .role-c .card > .row:has(> .av + .grow > .badge):has(> .btn) > .grow { flex: 1 1 calc(100% - 56px); } .role-c .card > .row:has(> .av + .grow > .badge) > .btn { margin-left: 56px; }
+  .role-c .asg-card { padding-block: 12px; }
+  .role-c .card-tap > .row:has(> .av) { gap: 8px; } .role-c .card-tap > .row:has(> .av) .muted { letter-spacing: -.02em; }
+  .role-c .lv-mem { padding-block: 4px; } .role-c .lv-mem .sg { display: block; margin: 0; clip-path: none; } .role-c .lv-mem .sg > span { display: block; padding: 0; } .role-c .lv-mem .sg > span::before { content: none; }
+}
