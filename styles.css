@@ -1397,7 +1397,8 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .role-t .btn-row .btn { flex: 1 1 auto; padding-left: 12px; padding-right: 12px; }
 .role-t .banner, .role-t .fill-opt .fo-d, .role-t .field label .muted, .role-t .todo-row .tr-t .muted { font-weight: var(--fw-text); } /* 굵기가 2종이라 설명은 보통, 이름·강조만 굵게 */
 .role-t .field .hint { margin-top: 8px; }
-.role-t .btn + .muted, .role-t .btn + p { margin-top: 8px; }
+.role-t .btn + .muted, .role-t .btn + p, .role-t .btn-row + .muted { margin-top: 8px; }
+.role-t .lv-acts { margin-bottom: 12px; }
 .role-t .seg-n, .role-t .tab-dot { min-width: 18px; height: 18px; }
 .role-t .tab-dot { line-height: 18px; top: -5px; right: -10px; }
 .role-t .seg-att { width: 196px !important; }
