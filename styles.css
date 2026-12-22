@@ -1444,3 +1444,5 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .role-m .ledger li { flex-wrap: wrap; row-gap: 2px; }
 .role-m .ledger li > .grow { flex: 1 1 calc(100% - 44px); }
 .role-m .ledger li > span:last-child { margin-left: 44px; }
+/* 거르기 칩: 옆으로 밀어야 보이던 마지막 칩이 글자까지 잘리지 않게 아랫줄로 넘긴다(PC와 같은 모양) */
+.role-m .flt-cats { flex-wrap: wrap; overflow-x: visible; row-gap: 8px; -webkit-mask-image: none; mask-image: none; }
