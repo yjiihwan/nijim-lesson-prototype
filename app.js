@@ -884,6 +884,7 @@
     let r;
     reqDepth++;
     try { r = fn(); } finally { reqDepth--; }
+    const told = new Map(); // 회원에게는 받을 선생님이 같은 요청끼리 한 건
     reqs.forEach((n) => {
       if (n.status !== "pending") return;
       const a = was.get(n.id), z = arrTo(n);
@@ -892,9 +893,12 @@
       const c = cls(n.classId), what = `${esc(c.title)} · ${optsLabel(n)}`, kind = n.kind === "change" ? "시간 변경 요청" : "예약 요청";
       if (z) {
         tTell(z, "req_moved", `<b>${what}</b> 희망 · ${esc(memberName(n.memberId))}님 ${kind} — 답해 주세요`, { one: `${esc(memberName(n.memberId))} 회원의 ${kind}이 넘어왔어요`, many: (k) => `답할 요청 ${k}건이 넘어왔어요`, go: "#/t/inbox", cid: classCenter(c) });
-        alertPush(n.memberId, "req_moved", `보낸 요청이 ${esc(tName(z))} 선생님에게 넘어갔어요`, `<b>${what}</b> ${kind}에는 지금 담당인 <b>${esc(tName(z))} 선생님</b>이 답할 거예요.`, { negoId: n.id, teacherId: z });
-      } else alertPush(n.memberId, "req_hold", "보낸 요청을 보관하고 있어요", `<b>${what}</b> ${kind} · 담당 선생님 배정 중이에요. 담당이 정해지면 그 선생님에게 전달돼요.`, { negoId: n.id });
+      }
+      const k = `${n.memberId}|${z || ""}`; told.set(k, (told.get(k) || []).concat({ n, z, line: `<b>${what}</b> ${kind}` }));
     });
+    told.forEach((l) => { const { n, z } = l[0], many = l.length > 1, ls = l.map((x) => x.line).join("<br>");
+      if (z) alertPush(n.memberId, "req_moved", `보낸 요청${many ? ` ${l.length}건` : ""}이 ${esc(tName(z))} 선생님에게 넘어갔어요`, `${ls}<br>지금 담당인 <b>${esc(tName(z))} 선생님</b>이 답할 거예요.`, { negoId: n.id, teacherId: z });
+      else alertPush(n.memberId, "req_hold", `보낸 요청${many ? ` ${l.length}건` : ""}을 보관하고 있어요`, `${ls}<br>담당 선생님 배정 중이에요. 정해지면 그 선생님에게 전달돼요.`, { negoId: n.id }); });
     const gone = open.filter((n) => n.status === "pending" && !gateOk(n)).map((n) => n.id);
     if (gone.length) negoCloseSys((n) => gone.includes(n.id), "teacher_gone");
     return r;
@@ -2020,7 +2024,7 @@
     sc.asgs.forEach(({ p }) => { const nt = L.plan.mem[p.id];
       if (nt && nt !== L.teacherId && tActiveById(nt, L.centerId)) { const r = assignSet(p, nt, { byName, note: "퇴사 인계", endReason: "teacher_left" }); if (r.ok) { res.mem++; return; } }
       assignEnd(p, "teacher_left", { byName });
-      alertPush(p.memberId, "assign", "담당 선생님이 퇴사했어요", `<b>${esc(p.name)}</b> 담당 ${esc(tName(L.teacherId))} 선생님이 ${now ? "퇴사했어요" : `${dlabel(E)}까지 근무했어요`}. 센터가 새 담당 선생님을 정하면 다시 예약할 수 있어요.`, { passId: p.id });
+      alertPush(p.memberId, "assign", "담당 선생님이 퇴사했어요", `<b>${esc(p.name)}</b> 담당 ${esc(tName(L.teacherId))} 선생님이 ${now ? "퇴사했어요" : `${dlabel(E)}까지 근무했어요`}. 센터가 새 담당 선생님을 정하면 다시 예약할 수 있어요.`, { passId: p.id, group: `lv_${L.id}` });
       res.memNone++; });
     // ③ 남은 예약 — 수업째 넘긴 건 tchChange 가 동의 요청·통보까지 했다. 담당만 따라가는 1:1 예약은 회차별 동의 요청.
     dests.forEach(({ b, d }) => {
@@ -3468,7 +3472,7 @@
   const mArrAnswered = () => DB.arranges.filter((a) => a.memberId === DB.me.member && !a.seen && ["accepted", "declined"].includes(a.status));
   const markArrSeen = () => mArrAnswered().forEach((a) => { a.seen = true; (DB.alerts || []).forEach((x) => { if (x.negoId === a.id && x.memberId === a.memberId) x.seen = true; }); });
   // 홈 «새 소식» 한 줄 — 할 일 줄에 이미 있는 것(쉬기 확인·담당 확인·결석·대기 자리·요청 답)은 두 번 세지 않는다
-  const newsRow = (role, list) => ({ n: list.length, tier: "wait", rank: role === "m" ? 5 : 0, icon: "bell", key: "alerts", info: true, text: list.length ? (list.length > 1 ? "새 소식 · " : "") + plainT(list[0].title) + (list.length > 1 ? " 외" : "") : "", go: `#/${role}/alerts` });
+  const newsRow = (role, list) => ({ n: list.length, tier: "wait", rank: role === "m" ? 5 : 0, icon: "bell", key: "alerts", info: true, text: list.length > 1 ? "새 알림이 있어요" : list.length ? plainT(list[0].title) : "", go: `#/${role}/alerts` });
   // 완료 보고가 필요한 종료 회차 — 시각이 지났고 아직 보고 안 된 좌석이 남아 있는 회차 (U20)
   const slotNeedsReport = (s) => isOver(s) && s.status !== "canceled" && DB.bookings.some((b) => b.slotId === s.id && b.status === "booked");
   // v2.74 (센터 I4): 이 센터의 지난 수업 중 선생님 «수업 끝 보고»가 아직 없는 것
@@ -3533,7 +3537,7 @@
       add({ n: heldN, tier: "wait", rank: 5, icon: "mail", key: "held", info: true, text: "담당 선생님이 정해지면 전달될 요청이 있어요", go: "#/m/book/mine" }); // v3.00: 받을 선생님이 없는 동안은 «답을 기다린다»고 하지 않는다
       add({ n: sentP.length - heldN, tier: "wait", rank: 5, icon: "mail", key: "sent", info: true,
         text: "선생님 답을 기다리는 요청이 있어요", go: "#/m/book/mine" });
-      add(newsRow("m", myUnseenAlerts().filter((a) => !(a.needAck && OFF_KINDS.includes(a.kind)) && !(a.kind === "assign" && asgNew.has(a.passId))
+      add(newsRow("m", alertRows("m").filter((a) => !a.seen).filter((a) => !(a.needAck && OFF_KINDS.includes(a.kind)) && !(a.kind === "assign" && asgNew.has(a.passId))
         && !["noshow", "offer", "sub_ask"].includes(a.kind) && !(a.negoId && mArrAnswered().some((n) => n.id === a.negoId)))));
     } else if (role === "t") {
       tAlertsOpen().forEach((a) => add({ n: 1, tier: "wait", rank: 0, icon: "bell", key: "ta_" + a.id, html: tAlertRow(a), text: a.title, go: a.go })); // v2.84
@@ -4544,6 +4548,8 @@
     const by = {}, out = [];
     alertsOf(role).forEach((a) => { if (!a.group) { out.push([a]); return; } if (!by[a.group]) out.push(by[a.group] = []); by[a.group].push(a); });
     return out.map((g) => { if (g.length === 1) return g[0];
+      if (g[0].kind !== "class_closed") return Object.assign({}, g[0], { seen: g.every((a) => a.seen), ack: g.every((a) => a.ack), // 멤버십 여러 장의 담당이 한꺼번에 비었을 때
+        body: `${g.map((a) => `<b>${esc((pass(a.passId) || {}).name || "")}</b>`).join(" · ")}<br>센터가 새 담당 선생님을 정하면 다시 예약할 수 있어요.` });
       const when = g.map((a) => slot(a.slotId)).filter(Boolean).sort((x, y) => (x.date + x.time).localeCompare(y.date + y.time)).map((s) => `${dlabel(s.date)} ${t12(s.time)}`), c = cls(g[0].classId);
       return Object.assign({}, g[0], { slotId: null, seen: g.every((a) => a.seen), ack: g.every((a) => a.ack),
         body: `<b>${when.slice(0, 4).join(" · ")}${when.length > 4 ? ` 외 ${when.length - 4}개` : ""}</b><br>예약한 수업 ${g.length}개가 열리지 않아요 · 남은 횟수는 그대로${c && c.closedReason ? `<br>이유: ${esc(c.closedReason)}` : ""}` }); });
