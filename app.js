@@ -1,4 +1,5 @@
-/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.04 (2026-12-23 형 «이 회차 쉬기 버튼은 맨 아래로»): 수업 상세의 «이 회차 쉬기»를 화면 맨 끝으로(skipLastHtml). 동작·알림 그대로
+/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.05 (2026-12-24 형 «추천대로ㄱ»): 정원을 늘리면 앞으로의 회차마다 대기 순서대로 예약(updateClass → fillSeats → promoteWaitlist). 줄일 때는 답을 기다리는 자리도 셈. 규칙 = handoff/booking_rules_v299.md 7장
+   v3.04 (2026-12-23 형 «이 회차 쉬기 버튼은 맨 아래로»): 수업 상세의 «이 회차 쉬기»를 화면 맨 끝으로(skipLastHtml). 동작·알림 그대로
    v3.03 (2026-12-23 형 «추천대로ㄱ»): 화면 문구에서 겹화살 따옴표와 말을 잇는 긴 줄을 빼고 문장을 다듬음(기능 변화 없음). 새 문구에도 쓰지 않는다. 곧 없앨 판매·환불·일시정지 창은 그대로 둠
    v3.02 (2026-12-23 형 «모두 추천대로ㄱ» 검수 고치기 4/4 — 편의·프로필 사진): 이미 예약한 회원은 못 고름(ccTaken) · 긴 설명·거르기 칸 접기(foldNote·cbFiltersHtml)
         · 지난번과 같은 시간(arrLast) · 결석 이의 마감 이틀 전 할 일+알림(sweepNoshowDue) · 내역은 최근 쓴 멤버십 먼저(mhOrder) · 판매 칸으로 바로(landOn)
@@ -1906,7 +1907,7 @@
     const o = opts || {};
     const prevTid = c.teacherId;
     if (newTid === prevTid) return { ok: false, msg: "이미 이 수업의 담당 선생님이에요." };
-    const im = tchImpact(c, fromDate, newTid, o.cutNow);
+    const im = tchImpact(c, fromDate, newTid, o.cutNow), orphan = !clsTeacherActive(c);
     // ① 과거 고정 — 이미 override(대강)가 박힌 회차는 그대로 둔다(그 회차의 진실은 대강 선생님이다)
     let pinned = 0;
     im.past.forEach((s) => { if (!s.teacherId) { s.teacherId = prevTid; s.pinnedBy = "teacher_change"; pinned++; } });
@@ -1976,7 +1977,9 @@
     audit("teacher_change", `${esc(c.title)} 담당 교체 (${(teacher(prevTid) || {}).name || ""} → ${(teacher(newTid) || {}).name || ""}, ${fromDate}부터)`,
       { classId: c.id, from: prevTid, to: newTid, fromDate, reason, memo, pinned, movedLines: moved, adjustMade: adj,
         skippedSlots: skipped, negoMoved, negoClosed, asgMoved, notified, asked });
-    return { ok: true, pinned, moved, adj, skipped, negoMoved, negoClosed, asgMoved, notified, asked, im };
+    // v3.05: 담당이 없는 동안은 자리가 나도 대기를 올리지 않았다. 담당이 정해졌으니 새 담당이 맡는 회차부터 올린다
+    const ahead = new Set(im.future), filled = orphan && !im.private ? fillSeats(c, aheadOf(c).filter((s) => ahead.has(s))) : null;
+    return { ok: true, filled, pinned, moved, adj, skipped, negoMoved, negoClosed, asgMoved, notified, asked, im };
   }
   // 선행 결함 ④ — 퇴사·교체로 그 센터에 담당 수업이 하나도 없어진 선생님의 정책 키를 지운다.
   //   v2.99: 이 설정엔 센터 축이 없다 — 다른 센터에 아직 재직 중이면 지우지 않는다(남은 센터에서 쓰던 설정이 사라지지 않게).
@@ -2532,6 +2535,24 @@
       if (first.memberId === DB.me.member) toast("대기하던 수업에 자리가 나서 예약됐어요! 알림을 보냈어요.");
     }
   }
+  // ══ v3.05 (형 12-23): 취소 말고 자리가 생기는 길(정원 늘림 · 담당이 비어 있던 수업에 담당이 정해짐) ══
+  //   예약 규칙을 새로 만들지 않는다. 앞으로 열릴 회차마다 이른 순서로 promoteWaitlist 를 부르고, 저장 안내에 쓸 사람 수만 센다.
+  // [SERVER] 정원(담당) 변경과 대기 승격은 같은 트랜잭션. 수업·회차를 잠근 뒤 새 정원·새 예약 조건으로 판정한다. 규칙 = handoff/booking_rules_v299.md 7장
+  const aheadOf = (c) => DB.slots.filter((s) => s.classId === c.id && s.status === "scheduled" && !isPast(s)).sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  function fillSeats(c, slots) {
+    const list = slots || aheadOf(c);
+    const ws = list.flatMap((s) => waitBk(s.id).filter((b) => !b.offer));
+    bySystem(sweepOffers); // 답 기한이 막 지난 사람을 먼저 정리한다. 남겨 두면 같은 사람에게 또 물어본다
+    list.forEach((s) => promoteWaitlist(s.id));
+    const n = (f) => new Set(ws.filter(f).map((b) => b.memberId)).size;
+    return { booked: n((b) => b.status === "booked"), asked: n(offerOn), out: n((b) => b.status === "canceled"),
+      left: n((b) => b.status === "waitlisted" && !b.offer && seatHeld(b.slotId) < c.capacity) };
+  }
+  const fillMsg = (r, role) => [r.booked && `대기하던 ${r.booked}명이 예약됐어요.`,
+    r.asked && `무료 취소 시간이 지난 수업의 대기 ${r.asked}명에게는 예약할지 먼저 물어봤어요.`,
+    r.out && `${r.out}명은 쓸 수 있는 멤버십이나 남은 횟수가 없어 대기가 끝났어요.`,
+    r.left && (DB.policy.waitlistPromote === "auto" ? `대기 ${r.left}명은 담당 선생님이 정해지면 예약돼요.`
+      : role === "t" ? `대기 ${r.left}명은 센터가 직접 예약으로 올려야 해요.` : `대기 ${r.left}명은 예약 현황에서 직접 예약으로 올려 주세요.`)].filter(Boolean).join(" ");
   // ══ v2.30 C6: 회차 생성 공통 함수 — 같은 수업·같은 일시 회차가 있으면 재사용 ══
   // 일정 요청 수락·제안 수락이 각자 무조건 새 adhoc 회차를 만들어, 같은 수업·같은 시간에 회차가 복수로 생겼다
   // (1:1에선 두 번째 수락이 사실상 더블부킹). 그룹=기존 회차 합류(정원 여유 시), 1:1=거부.
@@ -2973,7 +2994,7 @@
 
   // ── 토스트 · 모달(바텀 시트) ──
   let toastTimer = null;
-  function toast(msg) {
+  function toast(msg, ms) { // ms = 여러 문장이라 읽을 시간이 더 필요한 안내
     document.querySelectorAll(".toast").forEach((el) => el.remove());
     const el = document.createElement("div");
     el.className = "toast";
@@ -2984,7 +3005,7 @@
     toastTimer = setTimeout(() => {
       el.classList.add("out");
       setTimeout(() => el.remove(), 240);
-    }, 2600);
+    }, ms || 2600);
   }
   let sheetCtl = null;
   function modal(html) {
@@ -10162,6 +10183,8 @@
       if (res.asgMoved) parts.push(`1:1 담당 ${res.asgMoved}건 함께 넘김`);
       if (res.notified) parts.push(`회원 ${res.notified}명 통보`);
       if (res.asked) parts.push(`1:1 회원 ${res.asked}명 동의 요청`);
+      if (res.filled && res.filled.booked) parts.push(`대기하던 ${res.filled.booked}명 예약`);
+      if (res.filled && res.filled.asked) parts.push(`대기 ${res.filled.asked}명에게 예약할지 물어봄`);
       toast(`담당을 ${(teacher(tcUI.newTid) || {}).name} 선생님으로 변경했어요. ${parts.join(" · ")}.`);
     },
 
@@ -12449,12 +12472,15 @@
     updateClass(id, role) {
       if (!App.teachGuard(id, role)) return;
       const c = cls(id);
+      tick(); // 화면을 오래 열어 둔 뒤 저장해도 지난 회차·답 기한은 지금 시각으로 본다
       const title = clean(document.getElementById("ec-title").value).trim() || c.title;
       let cap = c.capacity;
       if (c.kind === "group") {
         cap = parseInt(document.getElementById("ec-cap").value, 10) || c.capacity;
-        const maxSeat = Math.max(0, ...DB.slots.filter((s) => s.classId === id && s.status === "scheduled").map((s) => seatCount(s.id)));
-        if (cap < maxSeat) { toast(`정원을 ${maxSeat}명 미만으로 줄일 수 없어요 (예약 ${maxSeat}명 존재).`); return; }
+        // v3.05: 답을 기다리며 잡아 둔 자리도 찬 자리다
+        const top = DB.slots.filter((s) => s.classId === id && s.status === "scheduled").sort((a, b) => seatHeld(b.id) - seatHeld(a.id))[0];
+        const maxSeat = top ? seatHeld(top.id) : 0, asking = top ? maxSeat - seatCount(top.id) : 0;
+        if (cap < c.capacity && cap < maxSeat) { toast(`정원을 ${maxSeat}명 미만으로 줄일 수 없어요 (예약 ${maxSeat - asking}명${asking ? `, 답을 기다리는 대기 ${asking}명` : " 존재"}).`); return; }
       }
       const elig = document.querySelector("#ec-elig .on").dataset.v;
       const prodIds = [...document.querySelectorAll("#ec-prods .chip.on")].map((b) => b.dataset.v);
@@ -12466,13 +12492,16 @@
         const bad = memIds.filter((mid) => !inTScope(DB.me.teacher, mid) && !(c.memberIds || []).includes(mid));
         if (bad.length) { toast(`내가 지정할 수 있는 범위 밖 회원이에요: ${bad.map(memberName).join(", ")}. 센터에 범위 확대를 요청해 주세요.`); return; }
       }
+      const grew = cap > c.capacity;
       c.title = title; c.capacity = cap;
       c.eligibility = elig;
       c.eligibleProductIds = elig === "list" ? [] : prodIds;
       c.memberIds = elig === "pass" ? [] : memIds;
       delete pickers["ec-mems"]; // 저장된 지정 회원 기준으로 picker 재초기화
+      const more = grew ? fillMsg(fillSeats(c), role) : ""; // 정원·예약 조건·지정 회원을 모두 저장한 뒤에
       render();
-      toast("수업 정보를 수정했어요. 기존 예약은 그대로 유지돼요.");
+      if (more) toast(`정원을 ${cap}명으로 늘렸어요. ${more}`, 6000);
+      else toast("수업 정보를 수정했어요. 기존 예약은 그대로 유지돼요.");
     },
     // B1: 폐강 — 사유 필수, 예정 예약 자동취소·알림, 진행분 정산 유지
     askCloseClass(id, role) {

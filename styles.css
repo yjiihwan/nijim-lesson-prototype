@@ -1397,6 +1397,8 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 :is(.role-t, .role-m, .role-c) .val-keep { white-space: nowrap; text-align: right; }
 :is(.role-t, .role-m, .role-c) .todo-row .tr-t { white-space: normal; }
 :is(.role-t, .role-m, .role-c) .toast { width: max-content; max-width: calc(100% - 32px); border-radius: 22px; }
+/* v3.05: PC 회원·선생님 화면은 안내가 문서 맨 위에 붙어 있어, 화면을 내린 채 저장하면 안 보였다. 보이는 창에 붙인다(센터는 원래 이렇게 뜬다) */
+@media (min-width: 1024px) { :is(.role-t, .role-m) .toast { position: fixed; max-width: 398px; } }
 :is(.role-t, .role-m, .role-c) .modal .ctr-line { margin: 0 0 8px; }
 :is(.role-t, .role-m, .role-c) .sp-grid { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); } /* «오전 10:00»이 칸에 꽉 차지 않게 */
 :is(.role-t, .role-m, .role-c) .sp-chip { line-height: 1.3; }
