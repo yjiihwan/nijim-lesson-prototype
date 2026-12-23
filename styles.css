@@ -1723,3 +1723,32 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .fz-row .grow { flex: 1 1 auto; min-width: 0; }
 .fz-sub { display: block; margin-top: 2px; }
 .fz-row .seg { flex: 0 0 116px; }
+
+/* ══ v3.00 알림·급할 때 ══ */
+.hd-bell { position: relative; text-decoration: none; }
+.bell-n { position: absolute; top: 4px; right: 2px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--danger, #e5484d); color: #fff; font-size: var(--fs-tag, 12px); font-weight: var(--fw-bold, 700); font-style: normal; line-height: 18px; text-align: center; }
+.alert-list li.go { display: block; padding: 0; }
+.al-row { display: flex; align-items: flex-start; gap: 10px; padding: 12px 2px; color: inherit; text-decoration: none; }
+.al-row .chev { align-self: center; flex: none; }
+.al-row:active { background: var(--surface-sunken); }
+.alert-list li.new.go::after { right: 4px; top: 14px; }
+.al-b, .al-at { display: block; margin-top: 4px; font-size: var(--fs-sub, 14px); color: var(--text-muted); line-height: var(--lh-body, 1.45); overflow-wrap: anywhere; }
+/* 한꺼번에 맡기기 · 1:1 한 번에 보고 */
+.bs-list, .rb-list { margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.bs-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 10px 14px; border: 0; background: var(--surface, #fff); font: inherit; font-size: var(--fs-body, 16px); color: inherit; text-align: left; cursor: pointer; }
+.bs-row + .bs-row { border-top: 1px solid var(--border); }
+.bs-row.on { background: var(--surface-rose); }
+.bs-row:disabled { opacity: .55; cursor: default; }
+.bs-row .grow { min-width: 0; word-break: keep-all; }
+.bs-ck { flex: none; width: 24px; height: 24px; border: 1px solid var(--border-strong); border-radius: 8px; display: flex; align-items: center; justify-content: center; background: #fff; color: #fff; font-weight: var(--fw-bold, 700); font-size: var(--fs-sub, 14px); }
+.bs-row.on .bs-ck { background: var(--cta); border-color: var(--cta); }
+.bs-s, .rb-t { display: block; margin-top: 2px; font-size: var(--fs-sub, 14px); color: var(--text-muted); font-weight: var(--fw-text, 400); }
+.rb-list .toggle-row { padding: 10px 12px; }
+.rb-list .fp-row { min-width: 0; flex: 1 1 auto; }
+.rb-list .tl { display: block; }
+.shell .rb-seg.seg-att, .rb-seg.seg-att { width: 128px !important; flex: none; }
+.rb-g { margin-top: 12px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 12px; }
+.rb-g > p { margin: 6px 0 0; }
+.rb-n { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
+.rb-n > span { color: var(--text-muted); font-size: var(--fs-sub, 14px); white-space: nowrap; }
+.rb-w { white-space: nowrap; }
