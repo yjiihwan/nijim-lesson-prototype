@@ -1715,3 +1715,11 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
   .role-c .card-tap > .row:has(> .av) { gap: 8px; } .role-c .card-tap > .row:has(> .av) .muted { letter-spacing: -.02em; }
   .role-c .lv-mem { padding-block: 4px; } .role-c .lv-mem .sg { display: block; margin: 0; clip-path: none; } .role-c .lv-mem .sg > span { display: block; padding: 0; } .role-c .lv-mem .sg > span::before { content: none; }
 }
+
+/* v2.99 정지 창 «정지 기간 예약» — 줄마다 취소·유지 */
+.fz-list { padding: 4px 12px; margin: 0; }
+.fz-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; }
+.fz-row + .fz-row { border-top: 1px solid var(--border, #ececf0); }
+.fz-row .grow { flex: 1 1 auto; min-width: 0; }
+.fz-sub { display: block; margin-top: 2px; }
+.fz-row .seg { flex: 0 0 116px; }

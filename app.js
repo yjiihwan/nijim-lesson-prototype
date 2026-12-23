@@ -420,7 +420,7 @@
    이 로직을 클라이언트 신뢰 그대로 이식하면 그 자리가 곧 조작 취약점이 된다.
    517 passState                 632 classAuth                 643 tScope
    687 eligiblePasses            747 overlapSlots              761 memberBusyAt
-   861 bookGuard                 898 overbookOf                970 applyLedger
+   861 bookGuard                 602 passFree                  970 applyLedger
    999 calcSettleBase            1015 passSettleBase           1037 makeAdjust
    1057 smallSkip                1075 settleImpact             1090 applySettleBase
    1141 freezeStart              1158 freezeEnd                1344 sweepTeacherChange
@@ -592,9 +592,34 @@
   function passState(p, onDate) {
     if (p.status === "frozen") return "frozen";
     if (p.expiresAt && p.expiresAt < (onDate || DB.TODAY)) return "expired";
-    if (p.remaining <= 0) return "exhausted";
+    if (p.remaining <= 0 && !passNoLimit(p)) return "exhausted";
     return "active";
   }
+  // v2.99: 횟수 제한 없는 멤버십 — 남은 횟수로 막지도, 깎지도 않는다(이용 기록만 원장에 0으로 남긴다)
+  const passNoLimit = (p) => !!p && p.unlimited === true;
+  // ══ v2.99 (형 12-23 «둘다추천대로ㄱ» 운영 방식 나) 새로 예약할 수 있는 횟수 — 🔴계산은 여기 하나뿐 ══
+  //   남은 횟수 − 앞으로 잡힌 예약 − 수업은 끝났지만 아직 안 빠진 것(보고 전·확인 기다림·결석 이의 기간·차감 전 이의)
+  //   회원·선생님·센터 예약, 반복으로 열린 회차, 대기 승격, 제안 수락이 모두 bookGuard → passFree 로 온다. ⛔화면마다 따로 세지 마라.
+  //   대기(waitlisted)는 자리가 아니라 세지 않는다 — 자리가 나는 순간(승격) 같은 계산을 다시 탄다.
+  // [SERVER] POST /bookings 트랜잭션에서 pass FOR UPDATE 후 같은 식으로 재계산(동시에 두 건이 들어와도 하나만 통과).
+  const rpWillDeduct = (r) => !r.deducted && !(r.noshow && !rpPol(r, "noshowDeduct"));
+  const RP_OPEN = ["pending", "noshow_wait", "disputed"];
+  function bkHolds(b) {
+    if (b.status === "booked") { const s = slot(b.slotId); return !!s && s.status !== "canceled"; }
+    if (!["confirm_wait", "noshow_wait", "disputed"].includes(b.status)) return false;
+    const r = DB.reports.find((x) => x.bookingId === b.id && RP_OPEN.includes(x.status));
+    return r ? rpWillDeduct(r) : b.status === "confirm_wait";
+  }
+  const passHolds = (p, exceptBk) => DB.bookings.filter((b) => b.passId === p.id && b.id !== exceptBk && bkHolds(b));
+  const passHoldN = (p, exceptBk) => passHolds(p, exceptBk).length
+    + DB.reports.filter((r) => !r.bookingId && r.passId === p.id && RP_OPEN.includes(r.status) && rpWillDeduct(r)).length;
+  const passFree = (p, exceptBk) => (passNoLimit(p) ? Infinity : p.remaining - passHoldN(p, exceptBk));
+  // 끝났는데 아직 안 빠진 수업 수 — 앞으로 예약이 쓸 수 있는 횟수 = 남은 횟수 − 이 수
+  const passUnsettledN = (p) => passHoldN(p) - passHolds(p).filter((b) => b.status === "booked" && !isPast(slot(b.slotId))).length;
+  const passLeftForBks = (p) => (passNoLimit(p) ? Infinity : Math.max(0, p.remaining - passUnsettledN(p)));
+  const FULL_MSG_M = "남은 횟수를 모두 예약했어요. 센터에 문의해 주세요";
+  const fullMsg = (mid, role) => (role === "t" || role === "c"
+    ? `${esc(memberName(mid))} 회원은 남은 횟수를 모두 예약했어요. ${role === "c" ? "횟수를 추가하거나 잡힌 예약을 정리하면" : "센터가 횟수를 추가하면"} 예약할 수 있어요.` : FULL_MSG_M);
   const passUsable = (p) => passState(p) === "active";
   const passUsableOn = (p, onDate) => passState(p, onDate) === "active";
 
@@ -620,11 +645,12 @@
   // 🧮[순수] lessonGate — 이 수업을 이 멤버십으로 잡을 수 있나(담당 기준). "ok" | "none"(담당 없음) | "other"(다른 선생님 담당)
   //   기준 선생님 = 수업 담당(class.teacherId). 대강(slot.teacherId)은 «그 회차만» 다른 사람이 하는 것이라 판정에 안 쓴다 — 담당은 그대로.
   //   그룹 수업이거나 1:1 멤버십이 아니면 언제나 ok(그룹엔 담당 없음).
-  function lessonGate(c, p) {
+  //   v2.99: withTid = 이 수업을 실제로 맡을 선생님을 따로 지정(담당이 바뀌어 새 담당이 이어받은 요청에 답할 때만).
+  function lessonGate(c, p, withTid) {
     if (!c || c.kind !== "private" || !isLessonPass(p)) return "ok";
     const tid = assigneeOf(p);
     if (!tid) return "none";
-    return tid === c.teacherId ? "ok" : "other";
+    return tid === (withTid || c.teacherId) ? "ok" : "other";
   }
   // 막힌 이유 한 줄 — 회원/선생님·센터 말투가 다르다. ps = 자격은 되는데 담당 때문에 막힌 멤버십들.
   function lessonGateMsg(c, ps, mid, role) {
@@ -639,13 +665,14 @@
       : `이 멤버십의 담당은 ${esc(tn)} 선생님이에요 — 1:1 레슨은 담당 선생님 수업으로만 예약할 수 있어요.`;
   }
   // 담당 정하기·바꾸기 — 이미 잡힌 1:1 예약은 손대지 않는다(원래 선생님으로 진행). 새 예약부터 새 담당.
-  function assignSet(p, tid, opts) {
+  const assignSet = (p, tid, opts) => reqMove(() => assignSet0(p, tid, opts));
+  function assignSet0(p, tid, opts) {
     const o = opts || {};
     if (!isLessonPass(p)) return { ok: false, msg: "1:1 레슨 멤버십만 담당을 정해요." };
     const cur = assignNow(p);
     if (cur && cur.teacherId === tid) return { ok: false, msg: "이미 이 선생님이 담당이에요." };
     const t = teacher(tid);
-    if (!t || !teacherActive(t)) return { ok: false, msg: "이 센터에 재직 중인 선생님만 담당으로 정할 수 있어요." };
+    if (!t || !teacherActiveAt(t, passCenter(p))) return { ok: false, msg: "이 센터에 재직 중인 선생님만 담당으로 정할 수 있어요." };
     const at = stampOf();
     if (cur) { cur.to = at; cur.endReason = o.endReason || "changed"; cur.endBy = o.byName || "센터"; }
     const last = cur || lastClosedAsg(p); // 퇴사로 담당이 비었다가 새로 정해진 것도 회원에겐 «바뀐 것»이다
@@ -667,7 +694,8 @@
     return { ok: true, row, prev: cur };
   }
   // 담당 끝내기 — 줄을 지우지 않고 «지난 담당»으로 닫는다(다음 조각: 만료·소진·해지·퇴사가 부른다)
-  function assignEnd(p, reason, opts) {
+  const assignEnd = (p, reason, opts) => reqMove(() => assignEnd0(p, reason, opts));
+  function assignEnd0(p, reason, opts) {
     const cur = assignNow(p);
     if (!cur) return null;
     cur.to = stampOf(); cur.endReason = reason; cur.endBy = (opts || {}).byName || "자동";
@@ -688,7 +716,8 @@
     freeze: "일시정지", unfreeze: "정지 풀림", correct: "센터 정정(줄임)", terminate: "중도 해지" };
   const passOpenSt = (st) => st === "active" || st === "frozen";
   const lastClosedAsg = (p) => assignRowsOf(p.id).filter((a) => a.to).sort((x, y) => String(y.to).localeCompare(String(x.to)))[0] || null;
-  const tActiveById = (tid) => { const t = teacher(tid); return !!(t && teacherActive(t)); };
+  // v2.99: 재직 여부는 «그 수업·멤버십의 센터» 기준 — 한 센터를 그만둬도 다른 센터 수업은 그대로다. cid 를 꼭 넘긴다.
+  const tActiveById = (tid, cid) => { const t = teacher(tid); return !!(t && teacherActiveAt(t, cid)); };
   function cAlertPush(kind, title, body, go, goLabel, extra) {
     (DB.cAlerts = DB.cAlerts || []).push(Object.assign({ id: nid("ca"), centerId: DB.center.id, kind, title, body, go, goLabel, at: stampOf(), ack: false }, extra || {}));
   }
@@ -701,7 +730,7 @@
     const futs = futureBookingsOfPass(p).filter((b) => b.status === "booked");
     const out = new Map();
     if (p.expiresAt && passBasis() === "class_date") futs.filter((b) => slot(b.slotId).date > p.expiresAt).forEach((b) => out.set(b.id, "range"));
-    if (why === "count") futs.slice(Math.max(0, p.remaining)).forEach((b) => { if (!out.has(b.id)) out.set(b.id, "count"); });
+    if (why === "count") futs.slice(passLeftForBks(p)).forEach((b) => { if (!out.has(b.id)) out.set(b.id, "count"); });
     let n = 0;
     out.forEach((reason, id) => { const b = DB.bookings.find((x) => x.id === id);
       if (b.review && !b.review.done) return;
@@ -710,18 +739,95 @@
   }
   // 기간·횟수가 다시 늘면 «정리 필요» 표시 중 이제 범위 안인 것은 지운다(센터가 처리할 필요가 없어짐)
   function passReviewRefresh(p) {
-    const futs = futureBookingsOfPass(p).filter((b) => b.status === "booked");
+    const futs = futureBookingsOfPass(p).filter((b) => b.status === "booked"), left = passLeftForBks(p);
     let n = 0;
     futs.forEach((b, i) => { if (!b.review || b.review.done) return;
-      const inRange = (!p.expiresAt || passBasis() !== "class_date" || slot(b.slotId).date <= p.expiresAt) && (b.review.reason !== "count" || i < p.remaining);
+      const inRange = (!p.expiresAt || passBasis() !== "class_date" || slot(b.slotId).date <= p.expiresAt) && (b.review.reason !== "count" || i < left);
       if (inRange && passOpenSt(passState(p))) { b.review.done = "resolved"; b.review.doneAt = stampOf(); n++; } });
     return n;
   }
   // 대기 명단에서 빼기 — 쓸 수 없게 된 멤버십으로 걸어 둔 대기만(잡힌 예약은 그대로)
-  function passDropWait(p) {
-    let n = 0;
-    DB.bookings.filter((b) => b.passId === p.id && b.status === "waitlisted").forEach((b) => { b.status = "canceled"; b.cancelBy = "system"; b.cancelReason = "pass_ended"; n++; });
-    return n;
+  const passDropWait = (p) => releaseBks(DB.bookings.filter((b) => b.passId === p.id && b.status === "waitlisted"), { by: "system", reason: "pass_ended" }).length;
+  // ══ v2.99 🔴예약이 없어지는 길은 전부 여기로 온다 ══
+  //   회원 취소·센터 취소·환불·해지·정지·담당 변경·대강 거절·쉬기·그만하기·결석 무차감… 이유가 무엇이든 뒷정리는 같다:
+  //   ① 상태·이유 ② 대기 번호 지움 ③ «정리 필요» 표시 닫음 ④ 그 예약에 걸린 요청·제안·동의 요청 닫음 ⑤ 빈자리 → 대기 1번 ⑥ 빈 회차 정리
+  //   이미 시작했거나 끝난 수업의 예약은 건드리지 않는다(수업·정산 보호). o.started = 수업 시작까지 답이 없어 «안 하는 것»으로 닫는 동의 요청만.
+  //   o: { by, reason, status="canceled", started, noPromote(회차 자체가 없어질 때) } → 실제로 정리한 예약 배열
+  // [SERVER] 취소 트랜잭션 하나 — booking UPDATE + nego 닫기 + 승격(advisory lock) + 알림 아웃박스.
+  function releaseBks(list, o) {
+    const done = [], slots = new Set(), passes = new Set();
+    list.forEach((b) => {
+      if (!b || !["booked", "waitlisted"].includes(b.status)) return;
+      const s = slot(b.slotId);
+      if (b.status === "booked" && s && isPast(s) && !o.started) return;
+      b.prevStatus = b.status; b.status = o.status || "canceled";
+      if (b.status === "canceled") { b.cancelBy = o.by; b.cancelReason = o.reason; }
+      delete b.pos;
+      if (b.review && !b.review.done) { b.review.done = "canceled"; b.review.doneAt = stampOf(); }
+      negoCloseSys((n) => n.bookingId === b.id || (n.kind === "teacher_change" && n.subKind === "sub" && n.slotId === b.slotId && n.memberId === b.memberId), "booking_gone");
+      done.push(b); slots.add(b.slotId); if (b.passId) passes.add(b.passId);
+    });
+    passes.forEach((pid) => { const p = pass(pid); if (p) passReviewRefresh(p); });
+    if (!o.noPromote) slots.forEach((sid) => { const s = slot(sid); if (!s) return;
+      waitBk(sid).forEach((b, i) => (b.pos = i + 1));
+      if (!isPast(s)) promoteWaitlist(sid);
+      cleanupSlot(s); });
+    return done;
+  }
+  // 상대가 답한 게 아니라 «걸려 있던 예약·멤버십·담당이 없어져서» 닫는다 — 화면엔 이유를 그대로 적는다(NEGO_CLOSE)
+  const NEGO_CLOSE = { booking_gone: "예약이 취소돼 닫혔어요", pass_gone: "멤버십을 쓸 수 없게 돼 닫혔어요", teacher_gone: "담당 선생님이 바뀌어 닫혔어요", class_done: "수업이 끝나 닫혔어요" };
+  function negoCloseSys(pred, why) {
+    let k = 0;
+    DB.negos.filter((n) => n.status === "pending" && pred(n)).forEach((n) => { n.status = "canceled"; n.canceledBy = "system"; n.closeReason = why; n.closedAt = stampOf(); k++; });
+    return k;
+  }
+  // ══ v2.99 (형 12-23 운영 방식 마) 회원이 보낸 요청은 «지금 담당»에게 간다 ══
+  //   담당이 바뀌면 옛 선생님 목록·할 일에서 바로 빠지고 새 담당에게 간다. 담당이 없으면 정해질 때까지 보관(회원에겐 «담당 선생님 배정 중»).
+  //   저장하지 않고 그때그때 계산한다 — 담당 표와 어긋날 수 없게. 그룹 수업 요청은 지금처럼 수업 담당에게.
+  const arrPassOf = (n) => { const b = n.bookingId && DB.bookings.find((x) => x.id === n.bookingId);
+    return pass(n.passId || (b && b.passId)) || eligiblePassesRaw(cls(n.classId), n.memberId, n.date)[0] || null; };
+  function arrTo(n) {
+    const c = cls(n.classId);
+    if (!c) return null;
+    const p = isPrivateCls(c) ? arrPassOf(n) : null;
+    if (!isLessonPass(p)) return c.teacherId;
+    if (tchPendingOfClass(c.id).some((x) => x.memberId === n.memberId)) return null; // 새 담당에게 넘어갈지 회원이 아직 고르는 중
+    // 횟수를 다 써서 담당 줄이 닫힌 것은 «담당이 바뀐 것»이 아니다 — 마지막 담당에게 그대로 두고, 답할 때 «남은 횟수를 모두 예약»으로 막는다
+    const last = !assigneeOf(p) && passState(p) === "exhausted" ? assignRowsOf(p.id).slice(-1)[0] : null;
+    const tid = assigneeOf(p) || (last && last.endReason === "exhausted" ? last.teacherId : null);
+    return tid && tActiveById(tid, classCenter(c)) ? tid : null;
+  }
+  // 답이 끝난 요청은 «답한 선생님» 기록에 남는다
+  const chgTid = (b) => arrTo({ classId: slot(b.slotId).classId, bookingId: b.id, memberId: b.memberId, date: slot(b.slotId).date });
+  const reqNotMine = (a) => { if (!isPrivateCls(cls(a.classId)) || arrTo(a) === DB.me.teacher) return false;
+    closeModal(); render(); toast("담당 선생님이 바뀌어 이 요청은 이제 내가 답하지 않아요."); return true; };
+  const arrOwner = (n) => (negoState(n) === "pending" ? arrTo(n) : n.answeredBy || (cls(n.classId) || {}).teacherId || null);
+  const arrHeld = (n) => negoState(n) === "pending" && n.initiator === "member" && !arrTo(n);
+  let reqDepth = 0;
+  // 담당을 바꾸는 모든 길을 이것으로 감싼다 — 앞뒤를 비교해 받을 사람이 달라진 요청만 알린다(겹쳐 불러도 맨 바깥에서 한 번)
+  function reqMove(fn) {
+    if (reqDepth) return fn();
+    const reqs = DB.negos.filter((n) => n.initiator === "member" && ["request", "change"].includes(n.kind || "request") && negoState(n) === "pending" && isPrivateCls(cls(n.classId)));
+    const props = DB.negos.filter((n) => n.initiator === "teacher" && ["slot", "alt"].includes(n.kind) && negoState(n) === "pending" && isPrivateCls(cls(n.classId)));
+    const gateOk = (n) => eligiblePasses(cls(n.classId), n.memberId, n.date, n.teacherId).length > 0;
+    const was = new Map(reqs.map((n) => [n.id, arrTo(n)])), open = props.filter(gateOk);
+    let r;
+    reqDepth++;
+    try { r = fn(); } finally { reqDepth--; }
+    reqs.forEach((n) => {
+      if (n.status !== "pending") return;
+      const a = was.get(n.id), z = arrTo(n);
+      if (a === z) return;
+      (n.moves = n.moves || []).push({ from: a, to: z, at: stampOf() });
+      const c = cls(n.classId), what = `${esc(c.title)} · ${optsLabel(n)}`, kind = n.kind === "change" ? "시간 변경 요청" : "예약 요청";
+      if (z) {
+        tAlertPush(z, "req_moved", `${esc(memberName(n.memberId))} 회원의 ${kind}이 넘어왔어요`, `${what} 희망 · «일정 → 요청»에서 답해 주세요.`, "#/t/schedule/reqs");
+        alertPush(n.memberId, "req_moved", `보낸 요청이 ${esc(tName(z))} 선생님에게 넘어갔어요`, `<b>${what}</b> ${kind}에는 지금 담당인 <b>${esc(tName(z))} 선생님</b>이 답할 거예요.`, { negoId: n.id, teacherId: z });
+      } else alertPush(n.memberId, "req_hold", "보낸 요청을 보관하고 있어요", `<b>${what}</b> ${kind} · 담당 선생님 배정 중이에요. 담당이 정해지면 그 선생님에게 전달돼요.`, { negoId: n.id });
+    });
+    const gone = open.filter((n) => n.status === "pending" && !gateOk(n)).map((n) => n.id);
+    if (gone.length) negoCloseSys((n) => gone.includes(n.id), "teacher_gone");
+    return r;
   }
   // 담당 반응 — 상태만 보고 정한다(어느 이벤트로 왔든 같은 답). 해지 > 닫힘 > 다시 열림 > 새로 생김
   function passAsgReact(p, ev, before) {
@@ -737,10 +843,10 @@
       const prevs = mine.filter((x) => x.productId && x.productId === p.productId).sort(byNew).concat(mine.filter((x) => !(x.productId && x.productId === p.productId)).sort(byNew));
       let hit = null;
       for (const x of prevs) { const a = assignNow(x) || lastClosedAsg(x); if (a) { hit = { x, a }; break; } }
-      if (hit && tActiveById(hit.a.teacherId)) {
+      if (hit && tActiveById(hit.a.teacherId, passCenter(p))) {
         assignSet(p, hit.a.teacherId, { by: "system", byName: "자동(직전 멤버십 담당)", note: "직전 멤버십 담당 이어받기" });
         cAlertPush("asg_inherit", `${esc(memberName(p.memberId))} 회원 새 1:1 멤버십 — 담당을 이어받았어요`,
-          `«${esc(p.name)}» 담당을 직전 멤버십 담당 <b>${esc(tName(hit.a.teacherId))} 선생님</b>으로 이어 두었어요. 바꾸려면 멤버십 상세에서 «담당 바꾸기».`, `#/c/pass/${p.id}`, "멤버십 보기");
+          `«${esc(p.name)}» 담당을 직전 멤버십 담당 <b>${esc(tName(hit.a.teacherId))} 선생님</b>으로 이어 두었어요. 바꾸려면 멤버십 상세에서 «담당 바꾸기».`, `#/c/pass/${p.id}`, "멤버십 보기", { centerId: passCenter(p) });
         return "inherited";
       }
       return "none"; // 담당 없음 → cUnassigned() 가 센터 할 일 «담당을 정해 주세요»로 올린다
@@ -748,21 +854,24 @@
     if (!passOpenSt(before)) {
       // 만료·소진 뒤 다시 살아남 — 직전 담당이 «기간 끝/횟수 다 씀»으로 닫혔고 그 선생님이 재직 중일 때만 되살린다
       const last = lastClosedAsg(p);
-      if (last && ["expired", "exhausted"].includes(last.endReason) && tActiveById(last.teacherId)) {
-        const at = stampOf();
-        DB.assigns.push({ id: nid("as"), passId: p.id, memberId: p.memberId, teacherId: last.teacherId, centerId: passCenter(p), from: at, to: null, endReason: null,
-          by: "system", byName: "자동(지난 담당 되살림)", note: "멤버십 다시 이용 — 지난 담당 이어서", revivedFrom: last.id });
-        DB._asgRev = (DB._asgRev || 0) + 1;
+      if (last && ["expired", "exhausted"].includes(last.endReason) && tActiveById(last.teacherId, passCenter(p))) {
+        assignRevive(p, last, "자동(지난 담당 되살림)", "멤버십 다시 이용 — 지난 담당 이어서");
         alertPush(p.memberId, "assign", "담당 선생님이 그대로 이어져요", `<b>${esc(p.name)}</b>을 다시 쓸 수 있어요. 담당은 그대로 <b>${esc(tName(last.teacherId))} 선생님</b>이에요.`, { passId: p.id });
         audit("assign_revive", `${esc(memberName(p.memberId))} · ${esc(p.name)} 담당 되살림 — ${esc(tName(last.teacherId))}`, { passId: p.id, teacherId: last.teacherId });
         return "revived";
       }
       if (last) cAlertPush("asg_none", `${esc(memberName(p.memberId))} 회원 멤버십이 다시 열렸어요 — 담당을 정해 주세요`,
-        `«${esc(p.name)}»의 지난 담당 ${esc(tName(last.teacherId))} 선생님이 ${tActiveById(last.teacherId) ? "다른 이유로 담당이 끝나" : "퇴사해서"} 이어 붙이지 않았어요.`, "#/c/assign", "담당 정하기");
+        `«${esc(p.name)}»의 지난 담당 ${esc(tName(last.teacherId))} 선생님이 ${tActiveById(last.teacherId, passCenter(p)) ? "다른 이유로 담당이 끝나" : "퇴사해서"} 이어 붙이지 않았어요.`, "#/c/assign", "담당 정하기", { centerId: passCenter(p) });
       return "none";
     }
     return "none";
   }
+  // 닫힌 담당을 같은 선생님으로 다시 연다(지난 줄은 이력으로 남는다)
+  const assignRevive = (p, last, byName, note) => reqMove(() => {
+    DB.assigns.push({ id: nid("as"), passId: p.id, memberId: p.memberId, teacherId: last.teacherId, centerId: passCenter(p), from: stampOf(), to: null, endReason: null,
+      by: "system", byName, note, revivedFrom: last.id });
+    DB._asgRev = (DB._asgRev || 0) + 1;
+  });
   function passEvent(p, ev) {
     if (!p || !ev || !PASS_EV[ev.type]) return { ok: false, msg: "알 수 없는 상태 변화예요." };
     if (p.terminatedAt && ev.type !== "created") return { ok: false, msg: "해지된 멤버십이에요." };
@@ -785,9 +894,13 @@
         audit("pass_expire", `${esc(p.name)} 기간 끝 — 만료일 ${old ? dlabel(old) : "없음"} → ${dlabel(p.expiresAt)}`, { passId: p.id, from: old });
         break; }
       case "exhaust": {
+        if (passNoLimit(p)) return { ok: false, msg: "횟수 제한이 없는 멤버십이에요." };
         if (p.remaining <= 0) return { ok: false, msg: "이미 남은 횟수가 없어요." };
         applyLedger(p, -p.remaining, "count_used_up", "남은 횟수를 다 씀"); break; }
-      case "freeze": { const res = freezeStart(p, ev.to, "other", "상태 변화"); if (!res.ok) return res; break; }
+      case "freeze": { const res = freezeStart(p, ev.to, "other", "상태 변화"); if (!res.ok) return res;
+        const fb = freezeBks(p, ev.to, ev.keep); r.canceled = fb.out.length; r.dropWait = fb.waits.length;
+        if (fb.txt) alertPush(p.memberId, "freeze", "멤버십이 일시정지됐어요", `<b>${esc(p.name)}</b> 멤버십이 ${dlabel(ev.to)}까지 일시정지됐어요.${fb.txt}`, { passId: p.id });
+        break; }
       case "unfreeze": { const res = freezeEnd(p); if (!res.ok) return res; break; }
       case "correct": {
         const cut = Math.floor(Number(ev.cut) || 0);
@@ -805,8 +918,9 @@
         if (isFrozen(p)) freezeEnd(p);
         const futs = futureBookingsOfPass(p);
         const tids = new Set();
-        futs.forEach((b) => { tids.add(slotTeacher(slot(b.slotId))); b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "pass_terminated"; });
-        r.canceled = futs.length;
+        futs.forEach((b) => tids.add(slotTeacher(slot(b.slotId))));
+        r.canceled = releaseBks(futs, { by: "center", reason: ev.viaRefund ? "refund" : "pass_terminated" }).length;
+        negoCloseSys((n) => n.passId === p.id, "pass_gone");
         if (p.remaining > 0) applyLedger(p, -p.remaining, "terminate", "중도 해지 — 멤버십 없어짐");
         p.terminatedAt = stampOf();
         const asgT = assigneeOf(p); if (asgT) tids.add(asgT);
@@ -823,6 +937,8 @@
       r.dropWait = passDropWait(p);
       // 수업일 기준 센터: 만료일 뒤 잡힌 예약은 원래 생길 수 없다 — 정정·시연으로 생겼으면 자동 취소 말고 정리 필요로
       if (r.after === "expired") r.review += passReviewMark(p, "range");
+      // v2.99: 센터가 횟수를 줄여 0회가 됐는데 잡힌 예약이 남았으면 — 저절로 취소하지 않고 «정리 필요»
+      if (r.after === "exhausted") r.review += passReviewMark(p, "count");
     }
     DB._asgRev = (DB._asgRev || 0) + 1;
     return r;
@@ -935,6 +1051,8 @@
   const tCtrTag = (cid) => (cid && tCtrOn(cid) ? `<span class="ctr-tag full">${esc(centerNameOf(cid))}</span>` : "");
   const tCtrLine = (cid) => { const t = tCtrTag(cid); return t ? `<div class="ctr-line">${t}</div>` : ""; };
   const tCtrTxt = (cid) => (cid && tCtrOn(cid) ? `${esc(centerNameOf(cid))} · ` : "");
+  // v2.99: 센터 화면(수강 확인·정산·자동 확인 비율)은 우리 센터 기록만 — 두 센터에서 일하는 선생님 기록이 섞이던 문제
+  const rpHere = (r) => (rpCenter(r) || DB.center.id) === DB.center.id;
   const rpCenter = (r) => (r.slotId && slot(r.slotId) ? slotCenter(slot(r.slotId)) : r.passId && pass(r.passId) ? passCenter(pass(r.passId)) : null);
 
   // ── 수업 개설·관리 권한 (02 P2-2) — 센터가 지정한 선생님만 ──
@@ -1004,10 +1122,11 @@
   //          ③ 유효 기준일은 policy.passValidBasis 가 정한다(class_date 기본 / booking_date)
   // v2.83 (D안): 1:1 수업은 «담당이 이 수업 선생님인 1:1 멤버십»만 후보 — 화면·예약·수락·대기 승격이 전부 여기를 지난다.
   //   담당 때문에 빠진 권을 알고 싶으면 eligiblePassesRaw(막힌 이유 문구용).
-  function eligiblePasses(c, mid, onDate) {
-    return eligiblePassesRaw(c, mid, onDate).filter((p) => lessonGate(c, p) === "ok");
+  function eligiblePasses(c, mid, onDate, withTid) {
+    return eligiblePassesRaw(c, mid, onDate).filter((p) => lessonGate(c, p, withTid) === "ok");
   }
-  function eligiblePassesRaw(c, mid, onDate) {
+  // spent=true 면 «횟수를 다 쓴 것»만 — 막힌 이유를 «멤버십 없음»이 아니라 «남은 횟수를 모두»로 말하기 위한 것(예약 자격이 아니다)
+  function eligiblePassesRaw(c, mid, onDate, spent) {
     // v2.59: «수업일 기준»이면 그 수업 날짜에 살아 있는 멤버십만 후보 — 만료 임박 권은 자연히 빠지고 다음 권이 기본이 된다
     const ref = validRefDate(onDate);
     // v2.67 QA② C-7 🔴: 형 확정 ① «수업의 센터 = 고른 멤버십의 센터». v2.61 의 2중 방어가 «수업 만들기»
@@ -1015,7 +1134,7 @@
     // ⛔이 필터를 빼지 마라. 센터 미기재 옛 멤버십은 passCenter() 폴백으로 운영 센터에 들어오므로 기존 예약엔 영향이 없다.
     const cc = classCenter(c);
     // v2.72 ⑥: 공유 멤버십의 동반자(companions)도 그 수업권을 후보로 받는다 — 차감은 수업권(구매자 귀속)에서, 실사용자는 booking.memberId/usedBy 로 남는다.
-    const mine = passesOf(mid).concat(sharedPassesFor(mid)).filter((p) => passUsableOn(p, ref) && passCenter(p) === cc);
+    const mine = passesOf(mid).concat(sharedPassesFor(mid)).filter((p) => (spent ? passState(p, ref) === "exhausted" : passUsableOn(p, ref)) && passCenter(p) === cc);
     const byProduct = byExpiry(mine.filter((p) => (c.eligibleProductIds || []).includes(p.productId)));
     const byKind = byExpiry(mine.filter((p) => p.kind === c.kind && !byProduct.includes(p)));
     const listed = (c.memberIds || []).includes(mid);
@@ -1136,8 +1255,9 @@
   const slotOverlapsOpen = (s) => slotOverlaps(s).filter((o) => !ovIgnored(s, o));
   // v2.67 QA②: 대강으로 내가 진행하는 회차의 겹침이 «내» 겹침 목록에 안 떴다(센터 화면엔 떴다 — 실측).
   // ⛔cls().teacherId(수업 담당)로 되돌리지 마라. 기준은 slotTeacher(실제 진행자) 하나다(v2.66 지뢰 ①과 같은 규칙).
+  // v2.99: 센터 할 일은 «우리 센터 회차»에서 시작한 겹침만. 상대 회차는 다른 센터여도 센다(선생님 몸은 하나 — overlapSlots 그대로).
   const ovScope = (role) => DB.slots.filter((s) => s.status === "scheduled" && !isPast(s)
-    && (role !== "t" || slotTeacher(s) === DB.me.teacher));
+    && (role === "t" ? slotTeacher(s) === DB.me.teacher : slotCenter(s) === DB.center.id));
   const ovOpenSlots = (role) => ovScope(role).filter((s) => slotOverlapsOpen(s).length);
   // 목록·무시 단위 = «겹침 쌍». 같은 쌍이 두 번 나오지 않게 id 정렬 키로 접는다.
   function ovPairs(role, all) {
@@ -1201,22 +1321,29 @@
     if (o.role !== "t" && o.role !== "c" && !myCenterClass(c))
       return { ok: false, msg: `«${esc(centerNameOf(classCenter(c)))}» 수업이에요. 회원님이 등록한 센터의 수업만 예약할 수 있어요.` };
     // v2.65 ②: 담당 선생님이 퇴사한 수업은 예약을 받지 않는다 — 센터가 담당을 정하면 바로 다시 열린다.
-    if (!clsTeacherActive(c)) return { ok: false, msg: "이 수업은 담당 선생님이 정해질 때까지 예약을 받지 않아요. 센터에 문의해 주세요." };
+    // v2.99 o.teacherId = 담당이 바뀌어 요청을 이어받은 새 담당이 답하는 경우(그 선생님이 이 센터에 재직 중이어야 한다)
+    if (o.teacherId ? !tActiveById(o.teacherId, classCenter(c)) : !clsTeacherActive(c)) return { ok: false, msg: "이 수업은 담당 선생님이 정해질 때까지 예약을 받지 않아요. 센터에 문의해 주세요." };
     if (c.eligibility === "list" && !(c.memberIds || []).includes(mid))
       return { ok: false, msg: o.role === "t" || o.role === "c" ? LIST_ONLY_MSG_T : LIST_ONLY_MSG_M };
     // v2.61 A안: 회원이 «어느 멤버십으로» 들어오는지 이미 골랐으면 그 권을 쓴다 — 자동 선택이 조용히 덮어쓰지 않게.
     // 고른 권이 이 수업 자격에 안 맞으면 다른 권으로 몰래 대체하지 않고 그 사실을 말한다.
     if (o.passId) {
       const chosen = pass(o.passId);
-      if (!chosen || chosen.memberId !== mid) return { ok: false, msg: "고른 멤버십을 찾을 수 없어요. 목록에서 다시 골라 주세요." };
-      if (!eligiblePasses(c, mid, o.date).some((x) => x.id === chosen.id)) {
+      if (!chosen || (chosen.memberId !== mid && !isCompanionUse(chosen, mid))) return { ok: false, msg: "고른 멤버십을 찾을 수 없어요. 목록에서 다시 골라 주세요." };
+      if (!eligiblePasses(c, mid, o.date, o.teacherId).some((x) => x.id === chosen.id)) {
+        if (eligiblePassesRaw(c, mid, o.date, true).some((x) => x.id === chosen.id)) return { ok: false, spent: true, msg: fullMsg(mid, o.role) };
         if (eligiblePassesRaw(c, mid, o.date).some((x) => x.id === chosen.id))
-          return { ok: false, gate: lessonGate(c, chosen), msg: lessonGateMsg(c, [chosen], mid, o.role) };
+          return { ok: false, gate: lessonGate(c, chosen, o.teacherId), msg: lessonGateMsg(c, [chosen], mid, o.role) };
+        if (passCenter(chosen) === classCenter(c) && passUsable(chosen) && !passUsableOn(chosen, validRefDate(o.date)))
+          return { ok: false, lapsed: true, msg: lapsedMsg(chosen, o.date) };
         return { ok: false, msg: `«${esc(chosen.name)}»(으)로는 이 수업을 들을 수 없어요 — 다른 멤버십 줄을 골라 주세요.` };
       }
-      return { ok: true, pass: chosen, over: overbookOf(chosen) };
+      if (passFree(chosen) <= 0) return { ok: false, full: true, msg: fullMsg(mid, o.role) };
+      return { ok: true, pass: chosen };
     }
-    const p = eligiblePass(c, mid, o.date);
+    const fits = eligiblePasses(c, mid, o.date, o.teacherId);
+    const p = fits.find((x) => passFree(x) > 0);
+    if (!p && fits.length) return { ok: false, full: true, msg: fullMsg(mid, o.role) };
     if (!p) {
       // v2.83: 자격은 되는데 담당 때문에 막힌 경우를 먼저 말한다(«멤버십 없음»으로 뭉개지 않게)
       const blocked = eligiblePassesRaw(c, mid, o.date);
@@ -1224,19 +1351,18 @@
       // v2.59: «수업일 기준»에서만 생기는 거절 — 오늘은 쓸 수 있는데 그 수업 날짜엔 만료된 경우를 따로 말한다
       if (passBasis() === "class_date" && o.date && o.date > DB.TODAY && eligiblePasses(c, mid, DB.TODAY).length)
         return { ok: false, lapsed: true, msg: `${dlabel(o.date)} 수업 전에 멤버십 유효기간이 끝나요. 이 센터는 멤버십을 «수업일 기준»으로 확인해서 만료 뒤 날짜는 예약할 수 없어요 — 멤버십을 연장하거나 새로 구매하면 예약할 수 있어요.` };
+      if (eligiblePassesRaw(c, mid, o.date, true).length) return { ok: false, spent: true, msg: fullMsg(mid, o.role) };
       return { ok: false, msg: PASS_NONE_MSG };
     }
-    return { ok: true, pass: p, over: overbookOf(p) };
+    return { ok: true, pass: p };
   }
-  // v2.67 QA② B-8: 후차감 구조라 잔여 2회로 5건을 잡아도 아무 말이 없었고, 수업 당일에야 차감이 막혔다.
-  // ⛔차단하지 마라 — «예약 가능 상한»은 정책 결정이라 형 판단 대기다. 여기서는 그 사실을 미리 말하기만 한다.
-  // [SERVER] 잔여 초과 예약 경고. 프론트 계산은 표시용 — 서버 권위. 차단 여부는 정책 키(overbookPolicy)로 서버 판정 — 📌형 미결.
-  function overbookOf(p) {
-    if (!p) return null;
-    const ahead = futureBookingsOfPass(p).length;
-    return ahead >= p.remaining ? { ahead, remaining: p.remaining } : null;
+  const lapsedMsg = (p, d) => `«${esc(p.name)}»은 ${dlabel(p.expiresAt)}까지 쓸 수 있어요. ${dlabel(d)}은 그 뒤라 고를 수 없어요.`;
+  // v2.99: 이미 잡힌 예약의 «시간만» 옮길 때 — 새 예약이 아니라 횟수는 다시 보지 않는다. 멤버십 기간만 본다. 막히면 이유 문장, 괜찮으면 null
+  function moveBlock(b, date) {
+    const p = b && b.passId && pass(b.passId);
+    if (!p || passBasis() !== "class_date" || !p.expiresAt || date <= p.expiresAt) return null;
+    return lapsedMsg(p, date);
   }
-  const overbookMsg = (o) => (o ? `이미 잡아 둔 예약이 <b>${o.ahead}건</b>인데 남은 횟수는 <b>${o.remaining}회</b>예요 — 수업 당일 차감이 막힐 수 있어요.` : "");
   // v2.77 (센터 I21): «회원 지정»이 한 카드 안에서 두 뜻(바로 예약 / 신청 자격)이던 것 — 자격 세 칸은 결과 말로, 칸마다 설명 한 줄
   function eligLabel(c) {
     if (c.eligibility === "list") return `내가 고른 회원만 (${(c.memberIds || []).length}명)`;
@@ -1259,9 +1385,9 @@
   const passCtxDate = (key) => (key.slice(0, 2) === "s:" ? (slot(key.slice(2)) || {}).date || null : null); // v2.59: 회차 예약은 그 회차 날짜가 유효 기준일
   function chosenPass(key, list) {
     const pid = bookPass[key] || (mPassSel && list.some((p) => p.id === mPassSel) ? mPassSel : null); // v2.76: 입구에서 고른 멤버십이 기본
-    return (pid && list.find((p) => p.id === pid)) || list[0] || null;
+    return (pid && list.find((p) => p.id === pid)) || list.find((p) => passFree(p) > 0) || list[0] || null; // v2.99: 새로 예약할 횟수가 남은 것부터
   }
-  const passLine = (p) => `잔여 ${p.remaining}회 · ${p.expiresAt ? `${dlabel(p.expiresAt)}까지` : "기간 제한 없음"}`;
+  const passLine = (p) => `${passNoLimit(p) ? "횟수 제한 없음" : `잔여 ${p.remaining}회`} · ${p.expiresAt ? `${dlabel(p.expiresAt)}까지` : "기간 제한 없음"}`;
   // v2.29 §B3 (U18 · §D-3 B안): 상품명이 수업 범위를 배반할 수 있어(«필라테스 그룹 10회»로 크로스핏 예약)
   // 이 수업권으로 실제 들을 수 있는 범위를 한 줄로 적는다. 기존 상품명은 바꾸지 않는다 — 회원이 구매 시점에 본 이름이라서.
   function passScopeLabel(p) {
@@ -1327,7 +1453,8 @@
   // v2.77 회원 I11: 수업 때문에 생긴 줄엔 예약·회차를 같이 남긴다 — 이용 내역에서 그 수업으로 바로 간다
   function applyLedger(p, delta, reason, detail, link) {
     if (!p) return { ok: false, msg: "연결된 멤버십이 없어요. 센터에서 멤버십 연결 후 처리할 수 있어요." };
-    if (delta < 0 && p.remaining + delta < 0) return { ok: false, msg: "잔여 횟수가 0회라 차감할 수 없어요. 센터에서 멤버십 연장·추가 결제 후 처리하는 예외 절차로 넘어가요." };
+    if (passNoLimit(p)) { DB.ledger.push(Object.assign({ passId: p.id, delta: 0, reason, detail, at: stampOf() }, link && link.slotId ? { slotId: link.slotId, bookingId: link.bookingId || null } : {})); return { ok: true }; }
+    if (delta < 0 && p.remaining + delta < 0) return { ok: false, short: true, msg: "잔여 횟수가 0회라 차감할 수 없어요. 센터에서 멤버십 연장·추가 결제 후 처리하는 예외 절차로 넘어가요." };
     p.remaining += delta;
     DB.ledger.push(Object.assign({ passId: p.id, delta, reason, detail, at: stampOf() }, link && link.slotId ? { slotId: link.slotId, bookingId: link.bookingId || null } : {}));
     return { ok: true };
@@ -1529,6 +1656,23 @@
     freezeAssertNoSettle(p, before, "freeze_end");
     return { ok: true, days: used, oldExpiresAt: oldExp, newExpiresAt: p.expiresAt };
   }
+  // ══ v2.99 (형 12-23 운영 방식 다) 정지 기간에 잡혀 있던 예약 — 센터가 하나씩 취소·유지를 고른다(기본 취소) ══
+  const freezeBkList = (p, to) => futureBookingsOfPass(p).filter((b) => b.status === "booked" && slot(b.slotId).date <= to);
+  function freezeBks(p, to, keep) {
+    const list = freezeBkList(p, to), keeps = list.filter((b) => (keep || []).includes(b.id));
+    const waits = futureBookingsOfPass(p).filter((b) => b.status === "waitlisted" && slot(b.slotId).date <= to);
+    const out = releaseBks(list.filter((b) => !keeps.includes(b)), { by: "center", reason: "freeze" });
+    releaseBks(waits, { by: "center", reason: "freeze" });
+    const f = openFreeze(p); if (f) { f.canceled = out.map((b) => b.id); f.kept = keeps.map((b) => b.id); }
+    const line = (b) => { const s = slot(b.slotId); return `${dlabel(s.date)} ${t12(s.time)} ${esc(clsTitle(s.classId))}`; };
+    [...new Set([...out, ...keeps].map((b) => slotTeacher(slot(b.slotId))))].forEach((tid) => {
+      const mineO = out.filter((b) => slotTeacher(slot(b.slotId)) === tid), mineK = keeps.filter((b) => slotTeacher(slot(b.slotId)) === tid);
+      tAlertPush(tid, "pass_frozen", `${esc(memberName(p.memberId))} 회원 멤버십이 일시정지됐어요`,
+        [mineO.length ? `취소된 수업 ${mineO.length}건: ${mineO.map(line).join(", ")}` : "", mineK.length ? `그대로 하는 수업 ${mineK.length}건: ${mineK.map(line).join(", ")}` : ""].filter(Boolean).join(" · "));
+    });
+    return { out, keeps, waits, txt: `${out.length ? ` 정지 기간 예약 ${out.length}건은 취소됐어요(횟수 그대로): ${out.map(line).join(", ")}.` : ""}${keeps.length ? ` 예약 ${keeps.length}건은 그대로 진행해요: ${keeps.map(line).join(", ")}.` : ""}${waits.length ? ` 대기 ${waits.length}건은 빠졌어요.` : ""}` };
+  }
+  const bkFrozenKeep = (b) => { const p = b.status === "booked" && pass(b.passId); const f = p && isFrozen(p) && openFreeze(p); return !!(f && (f.kept || []).includes(b.id)); };
   // ⭐ «정산 영향 0»을 코드로 보증한다 (형 지시 09-20). 정지가 원장·정산 라인을 건드리면 콘솔에 즉시 터진다.
   const settleSnapshot = (p) => ({
     remaining: p.remaining,
@@ -1540,6 +1684,17 @@
     const bad = ["remaining", "ledger", "lines"].filter((k) => now[k] !== before[k]);
     if (bad.length) console.error(`[v2.65 freeze] 일시정지가 정산을 건드렸다 (${where}) — ${bad.join(",")}`, before, now);
     return !bad.length;
+  }
+  let fzUI = null; // { pid, to, keep:{bookingId:true} } — 정지 창에서 고르는 중인 예약
+  function fzBksHtml() {
+    const p = fzUI && pass(fzUI.pid); if (!p) return "";
+    const list = freezeBkList(p, fzUI.to), wn = futureBookingsOfPass(p).filter((b) => b.status === "waitlisted" && slot(b.slotId).date <= fzUI.to).length;
+    if (!list.length && !wn) return `<div class="field"><label>정지 기간 예약</label><div class="hint">${dlabel(fzUI.to)}까지 잡힌 예약이 없어요.</div></div>`;
+    return `<div class="field"><label>정지 기간 예약 ${list.length}건</label>
+      ${list.length ? `<div class="card flat fz-list">${list.map((b) => { const s = slot(b.slotId), k = !!fzUI.keep[b.id];
+        return `<div class="fz-row"><span class="grow"><b>${dlabel(s.date)} ${t12(s.time)}</b><span class="muted small fz-sub">${esc(clsTitle(s.classId))} · ${slotTeacherName(s)} 선생님</span></span>
+          <span class="seg seg-sm" role="radiogroup" aria-label="${dlabel(s.date)} 예약"><button type="button" role="radio" aria-checked="${!k}" class="${k ? "" : "on"}" onclick="App.fzKeep('${b.id}',0,this)">취소</button><button type="button" role="radio" aria-checked="${k}" class="${k ? "on" : ""}" onclick="App.fzKeep('${b.id}',1,this)">유지</button></span></div>`; }).join("")}</div>` : ""}
+      <div class="hint">취소하면 횟수는 그대로고 회원·선생님에게 알림이 가요.${wn ? ` 대기 ${wn}건은 빠져요.` : ""}</div></div>`;
   }
   const FREEZE_REASON = { health: "부상·건강", travel: "출장·여행", pregnancy: "임신·출산", relocation: "이사 준비", other: "기타" };
 
@@ -1563,28 +1718,35 @@
     // 사후 입력(정산 라인 생성 후 대강 지정) — 설계서① 3장 ⑦
     //   미전송: 라인 teacherId 교체 / 전송 완료: 원본 불변 + 조정 라인 2줄(전임 −N / 대강 +N)
     //   🔴귀속 변경은 소액 생략 «제외»다 — 금액이 아니라 사람 문제라 작아도 반드시 두 줄 다 만든다.
-    const ls = DB.slines.filter((l) => l.slotId === s.id && isLesson(l) && l.status !== "removed");
-    let moved = 0, adj = 0;
-    ls.forEach((l) => {
-      if (!l.pushed) { l.teacherId = newTid; moved++; return; }
-      makeAdjust(l.teacherId, -l.unitPrice, "sub_teacher", l, { memo: `대강으로 귀속 이동 → ${(teacher(newTid) || {}).name || ""}` });
-      makeAdjust(newTid, l.unitPrice, "sub_teacher", l, { memo: `대강 진행분 귀속 (원 담당 ${(teacher(l.teacherId) || {}).name || ""})` });
-      adj += 2;
-    });
+    const { moved, adj } = slotSettleTo(s, newTid, "sub_teacher", "대강");
     audit("sub_assign", `${dlabel(s.date)} ${t12(s.time)} ${esc(c.title)} 대강 지정 — ${(teacher(prev) || {}).name || ""} → ${(teacher(newTid) || {}).name || ""}`,
       { slotId: s.id, classId: c.id, from: prev, to: newTid, reason, movedLines: moved, adjustMade: adj });
     return { ok: true, moved, adj };
+  }
+  // v2.99: 이 회차의 정산을 «실제로 진행한 선생님» 몫으로 맞춘다 — 대강 지정·바꾸기·해제가 모두 같은 계산.
+  //   안 보낸 줄 = 이름만 바꿈 / 샐리로 보낸 줄 = 원본 그대로 두고 지금까지의 조정까지 더해 모자란 만큼만 조정 줄을 얹는다(해제하면 합계 0원으로 돌아온다)
+  function slotSettleTo(s, tid, reason, word) {
+    let moved = 0, adj = 0;
+    DB.slines.filter((l) => l.slotId === s.id && isLesson(l) && l.status !== "removed").forEach((l) => {
+      const prev = DB.slines.filter((x) => isAdjust(x) && x.origLineId === l.id && ADJ_NO_SKIP.includes(x.reason) && x.status !== "removed");
+      if (!l.pushed && !prev.length) { if (l.teacherId !== tid) { l.teacherId = tid; moved++; } return; }
+      const net = {}; net[l.teacherId] = l.unitPrice; net[tid] = net[tid] || 0;
+      prev.forEach((x) => { net[x.teacherId] = (net[x.teacherId] || 0) + x.amount; });
+      Object.keys(net).forEach((t) => { const d = (t === tid ? l.unitPrice : 0) - net[t];
+        if (d) { makeAdjust(t, d, reason, l, { memo: d < 0 ? `${word} 귀속 이동 → ${(teacher(tid) || {}).name || ""}` : `${word} 귀속 (원 라인 ${(teacher(l.teacherId) || {}).name || ""})` }); adj++; } });
+    });
+    DB.reports.filter((r) => r.slotId === s.id && r.noshow && r.teacherId && !r.rewardPushed).forEach((r) => { r.teacherId = tid; }); // 결석 보상도 진행한 사람 몫
+    return { moved, adj };
   }
   function subClear(s) {
     const c = cls(s.classId);
     const prev = slotTeacher(s);
     delete s.teacherId; delete s.subReason; delete s.subMemo; delete s.subAt; delete s.subFrom;
     const back = slotTeacher(s);
-    const ls = DB.slines.filter((l) => l.slotId === s.id && isLesson(l) && l.status !== "removed" && !l.pushed);
-    ls.forEach((l) => { l.teacherId = back; });
+    const { moved, adj } = slotSettleTo(s, back, "sub_teacher", "대강 해제");
     audit("sub_clear", `${dlabel(s.date)} ${t12(s.time)} ${(c || {}).title || ""} 대강 해제 — ${(teacher(prev) || {}).name || ""} → ${(teacher(back) || {}).name || ""}`,
-      { slotId: s.id, from: prev, to: back, movedLines: ls.length });
-    return { ok: true, moved: ls.length };
+      { slotId: s.id, from: prev, to: back, movedLines: moved, adjustMade: adj });
+    return { ok: true, moved, adj };
   }
 
   // ── ⭐ 담당 교체 — 교체일 D 기준으로 과거를 «못 박고» 넘긴다 (설계서② 4-3) ──
@@ -1596,12 +1758,15 @@
   function tchImpact(c, fromDate, newTid, cutNow) {
     const all = clsSlots(c.id).filter((s) => s.status !== "canceled");
     // v2.84 cutNow(즉시 퇴사): 오늘 이미 시작한 회차도 «지난 회차» — 그 수업·정산은 원래 선생님 몫으로 못 박는다
-    const before = (s) => s.date < fromDate || (cutNow && s.date === fromDate && isPast(s));
+    // v2.99: «오늘부터» 바꿀 때도 같다 — 오늘 이미 시작한 수업은 원래 선생님이 했다
+    const before = (s) => s.date < fromDate || ((cutNow || fromDate === DB.TODAY) && s.date === fromDate && isPast(s));
     const past = all.filter(before);
     const future = all.filter((s) => !before(s));
     // 신임 강사 일정 겹침 — 교체 전 미래 회차 전건 사전 검사 (설계서② 4-4 #1)
-    const clash = future.map((s) => ({ s, hits: overlapSlots(newTid, s.date, s.time, c.duration, [s.id]) })).filter((x) => x.hits.length);
-    const bks = future.reduce((a, s) => a.concat(DB.bookings.filter((b) => b.slotId === s.id && ["booked", "waitlisted", "confirm_wait"].includes(b.status))), []);
+    // v2.99: 과거 날짜로 잡은 «사후 교체»라도 끝난 수업은 겹침·취소·동의 대상이 아니다 — 정산 주인만 바뀐다
+    const ahead = future.filter((s) => !isPast(s));
+    const clash = ahead.map((s) => ({ s, hits: overlapSlots(newTid, s.date, s.time, c.duration, [s.id]) })).filter((x) => x.hits.length);
+    const bks = ahead.reduce((a, s) => a.concat(DB.bookings.filter((b) => b.slotId === s.id && ["booked", "waitlisted"].includes(b.status))), []);
     const members = [...new Set(bks.map((b) => b.memberId))];
     const pend = negoPendingOfClass(c.id).filter((n) => n.kind !== "teacher_change");
     const pendGroup = pend.filter((n) => !isPrivateCls(c));
@@ -1610,9 +1775,19 @@
       && !["resolved", "confirmed", "auto", "noshow_final", "noshow_no_deduct"].includes(r.status));
     const newT = teacher(newTid) || {};
     return { all, past, future, clash, bks, members, pend, pendGroup, pend11, reports,
-      authNeeded: !classAuth(newT).ok, private: isPrivateCls(c) };
+      asgs: tchAsgs(c, c.teacherId), authNeeded: !classAuth(newT).ok, private: isPrivateCls(c) };
   }
-  function tchChange(c, newTid, fromDate, reason, memo, opts) {
+  // v2.99: 이 1:1 수업을 넘기면 담당도 함께 넘어갈 멤버십 — 옛 담당이 맡고 있고, 이 센터에 그 멤버십을 쓸 다른 1:1 수업이 옛 담당에게 없는 것
+  const clsTakes = (c, p) => passCenter(p) === classCenter(c) && ((c.eligibleProductIds || []).includes(p.productId) || (c.eligibility !== "pass" && (c.memberIds || []).includes(p.memberId)))
+    && (c.eligibility !== "list" || (c.memberIds || []).includes(p.memberId));
+  function tchAsgs(c, tid) {
+    if (!isPrivateCls(c)) return [];
+    const others = DB.classes.filter((x) => x.id !== c.id && x.status !== "closed" && isPrivateCls(x) && x.teacherId === tid && classCenter(x) === classCenter(c));
+    return (DB.assigns || []).filter((a) => a.teacherId === tid && !a.to).map((a) => pass(a.passId))
+      .filter((p) => p && passOpenSt(passState(p)) && clsTakes(c, p) && !others.some((x) => clsTakes(x, p)));
+  }
+  const tchChange = (c, newTid, fromDate, reason, memo, opts) => reqMove(() => tchChange0(c, newTid, fromDate, reason, memo, opts));
+  function tchChange0(c, newTid, fromDate, reason, memo, opts) {
     const o = opts || {};
     const prevTid = c.teacherId;
     if (newTid === prevTid) return { ok: false, msg: "이미 이 수업의 담당 선생님이에요." };
@@ -1640,21 +1815,22 @@
     let skipped = 0;
     if (o.clashMode === "skip") im.clash.forEach(({ s }) => {
       s.status = "canceled"; s.cancelReason = "teacher_change_overlap";
-      DB.bookings.filter((b) => b.slotId === s.id && ["booked", "waitlisted", "confirm_wait"].includes(b.status))
-        .forEach((b) => { b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "center_cancel"; });
+      releaseBks(DB.bookings.filter((b) => b.slotId === s.id), { by: "center", reason: "center_cancel", noPromote: true })
+        .forEach((b) => alertPush(b.memberId, "center_cancel", "수업이 취소됐어요", `<b>${dlabel(s.date)} ${t12(s.time)} ${esc(c.title)}</b>은 담당 선생님이 바뀌면서 취소됐어요. 차감은 없어요.`, { slotId: s.id }));
       skipped++;
     });
-    // 대기 중 일정 협상 — 그룹은 신임에게 이관 / 1:1은 자동 거절(사람을 보고 신청한 것이라 넘기지 않는다)
-    let negoMoved = 0, negoDeclined = 0;
+    // 대기 중 일정 협상 — v2.99 (형 12-23 운영 방식 마): 회원이 보낸 요청은 거절하지 않고 새 담당에게 넘긴다(arrTo 가 계산, reqMove 가 알림).
+    //   1:1 은 회원이 새 담당에 동의하거나 담당이 정해질 때까지 보관. 옛 선생님이 보낸 1:1 제안은 그 사람 시간이라 닫는다.
+    let negoMoved = 0, negoClosed = 0;
     im.pend.forEach((n) => {
-      if (im.private) { n.status = "declined"; n.declineReason = `담당 선생님 변경(${TCH_REASON[reason] || reason}) — 새 담당 선생님에게 다시 신청해 주세요`; negoDeclined++; }
-      else { n.teacherId = newTid; negoMoved++; }
+      if (im.private && n.initiator === "teacher") { negoCloseSys((x) => x.id === n.id, "teacher_gone"); negoClosed++; }
+      else { if (!im.private) n.teacherId = newTid; negoMoved++; }
     });
     // 미처리 보고 — 라이브 파생이라 교체 시점에 전임자로 박아 고정. 전임자가 퇴사했으면 센터로 이관.
-    const prevLeft = !teacherActive(teacher(prevTid) || {});
+    const prevLeft = !tActiveById(prevTid, classCenter(c));
     im.reports.forEach((r) => { if (!r.teacherId) r.teacherId = prevLeft ? null : prevTid; if (prevLeft) r.toCenter = true; });
     // teacherScope 고아 키 정리 (선행 결함 ④) — 전임자가 이 센터에 남은 수업이 없을 때만 지운다
-    tchScopeGc(prevTid);
+    tchScopeGc(prevTid, classCenter(c));
     // 개설 권한 — 신임이 없으면 같이 부여할지 물어서 여기로 온다
     if (o.grantAuth && im.authNeeded) {
       const t = teacher(newTid);
@@ -1676,21 +1852,27 @@
         notified++;
       }
     });
+    // v2.99: 앞으로 잡힌 예약이 없는 담당 회원은 물을 예약이 없으니 바로 새 담당으로(알림). 예약이 있는 회원은 «좋아요»를 누르면 함께 넘어간다(tchMemberAccept).
+    let asgMoved = 0;
+    if (!o.noAsg) im.asgs.filter((p) => !im.members.includes(p.memberId)).forEach((p) => { if (assignSet(p, newTid, { byName: `${centerNameOf(classCenter(c))} 사장님`, note: "수업 담당 변경" }).ok) asgMoved++; });
     audit("teacher_change", `${esc(c.title)} 담당 교체 — ${(teacher(prevTid) || {}).name || ""} → ${(teacher(newTid) || {}).name || ""} (${fromDate}부터)`,
       { classId: c.id, from: prevTid, to: newTid, fromDate, reason, memo, pinned, movedLines: moved, adjustMade: adj,
-        skippedSlots: skipped, negoMoved, negoDeclined, notified, asked });
-    return { ok: true, pinned, moved, adj, skipped, negoMoved, negoDeclined, notified, asked, im };
+        skippedSlots: skipped, negoMoved, negoClosed, asgMoved, notified, asked });
+    return { ok: true, pinned, moved, adj, skipped, negoMoved, negoClosed, asgMoved, notified, asked, im };
   }
   // 선행 결함 ④ — 퇴사·교체로 그 센터에 담당 수업이 하나도 없어진 선생님의 정책 키를 지운다.
-  function tchScopeGc(tid) {
+  //   v2.99: 이 설정엔 센터 축이 없다 — 다른 센터에 아직 재직 중이면 지우지 않는다(남은 센터에서 쓰던 설정이 사라지지 않게).
+  const authGc = (tid) => { const mid = (teacher(tid) || {}).memberId, CA = DB.policy.classAuth.memberIds || [], i = CA.indexOf(mid); if (i >= 0 && !tActiveAny(tid)) CA.splice(i, 1); };
+  const tActiveAny = (tid) => { const mid = (teacher(tid) || {}).memberId; return !!mid && DB.affils.some((a) => a.memberId === mid && a.role === "teacher" && a.status === "active"); };
+  function tchScopeGc(tid, cid) {
     if (!tid) return false;
     const T = DB.policy.teacherScope || {};
     if (!T[tid]) return false;
     // v2.67 QA② C-T7b: «남은 수업»을 센터 무관 전수로 봐서, 남은 게 다른 센터 수업뿐인데도 이 센터 설정이 남았다.
     // 설정 자체는 운영 센터 1곳 기준(키에 센터 축이 없다 — 그건 스키마 확장이라 형 판단)이므로 판정만 센터로 좁힌다.
-    const stillHas = DB.classes.some((c) => c.teacherId === tid && c.status !== "closed" && classCenter(c) === DB.center.id);
+    const stillHas = DB.classes.some((c) => c.teacherId === tid && c.status !== "closed" && classCenter(c) === (cid || DB.center.id));
     const t = teacher(tid);
-    if (stillHas || (t && teacherActive(t))) return false;
+    if (stillHas || tActiveAny(tid)) return false;
     delete T[tid];
     audit("scope_gc", `${(t || {}).name || tid} 선생님의 «지정 가능 회원 범위» 설정을 정리했어요 (담당 수업 없음)`, { teacherId: tid });
     return true;
@@ -1708,14 +1890,16 @@
   const leaveOfAffil = (aid) => leaveRows().filter((l) => l.affilId === aid && l.status !== "canceled").slice(-1)[0] || null;
   const leavesPlanned = () => leaveRows().filter((l) => l.centerId === DB.center.id && l.status === "planned");
   // 이 선생님이 넘겨야 할 것 — cut: 마지막 근무일(그날까지는 원래 선생님). null 이면 «지금» 기준
-  function tLeaveScope(tid, cut) {
-    const classes = DB.classes.filter((c) => c.teacherId === tid && c.status !== "closed" && classCenter(c) === DB.center.id);
+  //   v2.99: cid = 그만두는 센터. 다른 센터 수업·담당 회원·예약은 절대 섞지 않는다.
+  function tLeaveScope(tid, cut, cid) {
+    const at = cid || DB.center.id;
+    const classes = DB.classes.filter((c) => c.teacherId === tid && c.status !== "closed" && classCenter(c) === at);
     const asgs = (DB.assigns || []).filter((a) => a.teacherId === tid && !a.to).map((a) => ({ a, p: pass(a.passId) }))
-      .filter((x) => x.p && passCenter(x.p) === DB.center.id && passOpenSt(passState(x.p)))
+      .filter((x) => x.p && passCenter(x.p) === at && passOpenSt(passState(x.p)))
       .sort((x, y) => memberName(x.p.memberId).localeCompare(memberName(y.p.memberId), "ko"));
     const after = (s) => (cut ? s.date > cut : !isPast(s));
     const bks = DB.bookings.filter((b) => ["booked", "confirm_wait", "waitlisted"].includes(b.status)).filter((b) => { const s = slot(b.slotId);
-      return s && s.status !== "canceled" && slotTeacher(s) === tid && classCenter(cls(s.classId) || {}) === DB.center.id && after(s); })
+      return s && s.status !== "canceled" && slotTeacher(s) === tid && classCenter(cls(s.classId) || {}) === at && after(s); })
       .sort((x, y) => slotAt(slot(x.slotId)) - slotAt(slot(y.slotId)));
     return { classes, asgs, bks };
   }
@@ -1729,37 +1913,38 @@
     if (mt) return { kind: "mem", tid: mt, consent: true };
     return { kind: "none", tid: null };
   }
-  function leaveRun(L) {
+  const leaveRun = (L) => reqMove(() => leaveRun0(L));
+  function leaveRun0(L) {
     const a = affilById(L.affilId);
     if (!a || L.status !== "planned") return null;
     const now = L.mode === "now";
     const E = now ? DB.TODAY : L.date, from = now ? DB.TODAY : addDays(E, 1);
-    const byName = L.by === "self" ? `${tName(L.teacherId)} 선생님(본인)` : "엔짐 개봉점 사장님";
-    const sc = tLeaveScope(L.teacherId, now ? null : E);
+    const byName = L.by === "self" ? `${tName(L.teacherId)} 선생님(본인)` : `${centerNameOf(L.centerId)} 사장님`;
+    const sc = tLeaveScope(L.teacherId, now ? null : E, L.centerId);
     const dests = sc.bks.map((b) => ({ b, d: leaveBkDest(L.plan, b) }));
     const res = { cls: 0, clsNone: 0, mem: 0, memNone: 0, bkCls: 0, bkMem: 0, bkNone: 0, from, endedOn: E };
     // ① 수업 넘기기 — 과거 회차를 원래 선생님으로 못 박은 뒤 넘긴다(정산 몫이 넘긴 시점에서 갈린다)
     sc.classes.forEach((c) => { const nt = L.plan.cls[c.id];
-      if (nt && nt !== c.teacherId && tActiveById(nt)) { const r = tchChange(c, nt, from, "resign", `${tName(L.teacherId)} 선생님 퇴사 인계`, { cutNow: now }); if (r.ok) res.cls++; else res.clsNone++; }
+      if (nt && nt !== c.teacherId && tActiveById(nt, L.centerId)) { const r = tchChange(c, nt, from, "resign", `${tName(L.teacherId)} 선생님 퇴사 인계`, { cutNow: now, noAsg: true }); if (r.ok) res.cls++; else res.clsNone++; }
       else res.clsNone++; });
     // ② 담당 회원 넘기기 — 못 넘긴 회원은 «지난 담당»으로 닫고 담당 없음(예약 막힘 + 센터 할 일 «담당을 정해 주세요»)
     sc.asgs.forEach(({ p }) => { const nt = L.plan.mem[p.id];
-      if (nt && nt !== L.teacherId && tActiveById(nt)) { const r = assignSet(p, nt, { byName, note: "퇴사 인계", endReason: "teacher_left" }); if (r.ok) { res.mem++; return; } }
+      if (nt && nt !== L.teacherId && tActiveById(nt, L.centerId)) { const r = assignSet(p, nt, { byName, note: "퇴사 인계", endReason: "teacher_left" }); if (r.ok) { res.mem++; return; } }
       assignEnd(p, "teacher_left", { byName });
       alertPush(p.memberId, "assign", "담당 선생님이 퇴사했어요", `<b>${esc(p.name)}</b> 담당 ${esc(tName(L.teacherId))} 선생님이 ${now ? "퇴사했어요" : `${dlabel(E)}까지 근무했어요`}. 센터가 새 담당 선생님을 정하면 다시 예약할 수 있어요.`, { passId: p.id });
       res.memNone++; });
     // ③ 남은 예약 — 수업째 넘긴 건 tchChange 가 동의 요청·통보까지 했다. 담당만 따라가는 1:1 예약은 회차별 동의 요청.
     dests.forEach(({ b, d }) => {
       if (d.kind === "cls") { res.bkCls++; return; }
-      if (d.kind === "mem" && tActiveById(d.tid) && b.status === "booked") { const s = slot(b.slotId);
+      if (d.kind === "mem" && tActiveById(d.tid, L.centerId) && b.status === "booked") { const s = slot(b.slotId);
         if (!tchPendingOfSlot(s.id)) DB.negos.push({ id: nid("tc"), initiator: "center", kind: "teacher_change", subKind: "sub", classId: s.classId, slotId: s.id, bookingId: b.id, memberId: b.memberId,
           teacherId: d.tid, fromTeacherId: L.teacherId, date: s.date, time: s.time, reason: "assign", memo: `${tName(L.teacherId)} 선생님 퇴사 — 담당 따라 넘김`, at: stampOf(), status: "pending" });
         res.bkMem++; return; }
       res.bkNone++; });
     // ④ 소속 끝 — 개설 권한 회수·정책 키 정리(기존 afRemove·tcLeave 와 같은 규칙)
     a.status = "left"; a.endedAt = E; a.endedBy = L.by === "self" ? "self" : "center"; DB._affilRev = (DB._affilRev || 0) + 1;
-    const CA = DB.policy.classAuth.memberIds || []; const i = CA.indexOf(a.memberId); if (i >= 0) CA.splice(i, 1);
-    tchScopeGc(L.teacherId);
+    authGc(L.teacherId);
+    tchScopeGc(L.teacherId, L.centerId);
     L.status = "done"; L.doneAt = stampOf(); L.endedOn = E; L.result = res;
     audit("teacher_leave", `${esc(tName(L.teacherId))} 선생님 ${now ? "즉시 퇴사" : `퇴사(마지막 근무일 ${E})`} — 수업 ${res.cls}개·담당 회원 ${res.mem}명 넘김, 담당 없음 ${res.memNone}명, 넘길 사람 없는 예약 ${res.bkNone}건`,
       { leaveId: L.id, teacherId: L.teacherId, ...res });
@@ -1774,7 +1959,7 @@
   // 퇴사한 선생님에게 남아 있는 앞으로 예약(넘길 사람이 없어 센터가 정리해야 하는 것)
   function leaveOrphanBks(L) {
     if (!L || L.status !== "done") return [];
-    return tLeaveScope(L.teacherId, L.mode === "now" ? null : L.endedOn).bks.filter((b) => !tchPendingOfSlot(b.slotId));
+    return tLeaveScope(L.teacherId, L.mode === "now" ? null : L.endedOn, L.centerId).bks.filter((b) => !tchPendingOfSlot(b.slotId));
   }
   const leavesDone = () => leaveRows().filter((l) => l.centerId === DB.center.id && l.status === "done");
   const leaveTodoN = () => leaveRows().filter((l) => l.centerId === DB.center.id && l.by === "self" && l.status !== "canceled" && !l.centerSeen).length
@@ -1782,22 +1967,25 @@
   // 무응답 자동 마감 — 회차 시작·적용일이 지나도 답이 없으면 «거절과 동일»하게 닫는다(침묵은 동의가 아니다).
   // [SERVER] 스위퍼 — 대강·담당교체 동의 거절/무응답 마감. 프론트 render() 훑기는 시늉 — 서버 크론 권위. 만료 판정은 서버 시각, 취소는 트랜잭션 + 알림 아웃박스.
   function sweepTeacherChange() {
+    if (!tchNeedsClose().length) return;
+    reqMove(() => sweepTeacherChange0());
+  }
+  function sweepTeacherChange0() {
     tchNegos().filter((n) => !n.closedAt && (n.status === "declined" || negoState(n) === "expired")).forEach((n) => {
       const expired = n.status !== "declined";
       if (n.subKind === "sub") {
         const s = slot(n.slotId);
-        if (s && s.status === "scheduled") {
+        // v2.99: 이미 끝난 것으로 보고된 수업이나, 끝난 뒤에 물은 요청(옛 기록)이면 취소하지 않는다 — 수업은 실제로 있었다
+        const ran = s && (n.afterClass || DB.bookings.some((b) => b.slotId === s.id && !["booked", "waitlisted", "canceled"].includes(b.status)));
+        if (s && s.status === "scheduled" && !ran) {
           // 1:1 대강 거절·무응답 → 그 회차 취소. 후차감이라 회차 손실 0.
           s.status = "canceled"; s.cancelReason = "sub_declined";
-          DB.bookings.filter((b) => b.slotId === s.id && ["booked", "waitlisted", "confirm_wait"].includes(b.status))
-            .forEach((b) => { b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "sub_declined"; });
+          releaseBks(DB.bookings.filter((b) => b.slotId === s.id), { by: "center", reason: "sub_declined", noPromote: true, started: true });
         }
       } else {
-        // 1:1 담당 교체 거절·무응답 → 그 회원의 «적용일 이후» 예약 전부 취소. 수강권은 남는다.
-        clsSlots(n.classId).filter((s) => s.date >= n.date && s.status !== "canceled").forEach((s) => {
-          DB.bookings.filter((b) => b.slotId === s.id && b.memberId === n.memberId && ["booked", "waitlisted", "confirm_wait"].includes(b.status))
-            .forEach((b) => { b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "teacher_change_declined"; });
-        });
+        // 1:1 담당 교체 거절·무응답 → 그 회원의 «적용일 이후» 앞으로 예약 전부 취소(끝난 수업은 그대로). 수강권은 남는다.
+        releaseBks(clsSlots(n.classId).filter((s) => s.date >= n.date && s.status !== "canceled" && !isPast(s))
+          .flatMap((s) => DB.bookings.filter((b) => b.slotId === s.id && b.memberId === n.memberId)), { by: "center", reason: "teacher_change_declined" });
       }
       n.closedAt = stampOf(); n.closedBy = expired ? "expired" : "declined";
       audit("teacher_change_closed", `${n.subKind === "sub" ? "대강" : "담당 교체"} 동의 ${expired ? "무응답으로" : "안 돼요로"} 종료 — ${esc(memberName(n.memberId))}`,
@@ -1871,6 +2059,29 @@
     if (diff && out.length) out[0].amount += diff; // 버림 잔액은 첫 줄에 몰아 합계를 정확히 맞춘다
     return out;
   }
+  // v2.99: 환불을 취소하면 해지 표시·담당·예약까지 환불 전으로 — 예약은 자리가 비어 있고 앞으로 것만, 나머지는 «다시 잡아야 할 예약»으로 남긴다
+  function refundRestore(p, r) {
+    const out = { ok: [], no: [] };
+    if (r.kind === "full" && p.terminatedAt) {
+      delete p.terminatedAt;
+      const last = lastClosedAsg(p);
+      if (isLessonPass(p) && !assignNow(p) && last && last.endReason === "refunded" && passOpenSt(passState(p)) && tActiveById(last.teacherId, passCenter(p))) assignRevive(p, last, "환불 취소", "환불 취소 — 담당 되살림");
+    }
+    (r.canceledBookingIds || []).map((id) => DB.bookings.find((b) => b.id === id)).filter((b) => b && b.status === "canceled" && b.prevStatus !== "waitlisted" && slot(b.slotId) && !isPast(slot(b.slotId))).forEach((b) => {
+      const s = slot(b.slotId), c = cls(s.classId);
+      const swept = s.status === "canceled" && s.adhoc && !s.cancelReason; // 예약이 없어져 저절로 정리된 1:1 회차
+      const g = c && c.status !== "closed" && (s.status === "scheduled" || swept) ? bookGuard(c, b.memberId, { date: s.date, passId: p.id, role: "c" }) : { ok: false };
+      const free = g.ok && seatCount(s.id) < c.capacity && !DB.bookings.some((x) => x.slotId === s.id && x.memberId === b.memberId && x.id !== b.id && ACTIVE.includes(x.status))
+        && !(swept && overlapSlots(slotTeacher(s), s.date, s.time, c.duration, [s.id]).length);
+      if (!free) { out.no.push(b.id); return; }
+      if (swept) s.status = "scheduled";
+      b.status = "booked"; delete b.cancelBy; delete b.cancelReason; out.ok.push(b.id);
+    });
+    r.redoBks = out.no;
+    const w = (ids) => ids.map((id) => { const s = slot(DB.bookings.find((b) => b.id === id).slotId); return `${dlabel(s.date)} ${t12(s.time)}`; }).join(", ");
+    alertPush(p.memberId, "refund_void", "환불이 취소돼 멤버십을 다시 쓸 수 있어요", `<b>${esc(p.name)}</b> ${r.refundCount}회가 돌아왔어요.${out.ok.length ? ` 다시 잡힌 예약: ${w(out.ok)}.` : ""}${out.no.length ? ` 그 사이 자리가 없어져 다시 잡아야 할 예약: ${w(out.no)}.` : ""}`, { passId: p.id });
+    return out;
+  }
   // [SERVER] 🔴환불 실행(예약 취소 + 회차 반납 + 환불 레코드). 프론트 계산은 표시용 — 서버 권위. pass FOR UPDATE → booking 취소 → ledger → refund, 멱등키=requestId UNIQUE.
   function refundDo(p, calc, opts) {
     const o = opts || {};
@@ -1888,13 +2099,10 @@
       return { ok: false, msg: `환불액이 실구매가보다 ${won(calc.overPurchase)} 많아요. 가감 금액을 실구매가 이내로 맞춰 주세요.` };
     // ① 미래 예약 먼저 정리 — 기존 centerCancel 경로와 같은 «차감 없는 취소»
     const canceled = [];
-    if (o.cancelBookings) futureBookingsOfPass(p).forEach((b) => {
-      b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "refund";
-      canceled.push(b.id);
-    });
+    if (o.cancelBookings) releaseBks(futureBookingsOfPass(p), { by: "center", reason: "refund" }).forEach((b) => canceled.push(b.id));
     // ② 회차 반납 — 관문은 applyLedger 하나뿐이라 «잔여 = Σ원장» 불변식이 자동으로 지켜진다
     const rf = {
-      id: nid("rf"), passId: p.id, centerId: DB.center.id, at: stampOf(), by: "center",
+      id: nid("rf"), passId: p.id, centerId: passCenter(p), at: stampOf(), by: "center",
       kind: n >= p.remaining ? "full" : "partial", reason: o.reason || "member_request", memo: String(o.memo).trim(),
       usedCount: calc.usedCount, refundCount: n, deductBasis: calc.basis, deductUnitPrice: calc.unit,
       usedDeductAmount: calc.usedDeductAmount, penaltyRate: calc.rate, penaltyAmount: calc.penaltyAmount,
@@ -1906,7 +2114,8 @@
     if (!led.ok) return led;
     (DB.refunds = DB.refunds || []).push(rf);
     // v2.84: 전체 해지면 «중도 해지» 반응(담당 종료·앞으로 잡힌 예약 취소), 일부 반납이면 «횟수 줄임» 반응(범위 밖 예약은 정리 필요로)
-    if (rf.kind === "full") { passEvent(p, { type: "terminate", viaRefund: true }); }
+    if (rf.kind === "full") { const ids = futureBookingsOfPass(p).map((b) => b.id); passEvent(p, { type: "terminate", viaRefund: true });
+      ids.filter((id) => DB.bookings.find((b) => b.id === id).status === "canceled").forEach((id) => canceled.push(id)); } // 해지로 함께 없어진 예약도 적어 둔다(환불 취소 때 되살림)
     else { const nRev = passReviewMark(p, "count"); if (nRev) rf.reviewMarked = nRev; }
     audit("refund", `${esc(p.name)} 환불 — ${n}회 반납 · ${won(calc.refundAmount)}${canceled.length ? ` · 예약 ${canceled.length}건 함께 취소` : ""}`,
       { passId: p.id, refundId: rf.id, settleEffect: 0 });
@@ -1944,7 +2153,9 @@
   // v2.30 A2: 라인에 bookingId(멱등키)·slotId·lessonDate/lessonTime·classTitle·listPrice를 정식 컬럼으로 기록.
   //   desc는 «표시 전용»으로 강등 — 월 필터·정산 캘린더·엑셀 어디서도 desc를 파싱하지 않는다.
   // [SERVER] 🔴차감+정산라인+상태전환 단일 트랜잭션(04 원칙2). 프론트 계산은 표시용 — 서버 권위. 회원 세션만 호출 가능(선생님 role RLS 차단), sline.booking_id UNIQUE, 시작 여부는 서버 시각.
-  function confirmTx(b, r, method) {
+  //   v2.99 o.noDeduct = 남은 횟수가 모자란 수업을 «횟수 안 깎고» 끝냄 — 선생님 정산은 그대로 생긴다(수업은 실제로 했다)
+  function confirmTx(b, r, method, o) {
+    const nd = !!(o && o.noDeduct);
     // v2.30 B2 경합 규정: 아직 열려 있는 보고에만 확인이 성립한다.
     if (r && ["pending", "disputed"].indexOf(r.status) < 0) return { ok: false, msg: "이미 처리된 확인 요청이에요." };
     const p = b && b.passId ? pass(b.passId) : null;
@@ -1955,7 +2166,7 @@
     // 게이트를 confirmAttend 가 아니라 여기(코어)에 둬야 QR 경로·센터 대행 경로까지 한 번에 막힌다.
     // ⛔기준을 «종료 시각»으로 올리지 마라 — 진행 중 확인이 막혀 현장 운영이 불편해진다(시작 기준이 맞다).
     if (!isPast(s)) return { ok: false, msg: "아직 시작하지 않은 수업이에요. 수업이 시작한 뒤에 확인할 수 있어요." };
-    const led = applyLedger(p, -1, "attend", `${slotDesc(s)} · ${methodLabel(method)}${seatOwnerTag(b) ? ` · 실사용자 ${memberName(b.memberId)}` : ""}`, { bookingId: b.id, slotId: s.id }); // v2.72 ⑥ 원장에도 실사용자
+    const led = nd ? { ok: true } : applyLedger(p, -1, "attend", `${slotDesc(s)} · ${methodLabel(method)}${seatOwnerTag(b) ? ` · 실사용자 ${memberName(b.memberId)}` : ""}`, { bookingId: b.id, slotId: s.id }); // v2.72 ⑥ 원장에도 실사용자
     if (!led.ok) return led;
     const l = { id: nid("sl"), bookingId: b.id, slotId: s.id, lessonDate: s.date, lessonTime: s.time, classTitle: c.title,
       teacherId: slotTeacher(s), memberId: b.memberId, member: seatLabel(b), passId: p.id, passName: p.name,
@@ -1971,7 +2182,7 @@
       durationMin: c.duration || DEFAULT_DURATION_MIN, lessonEndDate: kstDateOf(slotEndAt(s)), lessonEndTime: kstTimeOf(slotEndAt(s)),
       method, auto: isAuto(method), status: "eligible", pushed: false, pushId: null };
     DB.slines.push(l);
-    if (r) repTx(r, b, { report: { status: isAuto(method) ? "auto" : "confirmed", method, label: "확인 완료", deducted: true, lineId: l.id }, booking: "confirmed" }, { event: "confirm", actor: method });
+    if (r) repTx(r, b, { report: { status: isAuto(method) ? "auto" : "confirmed", method, label: nd ? "확인 완료 · 횟수 안 깎음" : "확인 완료", deducted: !nd, noDeduct: nd, lineId: l.id }, booking: "confirmed" }, { event: "confirm", actor: method });
     else b.status = "confirmed";
     return { ok: true };
   }
@@ -1981,6 +2192,24 @@
   //   ① 예약에 연결된 수업권(b.passId) ② 보고 행에 스냅샷된 수업권(r.passId — 보고 시점에 확정)
   // 둘 다 없으면 «차감 불가»로 센터 예외처리 — confirmTx와 같은 규칙(연결 필수).
   const passForReport = (r, b) => ((b && b.passId) ? pass(b.passId) : (r && r.passId ? pass(r.passId) : null));
+  // ══ v2.99: 횟수가 모자란 수업 — 수업은 했는데 뺄 횟수가 없어 확인·자동 확인·결석 처리가 멈춘 것 ══
+  //   예전엔 말없이 정산에서 빠졌다. 센터 할 일로 올려 «횟수 추가하고 끝내기 / 횟수 안 깎고 끝내기» 중 고르게 한다.
+  //   남은 횟수가 있으면 오래된 수업부터 그 횟수만큼은 정상 처리될 수 있으니 뺀다. 이의가 걸린 것은 «수강 확인 › 이의»에서 먼저 정한다.
+  function repShort(r) {
+    if (!["pending", "noshow_wait"].includes(r.status) || !r.bookingId || !rpWillDeduct(r)) return false;
+    const b = DB.bookings.find((x) => x.id === r.bookingId), p = passForReport(r, b);
+    if (!p || passNoLimit(p)) return false;
+    if (p.remaining <= 0) return true;
+    const key = (x) => `${rpDate(x) || ""} ${rpTime(x)} ${x.id}`;
+    const same = DB.reports.filter((x) => RP_OPEN.includes(x.status) && rpWillDeduct(x) && passForReport(x, x.bookingId ? DB.bookings.find((y) => y.id === x.bookingId) : null) === p);
+    return same.filter((x) => key(x) < key(r)).length >= p.remaining;
+  }
+  const cShortReps = () => DB.reports.filter((r) => rpHere(r) && repShort(r)).sort((x, y) => (rpDate(x) || "").localeCompare(rpDate(y) || ""));
+  const bkShort = (b) => { const p = pass(b.passId); return !!p && !passNoLimit(p) && p.remaining <= 0; };
+  // 이 예약까지 쓰기엔 횟수가 모자란가 — 앞선 예약부터 남은 횟수를 차례로 쓴다고 보고 센다
+  const bkOver = (b) => { const p = pass(b.passId); if (!p || passNoLimit(p) || !["booked", "confirm_wait"].includes(b.status)) return false;
+    return b.status === "confirm_wait" ? bkShort(b) : futureBookingsOfPass(p).filter((x) => x.status === "booked").findIndex((x) => x.id === b.id) >= passLeftForBks(p); };
+  const SHORT_MSG_M = "남은 횟수가 없어요. 센터에 문의해 주세요";
   const NO_PASS_MSG = "이 예약에 멤버십이 연결돼 있지 않아요. 센터에서 멤버십을 연결한 뒤 처리할 수 있어요.";
   // v2.58 QA: 이의제기는 «본인 예약»에만 — 확인·QR과 같은 계정 귀속 규칙
   // [SERVER] 이의제기 자격(본인·상태·기간). 프론트 계산은 표시용 — 서버 권위. POST /bookings/:id/disputes 에서 세션 회원 대조 + 서버 시각 기간 검증.
@@ -2037,7 +2266,7 @@
     if (!rpPol(r, "noshowDeduct")) return { ok: false, msg: "보고 시점 정책이 «결석(노쇼) 차감 없음»이라 차감 없이 종결해야 해요." };
     const led = applyLedger(p, -1, mode === "auto" ? "noshow_forfeit_auto" : "noshow_forfeit_reject",
       `${r.slotId ? slotDesc(slot(r.slotId)) : r.desc || ""} · ${mode === "auto" ? "이의 없이 자동 확인" : "센터가 이의를 받아들이지 않음"}`, { bookingId: r.bookingId, slotId: r.slotId });
-    if (!led.ok) return { ok: false, msg: "잔여 0회라 차감할 수 없어요 — 센터 예외처리로 넘어가요." };
+    if (!led.ok) return { ok: false, short: !!led.short && !!b, msg: "남은 횟수가 없어 차감하지 못했어요 — 센터 «해야 할 일»의 «횟수가 모자란 수업»에서 정해 주세요." };
     const rep = mode === "auto"
       ? { status: "noshow_final", deducted: true, autoFinal: true, method: "auto", label: "결석(노쇼) 처리 · 이의 없이 자동 확인" }
       : { status: "noshow_final", deducted: true, autoFinal: false, method: "center_override", label: "결석(노쇼) 처리 · 이의 받아들이지 않음" };
@@ -2076,8 +2305,9 @@
   function promoteWaitlist(slotId) {
     if (DB.policy.waitlistPromote !== "auto") return;
     const s = slot(slotId);
-    if (!s || s.status !== "scheduled") return;
+    if (!s || s.status !== "scheduled" || isPast(s)) return;
     const c = cls(s.classId);
+    if (!c || c.status === "closed" || !clsTeacherActive(c)) return; // v2.99: 담당이 빈 수업 — 대기를 떨어뜨리지 말고 담당이 정해질 때까지 그대로 둔다
     const renumber = () => waitBk(slotId).forEach((b, i) => (b.pos = i + 1));
     while (seatCount(slotId) < c.capacity) {
       const q = waitBk(slotId);
@@ -2085,37 +2315,55 @@
       const first = q[0];
       // v2.30 B5: 승격도 예약과 같은 자격 검사를 다시 통과해야 한다 — 대기 등록 뒤 수업권이 만료·소진·정지됐을 수 있다.
       // (예약·일정 요청·제안·수업 만들기는 전부 bookGuard를 타는데 승격만 무가드였다.) 탈락자는 대기 종료 후 다음 순번으로.
-      const g = bookGuard(c, first.memberId, { date: s.date });
+      //   v2.99: 대기할 때 고른 멤버십으로 먼저 보고, 그걸 못 쓰면 쓸 수 있는 다른 것으로. 남은 횟수를 다 예약해 못 올라간 것은 이유를 따로 말한다.
+      let g = first.passId ? bookGuard(c, first.memberId, { date: s.date, passId: first.passId, role: "c" }) : { ok: false };
+      if (!g.ok) g = bookGuard(c, first.memberId, { date: s.date, role: "c" });
       delete first.pos;
       if (!g.ok) {
-        first.status = "canceled"; first.cancelBy = "system"; first.cancelReason = "waitlist_ineligible";
+        first.status = "canceled"; first.cancelBy = "system"; first.cancelReason = g.full || g.spent ? "waitlist_full" : "waitlist_ineligible";
         renumber();
-        if (first.memberId === DB.me.member) toast("대기 순번이 됐지만 지금은 쓸 수 있는 멤버십이 없어 대기가 종료됐어요. 센터에 문의해 주세요.");
+        alertPush(first.memberId, "waitlist_out", "대기가 끝났어요", `<b>${dlabel(s.date)} ${t12(s.time)} ${esc(c.title)}</b>에 자리가 났지만 ${g.full || g.spent ? FULL_MSG_M.replace("예약했어요.", "예약해서 대기가 끝났어요.") : "지금 쓸 수 있는 멤버십이 없어 대기가 끝났어요. 센터에 문의해 주세요"}.`, { slotId: s.id });
+        if (first.memberId === DB.me.member) toast(g.full || g.spent ? "대기 순번이 됐지만 남은 횟수를 모두 예약해서 대기가 끝났어요." : "대기 순번이 됐지만 지금은 쓸 수 있는 멤버십이 없어 대기가 종료됐어요. 센터에 문의해 주세요.");
         continue;
       }
+      const swapped = first.passId && first.passId !== g.pass.id;
       first.status = "booked";
       first.promoted = true;
-      if (!first.passId || !passUsable(pass(first.passId))) first.passId = g.pass.id;
+      first.passId = g.pass.id;
       renumber();
       // v2.65 §5-15: 승격은 «본인이 그 화면을 보고 있을 때만» 토스트로 알려졌다 — 레코드로 남겨 언제 봐도 알 수 있게.
       alertPush(first.memberId, "waitlist_promoted", `${esc(c.title)} 예약됐어요`,
-        `대기하던 <b>${dlabel(s.date)} ${t12(s.time)}</b> 수업에 자리가 나서 예약됐어요. 🎉`, { slotId: s.id });
+        `대기하던 <b>${dlabel(s.date)} ${t12(s.time)}</b> 수업에 자리가 나서 예약됐어요. 🎉${swapped ? ` 고른 멤버십을 쓸 수 없어 «${esc(g.pass.name)}»으로 예약됐어요.` : ""}`, { slotId: s.id });
       if (first.memberId === DB.me.member) toast("대기하던 수업에 자리가 나서 예약됐어요! 🎉 알림을 보냈어요.");
     }
   }
   // ══ v2.30 C6: 회차 생성 공통 함수 — 같은 수업·같은 일시 회차가 있으면 재사용 ══
   // 일정 요청 수락·제안 수락이 각자 무조건 새 adhoc 회차를 만들어, 같은 수업·같은 시간에 회차가 복수로 생겼다
   // (1:1에선 두 번째 수락이 사실상 더블부킹). 그룹=기존 회차 합류(정원 여유 시), 1:1=거부.
-  function ensureSlot(c, date, time) {
-    const found = DB.slots.find((x) => x.classId === c.id && x.date === date && x.time === time && x.status === "scheduled");
+  //   v2.99 withTid = 이 회차를 맡을 선생님(담당이 바뀌어 새 담당이 답한 요청). 수업 담당과 다르면 그 회차에만 박는다 — 그 선생님 일정·정산으로 간다.
+  function ensureSlot(c, date, time, withTid) {
+    const tid = withTid || c.teacherId;
+    const found = DB.slots.find((x) => x.classId === c.id && x.date === date && x.time === time && x.status === "scheduled" && (!isPrivateClass(c) || slotTeacher(x) === tid));
     if (found) {
       if (isPrivateClass(c)) return { ok: false, msg: "그 시간엔 이 1:1 수업이 이미 잡혀 있어요 — 다른 시간으로 잡아 주세요." };
       if (seatCount(found.id) >= c.capacity) return { ok: false, msg: "그 시간 수업은 이미 정원이 찼어요." };
       return { ok: true, slot: found, reused: true };
     }
     const s = { id: nid("s"), classId: c.id, date, time, status: "scheduled", adhoc: true };
+    if (tid !== c.teacherId) Object.assign(s, { teacherId: tid, subReason: "assign", subFrom: c.teacherId, subAt: stampOf() });
     DB.slots.push(s);
     return { ok: true, slot: s, reused: false };
+  }
+  // 이미 잡힌 1:1 예약의 «시간 얘기»를 맡는 선생님 — 담당이 바뀌며 넘겨받은 회차면 넘겨받은 분, 하루짜리 대강이면 원래 담당
+  const bkTid = (s) => (s.teacherId && s.subReason === "assign" ? s.teacherId : (cls(s.classId) || {}).teacherId);
+  // v2.99: 예약 시간 옮기기(회원 요청·선생님 제안 공용) — 새 예약이 아니라 횟수는 다시 세지 않는다
+  function moveBk(b, to, n) {
+    const s0 = slot(b.slotId);
+    b.slotId = to.id; b.fromNego = n.id;
+    n.status = "accepted"; n.slotId = to.id;
+    negoCloseSys((x) => x.kind === "teacher_change" && x.subKind === "sub" && x.slotId === s0.id && x.memberId === b.memberId, "booking_gone");
+    promoteWaitlist(s0.id); cleanupSlot(s0);
+    const p = pass(b.passId); if (p) passReviewRefresh(p);
   }
 
   // 하-5: 일정 요청·«수업 만들기»로 만든 회차가 비면 정리 (유령 슬롯 방지)
@@ -2227,9 +2475,9 @@
   // recurGenerate 가 r.active·c.status 만 보고 «강사 재직 여부»를 검사하지 않았다 →
   // 퇴사자 수업의 반복 규칙이 켜져 있으면 부팅마다 앞으로 8주치가 계속 생기고, 회원이 그 수업을 예약할 수 있었다.
   // 규칙 자체를 지우지 않는다(담당을 정하면 그대로 살아나야 한다) — 생성만 멈추고 센터 «해야 할 일»에 올린다.
-  const clsTeacherActive = (c) => { const t = c && teacher(c.teacherId); return !!(t && teacherActive(t)); };
-  const orphanRecurs = () => DB.recurs.filter((r) => { const c = cls(r.classId); return r.active && c && c.status !== "closed" && !clsTeacherActive(c); });
-  const tchPendingAll = () => tchNegos().filter((n) => negoState(n) === "pending");
+  const clsTeacherActive = (c) => !!c && tActiveById(c.teacherId, classCenter(c));
+  const orphanRecurs = () => DB.recurs.filter((r) => { const c = cls(r.classId); return r.active && c && c.status !== "closed" && classCenter(c) === DB.center.id && !clsTeacherActive(c); });
+  const tchPendingAll = () => tchNegos().filter((n) => negoState(n) === "pending" && classCenter(cls(n.classId)) === DB.center.id);
   // 이 사유로 취소된 반복 회차는 «되살리지 않는다» — r.skips 에 기록이 남지 않는 경로들이다.
   const RECUR_NO_REVIVE = ["teacher_change_overlap", "sub_declined", "teacher_change_declined"];
   // [SERVER] 반복 회차 생성(멱등). 프론트 계산은 표시용 — 서버 배치 권위. (class_id,date,time) UNIQUE + ON CONFLICT DO NOTHING 으로 TOCTOU 제거.
@@ -2405,8 +2653,7 @@
     // 짝이 없거나 자리가 막힌 회차는 취소 + 통보 (후차감 모델이라 «차감 없음»은 코드상 사실)
     plan.drops.forEach((d) => {
       const s = d.slot;
-      openBk(s.id).forEach((b) => {
-        b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = kind;
+      releaseBks(DB.bookings.filter((b) => b.slotId === s.id), { by: "center", reason: kind, noPromote: true }).forEach((b) => {
         alertPush(b.memberId, kind, `${esc(c.title)} 수업 일정이 바뀌었어요`,
           `<b>${esc(oldLabel)}</b> → <b>${esc(newLabel)}</b>로 바뀌었어요.<br><b>${dlabel(s.date)} ${t12(s.time)}</b> 예약은 취소됐어요. <b>차감은 없어요.</b><br>바뀐 시간으로 다시 예약해 주세요.`,
           { slotId: s.id, classId: c.id });
@@ -2655,8 +2902,8 @@
     const rp0 = b.status === "confirm_wait" ? DB.reports.find((x) => x.bookingId === b.id && x.status === "pending") : null;
     const auto = rp0 ? autoConfirmHoursOf(rp0) : DB.policy.autoConfirmHours;
     switch (b.status) {
-      case "booked": return st4("ok", b.promoted ? "대기에서 자리가 나 예약됐어요" : "");
-      case "waitlisted": return st4("wait", `자리가 나면 자동으로 예약돼요`, `대기 ${b.pos}번`);
+      case "booked": return st4("ok", bkFrozenKeep(b) ? "정지 중에도 진행하는 수업이에요" : b.promoted ? "대기에서 자리가 나 예약됐어요" : "");
+      case "waitlisted": return st4("wait", DB.policy.waitlistPromote === "auto" ? `자리가 나면 자동으로 예약돼요` : "자리가 나면 센터가 예약으로 올려 줘요", `대기 ${b.pos}번`);
       case "confirm_wait": return st4("wait", `수강 확인이 필요해요${auto ? ` · 응답이 없으면 보고 ${auto}시간 뒤 자동 확인돼요` : ""}`, "확인 기다림");
       case "noshow_wait": {
         const r = DB.reports.find((x) => x.bookingId === b.id && x.status === "noshow_wait");
@@ -2681,6 +2928,11 @@
     noshow_waived: "이의가 받아들여져 결석(노쇼)이 취소됐어요 · 차감 없음",
     dispute_waived: "이의가 받아들여져 차감 없이 종결됐어요",
     waitlist_ineligible: "대기 순번이 됐지만 쓸 수 있는 멤버십이 없어 대기가 종료됐어요",
+    waitlist_full: "대기 순번이 됐지만 남은 횟수를 모두 예약해서 대기가 끝났어요",
+    pass_ended: "멤버십을 쓸 수 없게 돼 대기가 끝났어요",
+    pass_corrected: "멤버십이 정정돼 이 예약은 취소됐어요 · 차감 없음",
+    pass_terminated: "멤버십이 해지돼 이 예약은 취소됐어요 · 차감 없음",
+    freeze: "멤버십을 일시정지해서 취소됐어요 · 차감 없음",
     waitlist_expired: "자리가 나지 않아 대기가 끝났어요",
     recur_skip: "선생님 사정으로 쉬어요 · 횟수 그대로",
     // v2.64 §3 (형 확정 09-17): 반복 요일·시간 변경으로 자리를 못 옮긴 예약. 후차감 모델이라 «차감 없음»은 코드상 사실이다.
@@ -2756,8 +3008,10 @@
     const chg = a.kind === "change"; // v2.36: 변경 요청은 «원래 예약이 어떻게 되는지»를 항상 함께 적는다
     if (st === "accepted") return st4("ok", chg ? `선생님이 좋다고 해 ${dlabel(a.date)} ${t12(a.time)}로 옮겨졌어요` : "선생님이 좋다고 했어요");
     if (st === "declined") return st4("end", `선생님이 안 된다고 했어요${a.declineReason ? ` · 사유: ${esc(a.declineReason)}` : ""}${chg ? " · 원래 예약은 그대로예요" : ""}`);
+    if (st === "canceled" && a.canceledBy === "system") return st4("end", NEGO_CLOSE[a.closeReason] || "더 답할 일이 없어 닫혔어요");
     if (st === "canceled") return st4("end", chg ? "변경 요청을 취소했어요" : "요청을 취소했어요");
     if (st === "expired") return st4("end", chg ? "희망하신 시간이 모두 지나 종료됐어요 · 원래 예약은 그대로예요" : "희망하신 시간이 지나 요청이 만료됐어요");
+    if (arrHeld(a)) return st4("wait", "담당 선생님 배정 중 · 정해지면 그 선생님에게 전달돼요");
     return st4("wait", chg ? "선생님 답을 기다리는 중" : "선생님 답 기다림"); // v2.76 X6: 희망 시간은 카드 둘째 줄이 이미 말한다(반복 삭제)
   }
   // ══ v2.36 §2: 회원 «내 예약» 상태 배지 = 4종만 ══
@@ -2895,7 +3149,7 @@
     const st = negoState(n);
     const [sl, sb] = PROP_ST[st];
     const s = n.slotId ? slot(n.slotId) : null;
-    return `<div class="tl-item"><span class="grow">${faceHead(av("t", n.teacherId, "m"), `<b>${esc(DB.center.name)}</b> · ${esc(c ? c.title : "")}
+    return `<div class="tl-item"><span class="grow">${faceHead(av("t", n.teacherId, "m"), `<b>${esc(centerNameOf(c ? classCenter(c) : DB.center.id))}</b> · ${esc(c ? c.title : "")}
       <span class="badge b-warn">${n.subKind === "sub" ? "대강 동의" : "담당 변경 동의"}</span>`)}
       <div class="pp-shift"><span class="old">${esc((teacher(n.fromTeacherId) || {}).name || "")} 선생님</span><span class="arw">→</span><span class="new">${esc((teacher(n.teacherId) || {}).name || "")} 선생님</span></div>
       <div class="muted small mt4">${n.subKind === "sub" && s ? `${dlabel(s.date)} ${t12(s.time)} 이 수업만` : `${dlabel(n.date)}부터 앞으로 전부`}${n.memo ? ` · "${esc(n.memo)}"` : ""}</div>
@@ -2915,6 +3169,7 @@
     const [sl, sb] = PROP_ST[st];
     const who = side === "m" ? (p.kind === "teacher_change" ? `${esc(tName(p.teacherId))} 선생님` : `${esc(tName(p.teacherId))} 선생님이 시간을 제안했어요`) : `${esc(memberName(p.memberId))} 회원`;
     const arr = negoParent(p);
+    const sysEnd = st === "canceled" && p.canceledBy === "system" ? NEGO_CLOSE[p.closeReason] || "더 답할 일이 없어 닫혔어요" : "";
     return `<div class="tl-item"><span class="grow">${faceHead(side === "m" ? av("t", p.teacherId, "m") : av("m", p.memberId, "m"), `<b>${who}</b> <span class="badge ${kb}">${kl}</span>`,
         seg([c ? esc(c.title) : "", side === "t" && c && tCtrOn(classCenter(c)) ? esc(centerNameOf(classCenter(c))) : ""]))}<div class="pp-shift">${p.kind === "change" ? `<span class="old">${p.origDesc || "기존 일정"}</span><span class="arw">→</span>`
         : arr ? `<span class="old">희망 ${dlabel(arr.date)} ${t12(arr.time)}</span><span class="arw">→</span>` : ""}<span class="new">${dlabel(p.date)} ${t12(p.time)}</span></div>
@@ -2927,7 +3182,7 @@
         <div class="muted small mt4">${p.kind === "change" ? `좋아요를 누르면 예약이 ${dlabel(p.date)} ${t12(p.time)}으로 바뀌어요` : `좋아요를 누르면 ${dlabel(p.date)} ${t12(p.time)}에 예약돼요`}</div>`
       : st === "pending" ? `<div class="mt4"><span class="badge ${sb}">회원 ${sl}</span></div>
         <div class="btn-row"><button class="btn sm ghost" onclick="App.propCancelAsk('${p.id}')">제안 철회</button></div>`
-      : `<div class="mt4">${side === "m" ? `<span class="badge ${mPropBadge(p).badge}">${mPropBadge(p).label}</span> <span class="muted small">${M_PROP_SUB[st] || ""}</span>` : `<span class="badge ${sb}${T_PROP_ST[st] ? " say" : ""}">${T_PROP_ST[st] || sl}</span>${st === "expired" ? ` <span class="muted small">제안한 시간이 지나 자동으로 종료됐어요</span>` : ""}`}${st === "declined" && p.declineReason ? ` <span class="muted small">사유: ${esc(p.declineReason)}</span>` : ""}</div>`}
+      : `<div class="mt4">${side === "m" ? `<span class="badge ${mPropBadge(p).badge}">${mPropBadge(p).label}</span> <span class="muted small">${sysEnd || M_PROP_SUB[st] || ""}</span>` : `<span class="badge ${sb}${T_PROP_ST[st] ? " say" : ""}">${sysEnd || T_PROP_ST[st] || sl}</span>${st === "expired" ? ` <span class="muted small">제안한 시간이 지나 자동으로 종료됐어요</span>` : ""}`}${st === "declined" && p.declineReason ? ` <span class="muted small">사유: ${esc(p.declineReason)}</span>` : ""}</div>`}
     </span></div>`;
   }
 
@@ -2988,7 +3243,7 @@
     c: [["#/c/home", "홈"], ["#/c/classes", "수업"], ["#/c/settlement", "정산"], ["#/c/policy", "설정"]],
   };
   // v2.82: 탭 밖 경로 중 «설정» 탭 소속인 것 — 수업 상세(내 수업에서 들어감)는 설정 탭이 켜진다
-  const TAB_OWNER = { "#/t/class": "#/t/settings", "#/t/members": "#/t/home", "#/m/teacher": "#/m/home", "#/c/assign": "#/c/home", "#/c/review": "#/c/home", "#/c/leave": "#/c/policy", "#/t/leave": "#/t/settings" };
+  const TAB_OWNER = { "#/t/class": "#/t/settings", "#/t/members": "#/t/home", "#/m/teacher": "#/m/home", "#/c/assign": "#/c/home", "#/c/review": "#/c/home", "#/c/short": "#/c/home", "#/c/leave": "#/c/policy", "#/t/leave": "#/t/settings" };
   const tabOwner = (cur) => TAB_OWNER[cur] || cur;
   // v2.10: 회원 탭 라인 아이콘 → v2.25 ④ 선생님·센터 탭도 같은 아이콘 체계로 통일(라벨 기준 공용 맵)
   const TAB_SVG = {
@@ -3142,6 +3397,7 @@
         text: "담당을 정해 주세요 (1:1 레슨 회원)", go: "#/c/assign" });
       // v2.84: 정정으로 범위 밖이 된 예약(자동 취소 안 함) · 퇴사 정리(본인 퇴사 신청·넘길 사람 없는 예약) · 퇴사 예정
       add({ n: cReviewBks().length, tier: "bad", rank: 2, icon: "cal", key: "review", text: "정리 필요 예약 (멤버십 정정·만료)", go: "#/c/review" });
+      add({ n: cShortReps().length, tier: "bad", rank: 2, icon: "clip", key: "short", text: "횟수가 모자란 수업", go: "#/c/short" }); // v2.99
       { const ls = leaveRows().filter((l) => l.centerId === DB.center.id && l.status !== "canceled" && ((l.by === "self" && !l.centerSeen) || (l.status === "done" && leaveOrphanBks(l).length)));
         add({ n: leaveTodoN(), tier: "bad", rank: 2, icon: "users", key: "leave", text: `퇴사 정리가 필요해요${ls[0] ? ` · ${tName(ls[0].teacherId)} 선생님` : ""}`, go: ls[0] ? `#/c/leave/${ls[0].affilId}` : "#/c/teachers" });
         const lp = leavesPlanned();
@@ -3278,7 +3534,9 @@
     return ea.localeCompare(eb);
   });
   // v2.71 B3: PT(일정 맞춤) 수업을 들을 수 있는 회원에게 홈에서 바로 시간 요청으로 가는 길
-  const myArrangedClasses = () => DB.classes.filter((c) => c.status !== "closed" && c.schedule === "arranged" && myCenterClass(c) && bookGuard(c, DB.me.member).ok);
+  // v2.99: 목록에 «내가 듣는 수업»으로 보일지 — 남은 횟수를 모두 예약한 것뿐이면 숨기지 않고 보여 준다(누르면 이유를 말한다)
+  const canSee = (c) => { const g = bookGuard(c, DB.me.member); return g.ok || !!g.full; };
+  const myArrangedClasses = () => DB.classes.filter((c) => c.status !== "closed" && c.schedule === "arranged" && myCenterClass(c) && canSee(c));
   function vMHome() {
     const ps = mpOrder(myPasses());
     const arrCls = myArrangedClasses();
@@ -3403,11 +3661,12 @@
     return ym === DB.TODAY.slice(0, 7) ? DB.TODAY : `${ym}-01`;
   };
   // 정산 내역(라인·노쇼 보상)이 실제로 있는 달 — 없는 달만 늘어놓지 않게. teacherId 지정 시 그 선생님 기준.
-  function settleMonths(teacherId) {
+  //   v2.99 atC = 센터 화면(우리 센터 것만). 선생님 «내 정산»은 내 것 전부.
+  function settleMonths(teacherId, atC) {
     const tOk = (tid) => !teacherId || tid === teacherId;
     const ds = [
-      ...DB.slines.filter((l) => l.status !== "removed" && tOk(l.teacherId)).map(slineDate),
-      ...DB.reports.filter((r) => r.status === "noshow_final" && tOk(noshowTeacher(r))).map(rpDate),
+      ...(atC ? cSlines() : DB.slines).filter((l) => l.status !== "removed" && tOk(l.teacherId)).map(slineDate),
+      ...DB.reports.filter((r) => r.status === "noshow_final" && tOk(noshowTeacher(r)) && (!atC || rpHere(r))).map(rpDate),
     ];
     return [...new Set(ds.filter(Boolean).map((d) => d.slice(0, 7)))].filter((ym) => ym <= capYm());
   }
@@ -3520,14 +3779,14 @@
     const selP = mSelPass();
     const arranged = DB.classes.filter((c) => c.status !== "closed" && c.schedule === "arranged" && myCenterClass(c) && (!selP || passFits(selP, c)));
     // v2.71 B3 ②: 일정 맞춤(PT) 수업을 들을 수 있는 회원에겐 그 칸을 달력 «위»에 둔다 — 달력에 내 수업이 없어 나가던 문제
-    const arrMine = arranged.some((c) => bookGuard(c, DB.me.member).ok);
+    const arrMine = arranged.some(canSee);
     const near = list.length ? null : mbNearest(sel);
     const item = (s) => {
       const c = cls(s.classId);
       const n = seatCount(s.id), w = waitBk(s.id).length, full = n >= c.capacity;
       const mine = DB.bookings.find((b) => b.slotId === s.id && b.memberId === DB.me.member && [...SEAT, "waitlisted"].includes(b.status));
       const past = isPast(s) || s.status !== "scheduled";
-      const g = mine || past ? null : bookGuard(c, DB.me.member, { date: s.date }); // v2.71 B3 ③: 못 듣는 수업은 흐리게 + 이유 한 줄
+      const g = mine || past ? null : bookGuard(c, DB.me.member, { date: s.date, passId: selP && passFits(selP, c, s.date) ? selP.id : null }); // v2.71 B3 ③: 못 듣는 수업은 흐리게 + 이유 한 줄
       const cant = (g && !g.ok) || (!mine && !past && selP && !passFits(selP, c, s.date)); // v2.76: 고른 멤버십으로 못 듣는 수업도 흐리게
       // v2.29 §A3: 우측 버튼(예약/마감/종료)은 전부 «상세로 이동»이라 셰브론으로 통일.
       // 가용 상태는 이미 부제 한 줄(지난 회차 / 정원 마감 / 잔여 N자리)이 말하고 있다.
@@ -3537,7 +3796,7 @@
           ${av("t", slotTeacher(s), "m")}
           <span class="grow"><span class="t"><span class="fp-time">${t12(s.time)}</span>${esc(c.title)}</span>
             <div class="muted small">${slotTeacherName(s)} 선생님${subTag(s)} · ${c.duration}분 · ${past ? "지난 수업" : mine ? "내 예약" : full ? `정원 마감${w ? ` · 대기 ${w}명` : ""}` : `잔여 ${c.capacity - n}자리`}</div>
-            ${cant ? `<div class="muted small">이 멤버십으론 못 들어요</div>` : ""}
+            ${cant ? `<div class="muted small">${g && g.full ? "남은 횟수를 모두 예약했어요" : "이 멤버십으론 못 들어요"}</div>` : ""}
             <div class="mt4 mb-badges"><span class="badge ${c.kind === "private" ? "b-rose" : "b-blue"}">${c.kind === "private" ? "개인 1:1" : `그룹 · 정원 ${c.capacity}명`}</span>${md ? `<span class="badge ${md.badge}">${md.label}</span>` : ""}</div></span>
         </span>
         <span class="chev" aria-hidden="true">›</span></div>`;
@@ -3545,16 +3804,16 @@
     const arrangedHtml = `<div class="sec-title" id="mb-arr">선생님과 시간 정해서 하는 수업 <span class="muted small" style="font-weight:var(--fw-bold,600)">— 날짜와 상관없이 원하는 시간을 요청해요</span></div>
       ${arranged.length ? arranged.map((c) => {
         const pend = mArrs().filter((a) => a.memberId === DB.me.member && a.classId === c.id && negoState(a) === "pending").length;
-        const ok = bookGuard(c, DB.me.member).ok;
+        const g0 = bookGuard(c, DB.me.member), ok = g0.ok;
         return `<button class="card card-tap${ok ? "" : " dim"}" onclick="location.hash='#/m/class/${c.id}'">
         <div class="row fp-row">${av("t", c.teacherId, "m")}<span class="grow"><b>${esc(c.title)}</b>
           <div class="muted small mt4">${esc(tName(c.teacherId))} 선생님 · ${c.duration}분</div>
-          <div class="mt8"><span class="badge ${c.kind === "private" ? "b-rose" : "b-blue"}">${c.kind === "private" ? "개인 1:1" : `그룹 · 정원 ${c.capacity}명`}</span>${pend ? `<span class="badge b-warn say">답 기다림 ${pend}건</span>` : ""}${ok ? "" : ` <span class="badge b-gray">이 멤버십으론 못 들어요</span>`}</div></span>
+          <div class="mt8"><span class="badge ${c.kind === "private" ? "b-rose" : "b-blue"}">${c.kind === "private" ? "개인 1:1" : `그룹 · 정원 ${c.capacity}명`}</span>${pend ? `<span class="badge b-warn say">답 기다림 ${pend}건</span>` : ""}${ok ? "" : ` <span class="badge b-gray">${g0.full ? "남은 횟수를 모두 예약했어요" : "이 멤버십으론 못 들어요"}</span>`}</div></span>
         <span class="arrow" style="color:var(--text-disabled)">›</span></div></button>`;
       }).join("") : `<div class="card flat"><p class="muted">선생님과 시간을 정해서 하는 수업이 없어요.</p></div>`}`;
     // v2.85 (검수 12-21): 휴대폰 첫 화면에 «달력 + 그 날 첫 수업»이 보이게 — 담당 선생님·일정 맞춤 칸은 목록 아래로 내리고,
     //   v2.71 B3 ②(일정 맞춤 수업이 있는 회원이 못 보고 나가던 문제)는 달력 위 한 줄 바로가기로 지킨다(누르면 그 칸으로 내려감).
-    const arrN = arranged.filter((c) => bookGuard(c, DB.me.member).ok).length;
+    const arrN = arranged.filter(canSee).length;
     const topRows = mTodoRowHtml() + (arrMine ? `<button type="button" class="todo-row" onclick="App.mbToArr()">
       <span class="ic">${IC.users}</span><span class="tr-t">선생님과 시간 정해서 하는 수업</span><span class="tr-n">${arrN}개</span><span class="chev" aria-hidden="true">›</span></button>` : "") + (mPendBig() ? asgPendWhyRow() : selP ? "" : mTeacherTodoRows());
     return shell("m", "예약", `
@@ -3619,14 +3878,15 @@
     const st = arrUI && arrUI.classId === c.id ? arrUI : { date: "", time: "" };
     const all = eligiblePasses(c, DB.me.member);
     const pid = bookPass[`c:${c.id}`] || mPassSel;
-    const sel = (pid && all.find((p) => p.id === pid)) || (st.date && eligiblePasses(c, DB.me.member, st.date)[0]) || all[0] || null;
-    return { all, sel, bad: !!(sel && st.date && !passFits(sel, c, st.date)) };
+    const free = (list) => list.find((p) => passFree(p) > 0) || list[0];
+    const sel = (pid && all.find((p) => p.id === pid)) || (st.date && free(eligiblePasses(c, DB.me.member, st.date))) || free(all) || null;
+    return { all, sel, bad: !!(sel && st.date && !passFits(sel, c, st.date)), full: !!sel && passFree(sel) <= 0 };
   }
   const arrWhen = () => `${dlabel(arrUI.date)}${arrUI.time ? ` ${t12(arrUI.time)}` : ""}`;
   function arrPassHtml(c) {
-    const { all, sel, bad } = arrPass(c);
+    const { all, sel, bad, full } = arrPass(c);
     if (!sel) return "";
-    return passPickRow(`c:${c.id}`, sel, all.length) + (bad ? `<div class="banner warn" id="arr-bad" role="alert">${icb("ban")}<span>고른 <b>${arrWhen()}</b>에는 이 멤버십을 쓸 수 없어요.
+    return passPickRow(`c:${c.id}`, sel, all.length) + (full ? `<div class="banner warn" role="alert">${icb("ban")}<span>${FULL_MSG_M}</span></div>` : "") + (bad ? `<div class="banner warn" id="arr-bad" role="alert">${icb("ban")}<span>고른 <b>${arrWhen()}</b>에는 이 멤버십을 쓸 수 없어요.
       ${sel.expiresAt && arrUI.date > sel.expiresAt ? `<b>${dlabel(sel.expiresAt)}</b>까지 쓸 수 있는 멤버십이에요. ` : ""}시간을 다시 고르거나 멤버십을 바꿔 주세요.</span></div>` : "");
   }
   let mcMore = false; // v2.39 F9: 수업 상세 «예약 가능 회차» 4주 뒤까지 펼쳤는지 — 그 화면 안에서만 유지
@@ -3651,12 +3911,12 @@
           <div class="divider"></div>
           <div id="arr-pass">${arrPassHtml(c)}</div>
           <div id="arr-ov">${arrOvHtml(c, st.date, st.time)}</div>
-          <button class="btn primary mt12" id="arr-go"${arrPass(c).bad ? " disabled" : ""} onclick="App.requestArrange('${c.id}')">예약 요청 보내기</button>
+          <button class="btn primary mt12" id="arr-go"${arrPass(c).bad || arrPass(c).full ? " disabled" : ""} onclick="App.requestArrange('${c.id}')">예약 요청 보내기</button>
         </div>
         <p class="muted small">선생님이 좋다고 하면 예약이 자동 등록되고 알림을 보내드려요. 안 된다고 하면 사유를 알려드려요.</p>`
         : `<div class="banner warn">${icb("ban")}<span>${g.msg}</span></div>`}
         ${myArrs.length ? `<div class="sec-title">보낸 요청</div><div class="card flat">${myArrs.map((a) => `
-          <div class="slot"><span class="grow"><b>${dlabel(a.date)} ${t12(a.time)}</b><div class="muted small">선생님 답을 기다리고 있어요</div></span>
+          <div class="slot"><span class="grow"><b>${dlabel(a.date)} ${t12(a.time)}</b><div class="muted small">${arrHeld(a) ? "담당 선생님 배정 중 · 정해지면 그 선생님에게 전달돼요" : "선생님 답을 기다리고 있어요"}</div></span>
           <span class="badge b-warn">답 기다림</span>
           <button class="btn sm ghost" onclick="App.arrangeCancel('${a.id}')">요청 취소</button></div>`).join("")}</div>` : ""}`, { back: true });
     }
@@ -3691,12 +3951,12 @@
     if (!myCenterClass(c)) return mGoneToBook(`«${esc(centerNameOf(classCenter(c)))}» 수업이라 열 수 없어요 — 회원님이 등록한 센터의 수업만 볼 수 있어요.`);
     const n = seatCount(s.id);
     const full = n >= c.capacity;
-    const g = bookGuard(c, DB.me.member, { date: s.date });
     const mine = DB.bookings.find((b) => b.slotId === id && b.memberId === DB.me.member && ACTIVE.includes(b.status));
     // v2.25 ③: 예약 전 = 자동 선택된 수업권 + «변경», 예약 뒤 = 실제로 차감될 수업권을 고정 표기(분쟁 방지)
     const pkey = `s:${id}`;
     const cands = eligiblePasses(c, DB.me.member, s.date);
     const usePass = mine ? (mine.passId && pass(mine.passId)) : chosenPass(pkey, cands);
+    const g = bookGuard(c, DB.me.member, { date: s.date, passId: !mine && usePass ? usePass.id : null });
     let action;
     if (mine) {
       const bd = mBkBadge(mine);
@@ -3723,17 +3983,16 @@
     } else if (isPast(s)) {
       action = `<button class="btn primary" disabled>지난 수업은 예약할 수 없어요</button>`;
     } else if (!g.ok) {
-      action = `<div class="banner warn">${icb("ban")}<span>${g.msg}</span></div>`;
+      action = `<div class="banner warn">${icb("ban")}<span>${g.msg}</span></div>${g.full && cands.some((p) => passFree(p) > 0) ? `<button class="btn ghost" onclick="App.passPick('${pkey}')">다른 멤버십으로 예약하기</button>` : ""}`;
     } else if (full) {
       // 하-4: 개인(1:1) 수업은 대기 없음
       action = isPrivateClass(c) ? `<button class="btn primary" disabled>정원 마감 (1:1 수업은 대기를 받지 않아요)</button>`
         : DB.policy.waitlist
         ? `<button class="btn primary" onclick="App.joinWaitlist('${s.id}')">예약 대기 신청 (${waitBk(s.id).length + 1}번째)</button>
-           <p class="muted small mt8" style="text-align:center">자리가 나면 순번대로 자동으로 예약되고 알림을 보내드려요.<br>대기 신청만으로는 횟수가 차감되지 않아요 — 차감은 수업 뒤 «수강 확인»에서 일어나요.<br>자리가 나서 예약된 뒤 취소하면 일반 예약과 같은 규정(${DB.policy.cancelMode === "conditional" ? `수업 ${DB.policy.cancelHours}시간 전까지 무료` : "취소 불가"})이에요.</p>`
+           <p class="muted small mt8" style="text-align:center">${DB.policy.waitlistPromote === "auto" ? "자리가 나면 순번대로 자동으로 예약되고 알림을 보내드려요." : "자리가 나면 센터가 예약으로 올리고 알림을 보내드려요."}<br>대기 신청만으로는 횟수가 차감되지 않아요 — 차감은 수업 뒤 «수강 확인»에서 일어나요.<br>자리가 나서 예약된 뒤 취소하면 일반 예약과 같은 규정(${DB.policy.cancelMode === "conditional" ? `수업 ${DB.policy.cancelHours}시간 전까지 무료` : "취소 불가"})이에요.</p>`
         : `<button class="btn primary" disabled>정원 마감 (이 센터는 대기를 받지 않아요)</button>`;
     } else {
-      // v2.67 QA② B-8: 잔여보다 많이 잡고 있으면 예약 «전»에 말한다(차단은 정책 — 형 판단 대기).
-      action = `${g.over ? `<div class="banner warn">${icb("info")}<span>${overbookMsg(g.over)}</span></div>` : ""}<button class="btn primary" onclick="App.book('${s.id}')">예약하기</button>`;
+      action = `<button class="btn primary" onclick="App.book('${s.id}')">예약하기</button>`;
     }
     return shell("m", "수업 상세", `
       <div class="card"><b>${esc(c.title)}</b>
@@ -3745,7 +4004,7 @@
              <b class="pp-name">${usePass ? esc(passDisplayName(usePass)) : "쓸 멤버십 없음"}</b>${usePass ? `<div class="muted small">${passLine(usePass)}</div>` : ""}</div>
              ${usePass && isCompanionUse(usePass, DB.me.member) ? `<div class="hint">공유 멤버십이에요 — 결석(노쇼)·늦은 취소 차감은 ${esc(memberName(usePass.memberId))}님의 이 멤버십에서 깎여요.</div>` : ""}
              ${usePass ? `<div class="hint">이 멤버십으로 들을 수 있는 수업: <b>${passScopeLabel(usePass)}</b></div>` : ""}
-             <div class="hint">수강 확인이 끝나면 이 멤버십에서 1회가 차감돼요.${!isPast(s) && ["booked", "waitlisted"].includes(mine.status) ? " 무료 취소하면 차감은 일어나지 않아요." : ""}</div>`
+             ${bkOver(mine) ? `<div class="banner warn mt8">${icb("ban")}<span>${SHORT_MSG_M}</span></div>` : `<div class="hint">수강 확인이 끝나면 이 멤버십에서 1회가 차감돼요.${!isPast(s) && ["booked", "waitlisted"].includes(mine.status) ? " 무료 취소하면 차감은 일어나지 않아요." : ""}</div>`}`
           : usePass ? passPickRow(pkey, usePass, cands.length) + `<div class="hint">이 멤버십으로 들을 수 있는 수업: <b>${passScopeLabel(usePass)}</b></div>`
           : `<div class="row" style="justify-content:space-between"><span class="muted">사용 멤버십</span><b>사용 가능한 멤버십 없음</b></div>`}
       </div>
@@ -3834,8 +4093,9 @@
       const c = cls(a.classId); const chg = a.kind === "change";
       const bd = negoState(a) === "pending" ? m4("wait", mArrBadge(a).sub, false, "답 기다림") : mArrBadge(a); // v2.76 M5: 보낸 요청은 «앞으로 있을 일» 안에 «답 기다림»으로
       const alt = negoState(a) === "declined" ? DB.proposals.find((p) => p.parentId === a.id && negoState(p) === "pending") : null;
-      return `<div class="slot">${av("t", (c || {}).teacherId, "m")}<span class="grow"><span class="t">${c ? c.title : ""} <span class="badge ${chg ? "b-rose" : "b-blue"}">${chg ? "변경 요청" : "예약 요청"}</span></span>
-        <div class="muted small">${chg ? `${a.origDesc || "기존 일정"} → ${optsLabel(a)} 희망` : `${dlabel(a.date)} ${t12(a.time)} 희망`}${c && teacher(c.teacherId) ? ` · ${esc(teacher(c.teacherId).name)} 선생님` : ""}</div>${subHtml(bd)}</span>
+      const tid = c && arrOwner(a);
+      return `<div class="slot">${av("t", tid || (c || {}).teacherId, "m")}<span class="grow"><span class="t">${c ? c.title : ""} <span class="badge ${chg ? "b-rose" : "b-blue"}">${chg ? "변경 요청" : "예약 요청"}</span></span>
+        <div class="muted small">${chg ? `${a.origDesc || "기존 일정"} → ${optsLabel(a)} 희망` : `${dlabel(a.date)} ${t12(a.time)} 희망`}${teacher(tid) ? ` · ${esc(tName(tid))} 선생님` : ""}</div>${subHtml(bd)}</span>
         <span class="badge ${bd.badge}">${bd.label}</span>
         ${negoState(a) === "pending" ? `<button class="btn sm ghost" onclick="App.arrangeCancel('${a.id}')">요청 취소</button>` : ""}
         ${alt ? `<button class="btn sm primary" onclick="App.scrollToNeed('m-mine')">받은 제안 보기</button>` : ""}</div>`;
@@ -3932,7 +4192,7 @@
         <div class="divider"></div>
         <p style="font-size:var(--fs-body,15px)">수업을 이상 없이 받으셨나요?<br><span class="muted small">확인하면 멤버십 1회가 차감되고 수업 기록이 남아요.</span></p></div>
       <div class="banner">${icb("lock")}<span>확인은 <b>회원 본인 계정</b>에서만 가능해요 — 선생님·센터가 대신 확인할 수 없어요. ${auto ? `${auto}시간 안에 응답이 없으면 자동 확인되며,` : `자동 확인 없이 센터가 수동 처리하며,`} 문제가 있으면 ${DB.policy.disputeDays}일 안에 이의를 낼 수 있어요.</span></div>
-      ${DB.policy.methodApp
+      ${bkShort(b) ? `<div class="banner warn">${icb("ban")}<span>${SHORT_MSG_M}</span></div>` : DB.policy.methodApp
         ? `<button class="btn primary" onclick="App.confirmAttendAsk('${b.id}')">받았어요 (수강 확인)</button>`
         : qrOnlyNote()}
       <button class="btn danger-ghost mt8" onclick="App.askDispute('${b.id}')">이의 있어요</button>`, { back: true });
@@ -4110,8 +4370,7 @@
     && (cls(s.classId) || {}).teacherId === DB.me.teacher && s.teacherId && s.teacherId !== DB.me.teacher);
   // v2.36: «답변 대기» = 회원이 보낸 일정 요청 + 일정 변경 요청. 희망 시간이 다 지난 건(만료)은 답할 게 없어 뺀다.
   function tPendingArrs() {
-    const myClassIds = DB.classes.filter((c) => c.teacherId === DB.me.teacher).map((c) => c.id);
-    return DB.arranges.filter((a) => myClassIds.includes(a.classId) && negoState(a) === "pending");
+    return DB.arranges.filter((a) => negoState(a) === "pending" && arrTo(a) === DB.me.teacher); // v2.99: 받을 사람 = 지금 담당(arrTo)
   }
   function vTHome() {
     const today = dayList(tSlots(), DB.TODAY); // v2.67 QA② A-6: 전날 23:30 시작 회차가 오늘 01:00 까지 이어진다
@@ -4198,15 +4457,16 @@
   // v2.77 (선생님 I2): 요청에 답하기 전에 «그 시간 내가 비었나» — 같은 판정(overlapSlots 3일 창)으로 한 줄
   function tFreeLine(c, date, time) {
     if (!c) return "";
-    const hits = overlapSlots(c.teacherId, date, time, c.duration || DEFAULT_DURATION_MIN, []);
+    const hits = overlapSlots(DB.me.teacher, date, time, c.duration || DEFAULT_DURATION_MIN, []);
     return hits.length
       ? `<div class="free-line busy">${ici("alert")}${hits.slice(0, 2).map((h) => `${t12(h.time)} ${esc(clsTitle(h.classId))}`).join(", ")}과 겹쳐요</div>`
       : `<div class="free-line ok">${ici("check")}이 시간 비어 있어요</div>`;
   }
+  // v2.99: 이 요청에 지금 «좋아요»를 누를 수 있나 — 고른 멤버십·지금 담당·남은 횟수까지 예약과 같은 검사. 못 하면 이유 그대로 보여 준다(다른 멤버십으로 몰래 바꾸지 않는다)
+  const arrGuard = (a) => bookGuard(cls(a.classId), a.memberId, { date: a.date, passId: a.passId || null, role: "t", teacherId: isPrivateCls(cls(a.classId)) ? arrTo(a) : null });
   function vTRequests() {
-    const myClassIds = DB.classes.filter((c) => c.teacherId === DB.me.teacher).map((c) => c.id);
-    const mine = DB.arranges.filter((a) => myClassIds.includes(a.classId));
-    const stRow = (a) => { const st = ARR_ST[negoState(a)] || ARR_ST.declined;
+    const mine = DB.arranges.filter((a) => arrOwner(a) === DB.me.teacher); // v2.99: 담당이 바뀐 요청은 새 담당 목록으로, 답한 요청은 답한 사람 기록에
+    const stRow = (a) => { const st = a.canceledBy === "system" ? [NEGO_CLOSE[a.closeReason] || "닫힘", "b-gray"] : ARR_ST[negoState(a)] || ARR_ST.declined;
       return `<div class="mt4"><span class="badge ${st[1]} say">${st[0]}</span>${a.declineReason ? ` <span class="muted small">사유: ${esc(a.declineReason)}</span>` : ""}</div>`; };
     const reqHead = (a, c, badge) => faceHead(av("m", a.memberId, "m"), `<b>${esc(memberName(a.memberId))}</b> ${badge}`, seg([c ? esc(c.title) : "", c && tCtrOn(classCenter(c)) ? esc(centerNameOf(classCenter(c))) : ""]));
     // 받은 일정 요청 (시간표 없는 수업의 첫 시간 잡기)
@@ -4216,7 +4476,7 @@
     const reqItem = (a) => {
       const c = cls(a.classId);
       const pend = negoState(a) === "pending";
-      const busy = pend && overlapSlots(c.teacherId, a.date, a.time, c.duration || DEFAULT_DURATION_MIN, []).length > 0;
+      const busy = pend && overlapSlots(DB.me.teacher, a.date, a.time, c.duration || DEFAULT_DURATION_MIN, []).length > 0;
       // v2.77 (선생님 I2): 겹치면 «다른 시간 제안»이 큰 버튼, «좋아요»는 «그래도 좋아요»로 작게
       const yes = `<button class="btn sm ${busy ? "ghost" : "primary"}" onclick="App.arrangeAccept('${a.id}')">${busy ? "그래도 좋아요" : "좋아요"}</button>`;
       const alt = `<button class="btn sm ${busy ? "primary" : "ghost"}" onclick="App.arrangeAltAsk('${a.id}')">다른 시간 제안</button>`;
@@ -4224,7 +4484,7 @@
       return `<div class="tl-item${tJustDone === a.id ? " just" : ""}"><span class="grow">${reqHead(a, c, `<span class="badge b-blue">예약 요청</span>${tJustDone === a.id ? ` <span class="badge b-rose">방금</span>` : ""}`)}
         <div><b>${dlabel(a.date)} ${t12(a.time)}</b> 희망</div>${a.note ? `<div class="muted small">"${esc(a.note)}"</div>` : ""}
         ${pend ? tFreeLine(c, a.date, a.time) : ""}
-        ${pend ? (() => { const g = bookGuard(c, a.memberId, { date: a.date, role: "t" }); return !g.ok && g.gate ? `<div class="free-line busy">${ici("alert")}${g.gate === "none" ? "담당 선생님이 아직 없는 회원이라 좋다고 할 수 없어요" : "내 담당 회원이 아니라 좋다고 할 수 없어요"} — «안 돼요»로 답해 주세요</div>` : ""; })() : ""}
+        ${pend ? (() => { const g = arrGuard(a); return !g.ok ? `<div class="free-line busy">${ici("alert")}<span>${g.msg}</span></div>` : ""; })() : ""}
         <div class="muted small">${t12text(a.at)} 보냄</div>
         ${pend ? `<div class="btn-row col">${busy ? alt : yes}<span class="btn-row half">${busy ? yes : alt}${no}</span></div>` : stRow(a)}
       </span></div>`;
@@ -4327,7 +4587,7 @@
         const canPropose = priv && !done && s.status === "scheduled" && !isPast(s) && b.status === "booked";
         // v2.77 (선생님 I12): 처음 맡는 선생님도 «이 회원 몇 번 남았지?»를 알게 — 멤버십 이름 · 남은 횟수 한 줄
         const bp = b.passId ? pass(b.passId) : null;
-        return `<div class="slot">${av("m", b.memberId, "m")}<span class="grow"><b>${seatNameHtml(b)}</b>${bp ? `<div class="muted small">${seg([esc(bp.name), `남은 ${bp.remaining}회 / ${bp.total}회`])}</div>` : ""}</span><span class="badge ${bd.badge}">${bd.label}</span>
+        return `<div class="slot">${av("m", b.memberId, "m")}<span class="grow"><b>${seatNameHtml(b)}</b>${bp ? `<div class="muted small">${seg([esc(bp.name), `남은 ${bp.remaining}회 / ${bp.total}회`])}</div>` : ""}${bkFrozenKeep(b) ? subHtml(bd) : ""}</span><span class="badge ${bd.badge}">${bd.label}</span>
           ${canPropose ? (pendingChangeFor(b.id)
             // v2.77 (선생님 I4): 같은 노란 배지가 «내가 답할 일»과 «회원 답 기다림»에 같이 붙던 것 — 내 답이 필요하면 빨간 버튼으로 바로 그 요청에
             ? (changeInFlight(b.id).initiator === "member"
@@ -4405,7 +4665,8 @@
   // v2.63 (형 확정 09-15 A안 ⑤): 센터 역할은 1단계에서 고른 «기준 선생님»이 2단계 수업 목록의 기본 필터가 된다.
   // ⛔ccState()를 부르지 마라 — ccState가 이 함수를 부르므로 무한 재귀가 된다. ccUI를 직접 본다(null이면 무필터).
   const ccClasses = (role) => {
-    const base = (role === "t" ? DB.classes.filter((c) => c.teacherId === DB.me.teacher) : DB.classes).filter((c) => c.status !== "closed");
+    // v2.99: 센터는 자기 센터 수업만, 선생님은 지금 소속된 센터의 내 수업만 — 다른 센터 수업에 만들어지던 문제
+    const base = DB.classes.filter((c) => c.status !== "closed" && (role === "t" ? c.teacherId === DB.me.teacher && tActiveById(DB.me.teacher, classCenter(c)) : classCenter(c) === DB.center.id));
     const tid = role === "c" && ccUI && ccUI.role === "c" ? ccUI.tSel : null;
     return tid ? base.filter((c) => c.teacherId === tid) : base;
   };
@@ -4937,14 +5198,14 @@
     // v2.61 (형 확정 ①): 수업의 센터 = «고른 멤버십의 센터». 선생님이 고르는 드롭다운은 없다.
     // 「자리 열어두고 신청 받기」처럼 멤버십을 아직 안 고른 경로는 내 활동 센터가 1곳이면 그곳으로,
     // 2곳 이상이면 «어느 센터 멤버십으로 열 수업인지»를 자격 멤버십(상품)의 센터가 정한다.
-    const ctr = ccPickCenter(role, prodIds);
+    const ctr = ccPickCenter(role, prodIds, memIds);
     if (!ctr.ok) { toast(ctr.msg); return null; }
     return { id: nid("c"), title: clean(U.title).trim(), teacherId, kind, capacity, centerId: ctr.centerId,
       schedule: U.sched, scheduleLabel: U.sched === "fixed" ? "매주 같은 시간" : "회원과 일정 맞춤", duration: DEFAULT_DURATION_MIN,
       eligibility: elig, eligibleProductIds: elig === "list" ? [] : prodIds, memberIds: elig === "pass" ? [] : memIds, status: "active" };
   }
   // 새 수업의 센터를 정한다 — 유일한 근거는 «고른 멤버십»(assign) 또는 «고른 자격 상품»(open)이다.
-  function ccPickCenter(role, prodIds) {
+  function ccPickCenter(role, prodIds, memIds) {
     const U = ccUI;
     const mine = roleCenters(role);
     const uniq = (xs) => [...new Set(xs)];
@@ -4961,8 +5222,11 @@
       if (!mine.includes(cids[0])) return { ok: false, msg: `«${centerNameOf(cids[0])}» 소속이 아니라 그 센터 수업은 만들 수 없어요.` };
       return { ok: true, centerId: cids[0] };
     }
-    // 멤버십 근거가 없는 경우(유효 멤버십 없는 회원만 골랐을 때 등) — 뒤이은 bookGuard가 어차피 막는다.
-    return { ok: true, centerId: mine.length === 1 ? mine[0] : DB.center.id };
+    if (mine.length <= 1 || role === "c") return { ok: true, centerId: mine[0] || DB.center.id };
+    // v2.99: 여러 센터 선생님이 «지정 회원»만 고른 경우 — 그 회원들이 다니는 센터로. 지금 보고 있는 센터로 짐작해 만들지 않는다(다른 센터에 생기던 문제).
+    const at = mine.filter((cid) => (memIds || []).length && memIds.every((mid) => DB.passes.some((p) => p.memberId === mid && passCenter(p) === cid && passOpenSt(passState(p)))));
+    if (at.length === 1) return { ok: true, centerId: at[0] };
+    return { ok: false, msg: "어느 센터 수업인지 정할 수 없어요 — 자격을 «멤버십»으로 고르면 그 멤버십의 센터 수업으로 만들어요." };
   }
   const ccPastAsk = () => modal(`<h3>지난 일시로는 만들 수 없어요</h3><p>수업은 앞으로의 일시로만 만들 수 있어요. 지난 수업 처리(보고 누락 등)는 센터 관리자에게 사유와 함께 요청해 주세요 — 모든 예외 처리는 기록으로 남아요.</p>
     <div class="btn-row"><button class="btn primary" onclick="App.closeModal()">확인</button></div>`);
@@ -5017,6 +5281,10 @@
       if (!g.ok) { errs.push(`<b>${esc(m.name)}</b>: ${g.msg}`); continue; }
       passOf[mid] = g.pass;
     }
+    // v2.99: 한 멤버십을 여러 명이 함께 쓰면(가족 공유) 한 명씩은 괜찮아도 합치면 남은 횟수를 넘을 수 있다
+    const cnt = {};
+    Object.values(passOf).forEach((p) => { cnt[p.id] = (cnt[p.id] || 0) + 1; });
+    Object.keys(cnt).filter((pid) => cnt[pid] > passFree(pass(pid))).forEach((pid) => errs.push(`«${esc(pass(pid).name)}»: 새로 예약할 수 있는 횟수가 ${passFree(pass(pid))}회인데 ${cnt[pid]}명을 골랐어요.`));
     let sl = null, d, t;
     if (joinId) {
       sl = slot(joinId);
@@ -5235,7 +5503,11 @@
     // v2.77 선생님 I7: 여러 센터에서 일하면 합계 아래에 센터별 금액 — 어느 센터 수업료인지 대조할 수 있게
     const tMid = (DB.teachers.find((x) => x.id === DB.me.teacher) || {}).memberId;
     const myCtrs = [...new Set(DB.affils.filter((a) => a.memberId === tMid && a.role === "teacher" && a.status === "active").map((a) => a.centerId))];
-    const byCtr = myCtrs.length > 1 ? myCtrs.map((cid) => [centerNameOf(cid), elig.filter((l) => slineCenter(l) === cid).reduce((a, l) => a + l.unitPrice, 0)]) : [];
+    // v2.99: 센터별 금액을 더하면 위 합계와 같아야 한다 — 조정·결석 보상도 그 센터 몫으로, 그만둔 센터의 이번 달 수업료도 한 줄
+    const sumAt = (cid) => elig.filter((l) => slineCenter(l) === cid).reduce((a, l) => a + l.unitPrice, 0) + adjs.filter((l) => slineCenter(l) === cid).reduce((a, l) => a + l.amount, 0)
+      + (rewardOn() ? ns.filter((r) => rpCenter(r) === cid).reduce((a, r) => a + noshowAmt(r), 0) : 0);
+    const ctrs = [...new Set([...myCtrs, ...elig.map(slineCenter), ...adjs.map(slineCenter)])];
+    const byCtr = ctrs.length > 1 ? ctrs.map((cid) => [centerNameOf(cid), sumAt(cid)]) : [];
     const pushedN = elig.filter((l) => l.pushed).length; // v2.71 [C]: «보내면 뭐가 되는지»를 선생님 쪽에서도 보여준다
     return shell("t", "내 정산", `
       ${monthNav(sel, "te")}
@@ -5267,9 +5539,10 @@
   // [구역 19] 화면 — 센터(vC*)
   //   PC 1440 기준. 상품·판매권·수업·확인·정산·정책·선생님.
   // ═══════════════════════════════════════════════════════════════════════════════
+  const notMyCtr = (r) => { if (rpHere(r)) return false; closeModal(); toast("다른 센터 수업이에요 — 그 센터에서 처리해요."); return true; };
   function autoStats(teacherId) {
-    const lines = DB.slines.filter((l) => l.teacherId === teacherId && l.status !== "removed" && isLesson(l));
-    const ns = noshowFinals(teacherId);
+    const lines = cSlines().filter((l) => l.teacherId === teacherId && l.status !== "removed" && isLesson(l));
+    const ns = noshowFinals(teacherId).filter(rpHere);
     const auto = lines.filter((l) => l.auto).length + ns.filter((r) => r.autoFinal).length;
     const total = lines.length + ns.length;
     return { auto, total, rate: total ? Math.round((auto / total) * 100) : 0 };
@@ -5725,7 +5998,7 @@
     <span class="tr-t">담당 선생님 배정 중<span class="tr-sub">${esc(passDisplayName(p))} · 배정되면 예약할 수 있어요</span></span><span class="chev" aria-hidden="true">›</span></button>`;
   // 이 멤버십의 담당 선생님과 지금 실제로 잡을 수 있는 1:1 수업(시간표 수업은 빈 자리가 있을 때만)
   const asgLessonClasses = (p) => { const tid = assigneeOf(p);
-    return !tid || passState(p) !== "active" ? [] : DB.classes.filter((c) => isPrivateCls(c) && c.teacherId === tid && c.status !== "closed" && myCenterClass(c) && passFits(p, c) && bookGuard(c, DB.me.member).ok
+    return !tid || passState(p) !== "active" ? [] : DB.classes.filter((c) => isPrivateCls(c) && c.teacherId === tid && c.status !== "closed" && myCenterClass(c) && passFits(p, c) && canSee(c)
       && (c.schedule === "arranged" || DB.slots.some((s) => s.classId === c.id && mbBookable(s) && passFits(p, c, s.date) && seatCount(s.id) < c.capacity))); };
   // 담당이 «처음» 정해졌고 그 선생님과 잡은 1:1 예약이 아직 하나도 없는 회원 — 잡을 수업이 없으면(눌러도 막히면) 없음
   function mFirstLesson() {
@@ -5756,7 +6029,7 @@
     const nb = DB.bookings.filter((b) => tps.has(b.passId) && b.memberId === DB.me.member && ["booked", "confirm_wait"].includes(b.status) && slot(b.slotId) && !isPast(slot(b.slotId)) && slotOf(b.slotId).status !== "canceled")
       .sort((x, y) => slotAt(slot(x.slotId)) - slotAt(slot(y.slotId)))[0];
     const ns = nb ? slot(nb.slotId) : null;
-    const reqCls = t ? DB.classes.filter((c) => c.teacherId === t.id && c.kind === "private" && c.schedule === "arranged" && c.status !== "closed" && myCenterClass(c) && bookGuard(c, DB.me.member).ok) : [];
+    const reqCls = t ? DB.classes.filter((c) => c.teacherId === t.id && c.kind === "private" && c.schedule === "arranged" && c.status !== "closed" && myCenterClass(c) && canSee(c)) : [];
     // v2.97: 큰 사진 → 다음 수업·요청 → 맡은 멤버십 → 소개. 소속 센터는 «내가 이 선생님께 배우는 센터»만 적는다.
     const mine = t ? [...new Set(myLessonPasses().filter((x) => assigneeOf(x) === t.id).map(passCenter))] : [];
     return shell("m", "내 담당 선생님", t ? `${heroHtml(t)}
@@ -6311,7 +6584,7 @@
     const st = passState(p);
     const reviveTxt = () => { const last = lastClosedAsg(p);
       if (passOpenSt(st)) return `${curTxt} 그대로`;
-      if (last && ["expired", "exhausted"].includes(last.endReason)) return tActiveById(last.teacherId) ? `${esc(tName(last.teacherId))} 선생님 다시 담당` : `담당 없음 (지난 담당 ${esc(tName(last.teacherId))} 선생님 퇴사) → 센터 할 일`;
+      if (last && ["expired", "exhausted"].includes(last.endReason)) return tActiveById(last.teacherId, passCenter(p)) ? `${esc(tName(last.teacherId))} 선생님 다시 담당` : `담당 없음 (지난 담당 ${esc(tName(last.teacherId))} 선생님 퇴사) → 센터 할 일`;
       return "담당 없음 → 센터 할 일"; };
     let title = PASS_EV[type], body = "", eff = [], go = "바꾸기", danger = false, ready = true;
     if (type === "extend") {
@@ -6331,7 +6604,7 @@
     } else if (type === "freeze") {
       const to = addDays(DB.TODAY, 14);
       body = `<p class="muted small">오늘부터 <b>${dlabel(to)}</b>까지 14일 일시정지해요.</p>`;
-      eff = [["담당", `${curTxt} 그대로`], ["예약", "정지 기간엔 새 예약 막힘(지금 규칙)"], ["선생님 «내 회원»", `«정지 중 ~${dlabel(to)}» 표시`]];
+      eff = [["담당", `${curTxt} 그대로`], ["예약", "정지 기간엔 새 예약 막힘"], ["정지 기간 예약", (() => { const n = freezeBkList(p, to).length; return n ? `${n}건 취소 · 회원·선생님에게 알림(실제 정지 창에서는 하나씩 고름)` : "없음"; })()], ["선생님 «내 회원»", `«정지 중 ~${dlabel(to)}» 표시`]];
     } else if (type === "unfreeze") {
       body = `<p class="muted small">정지를 오늘 풀어요. 정지한 날 수만큼 만료일이 뒤로 밀려요.</p>`;
       eff = [["담당", `${curTxt} 그대로`], ["예약", "다시 예약 가능"], ["선생님 «내 회원»", "«정지 중» 표시 지움"]];
@@ -6356,7 +6629,7 @@
       const prevT = cur || teacher((lastClosedAsg(p) || {}).teacherId);
       title = "새 1:1 멤버십 생김"; go = "새 멤버십 만들기";
       body = `<p class="muted small">${esc(memberName(p.memberId))} 회원에게 «${esc(p.name)}» 같은 상품이 한 장 더 생긴 것으로 해요(판매 화면은 그대로 — 생긴 «뒤» 반응만).</p>`;
-      eff = [["담당", prevT ? (tActiveById(prevT.id) ? `직전 담당 ${esc(prevT.name)} 선생님 이어받음 + 센터 알림(바꿀 수 있어요)` : `직전 담당 ${esc(prevT.name)} 선생님 퇴사 → 담당 없음 + 센터 할 일`) : "담당 없음 → 센터 할 일 «담당을 정해 주세요»"]];
+      eff = [["담당", prevT ? (tActiveById(prevT.id, passCenter(p)) ? `직전 담당 ${esc(prevT.name)} 선생님 이어받음 + 센터 알림(바꿀 수 있어요)` : `직전 담당 ${esc(prevT.name)} 선생님 퇴사 → 담당 없음 + 센터 할 일`) : "담당 없음 → 센터 할 일 «담당을 정해 주세요»"]];
     }
     return `<div class="mh-sheet pd-sheet"><h3>${title} <span class="badge b-gray">시연용</span></h3>
       <p class="muted small asg-sub">${esc(memberName(p.memberId))} · ${esc(p.name)}</p>
@@ -6387,6 +6660,17 @@
     && slot(b.slotId) && !isPast(slot(b.slotId)) && passCenter(pass(b.passId)) === DB.center.id)
     .sort((x, y) => slotAt(slot(x.slotId)) - slotAt(slot(y.slotId)));
   const REVIEW_WHY = (b) => b.review.reason === "count" ? `남은 횟수(${b.review.remaining}회)보다 많이 잡힌 예약` : `만료일(${dlabel(b.review.expiresAt)}) 뒤 수업`;
+  function vCShort() {
+    const list = cShortReps();
+    return shell("c", "횟수가 모자란 수업", `
+      <div class="banner">${icb("info")}<span>수업은 했는데 멤버십에 <b>남은 횟수가 없어</b> 끝내지 못한 수업이에요. 정하기 전까지 선생님 정산에 안 들어가요.</span></div>
+      ${list.length ? `<div class="cards mt12">${list.map((r) => { const b = DB.bookings.find((x) => x.id === r.bookingId), p = passForReport(r, b), s = slot(r.slotId) || slot(b.slotId);
+        return `<div class="card rv-card"><div class="row fp-row">${av("m", rpMid(r), "m")}<span class="grow"><b>${esc(r.member)}</b> <span class="muted small">${esc(p.name)} · 남은 ${p.remaining}회</span></span><span class="badge b-warn">${r.noshow ? "결석(노쇼)" : "횟수 모자람"}</span></div>
+          <div class="mt4"><b>${dlabel(s.date)} ${t12(s.time)}</b> <span class="muted small">${esc(clsTitle(s.classId))} · ${slotTeacherName(s)} 선생님</span></div>
+          <div class="btn-row mt8"><button type="button" class="btn sm primary" onclick="App.shortAsk('${r.id}','add')">횟수 추가하고 끝내기</button>
+            <button type="button" class="btn sm ghost" onclick="App.shortAsk('${r.id}','none')">횟수 안 깎고 끝내기</button></div></div>`; }).join("")}</div>`
+        : `<div class="card flat mt12"><p class="muted">횟수가 모자란 수업이 없어요.</p></div>`}`, { back: true, backTo: "#/c/home" });
+  }
   function vCReview() {
     const list = cReviewBks();
     return shell("c", "정리 필요 예약", `
@@ -6540,7 +6824,7 @@
     if (!tlvUI || tlvUI.aid !== aid) tlvUI = { aid, mode: L && L.status === "planned" ? L.mode : "now", date: L && L.status === "planned" ? L.date : addDays(DB.TODAY, 7), dateEdit: false };
     const U = tlvUI;
     const t = teacher(DB.me.teacher);
-    const sc = t ? tLeaveScope(t.id, null) : { classes: [], asgs: [], bks: [] };
+    const sc = t ? tLeaveScope(t.id, null, a.centerId) : { classes: [], asgs: [], bks: [] };
     const info = `<div class="card flat lv-res">
       <div class="pd-eff-r"><span class="muted">맡은 수업</span><b>${sc.classes.length}개</b></div>
       <div class="pd-eff-r"><span class="muted">1:1 담당 회원</span><b>${new Set(sc.asgs.map((x) => x.p.memberId)).size}명</b></div>
@@ -6653,7 +6937,8 @@
         <b>${r.kind === "full" ? "전체 해지" : "일부 횟수만 환불"} ${r.refundCount}회 · ${won(r.refundAmount)}</b>
         <div class="muted small">${t12text(r.at)} · ${esc(REFUND_REASON[r.reason] || r.reason)} · ${esc(r.memo)}</div>
         <div class="muted small">이용분 공제 ${r.usedCount}회 × ${won(r.deductUnitPrice)} (${r.deductBasis === "list" ? "정가 단가" : "실구매 단가"}) · 위약금 ${r.penaltyRate}% ${won(r.penaltyAmount)}${r.adjustAmount ? ` · 가감 ${won(r.adjustAmount)}` : ""}</div>
-        <div class="muted small">돌려드릴 방법: ${r.payouts.map((x) => `${PAY_METHOD[x.method] || x.method} ${won(x.amount)}`).join(" · ")}</div></span>
+        <div class="muted small">돌려드릴 방법: ${r.payouts.map((x) => `${PAY_METHOD[x.method] || x.method} ${won(x.amount)}`).join(" · ")}</div>
+        ${(r.redoBks || []).length ? `<div class="small mt4"><b>다시 잡아야 할 예약 ${r.redoBks.length}건</b> <span class="muted">${r.redoBks.map((id) => { const s = slot(DB.bookings.find((b) => b.id === id).slotId); return `${dlabel(s.date)} ${t12(s.time)} ${esc(clsTitle(s.classId))}`; }).join(" · ")}</span></div>` : ""}</span>
         ${r.voidedAt ? `<span class="badge b-gray">취소됨</span>` : `<button class="btn sm ghost" onclick="App.refundVoidAsk('${r.id}')">환불 취소</button>`}</div>`).join("")}</div>` : ""}
 
       <div class="sec-title">횟수 기록</div>
@@ -7242,6 +7527,7 @@
   function vClassManage(role, id) {
     const c = cls(id);
     if (!c) return vClasses(role);
+    if (role === "c" && classCenter(c) !== DB.center.id) { toast(`«${centerNameOf(classCenter(c))}» 수업이라 여기서는 볼 수 없어요.`); return vClasses(role); } // v2.99
     if (role === "t" && (c.teacherId !== DB.me.teacher || !classAuth(teacher(DB.me.teacher)).ok)) return vClasses(role);
     const future = DB.slots.filter((s) => s.classId === id && s.status === "scheduled" && !isPast(s));
     const affected = future.reduce((a, s) => a + DB.bookings.filter((b) => b.slotId === s.id && ["booked", "waitlisted"].includes(b.status)).length, 0);
@@ -7384,6 +7670,7 @@
   function vCSlot(id) {
     const s = slot(id);
     if (!s) { cClsTab = "cal"; return vCClasses(); } // v2.43: 예약 현황 세그로 폴백 (구 vCBookings)
+    if (slotCenter(s) !== DB.center.id) { toast(`«${centerNameOf(slotCenter(s))}» 수업이라 여기서는 볼 수 없어요.`); cClsTab = "cal"; return vCClasses(); } // v2.99
     const c = cls(s.classId);
     const seats = seatBk(s.id);
     const w = waitBk(s.id);
@@ -7412,7 +7699,7 @@
           ${b.status === "booked" && s.status === "scheduled" && !isPast(s) ? `<button class="btn sm ghost" onclick="App.centerCancelAsk('${b.id}')">취소</button>` : ""}</div>`;
       }).join("") : `<p class="muted">예약자가 없어요.</p>`}</div>
       ${w.length ? `<div class="sec-title">대기열</div><div class="card flat">${w.map((b) => `
-        <div class="slot">${av("m", b.memberId, "s")}<span class="grow"><b>${esc(memberName(b.memberId))}</b></span><span class="badge b-warn">대기 ${b.pos}번</span></div>`).join("")}</div>
+        <div class="slot">${av("m", b.memberId, "s")}<span class="grow"><b>${esc(memberName(b.memberId))}</b></span><span class="badge b-warn">대기 ${b.pos}번</span>${DB.policy.waitlistPromote !== "auto" && s.status === "scheduled" && !isPast(s) && seats.length < c.capacity ? `<button type="button" class="btn sm ghost" onclick="App.waitUp('${b.id}')">예약으로 올리기</button>` : ""}</div>`).join("")}</div>
         <p class="muted small">자리가 나면 ${DB.policy.waitlistPromote === "auto" ? "순번대로 자동 확인돼요" : "센터가 직접 예약으로 올려요"}.</p>` : ""}`, { back: true });
   }
   // v2.74 (센터 I4): «해야 할 일 › 보고 안 된 수업» — 선생님이 «수업 끝 보고»를 하면 여기서 빠진다
@@ -7432,16 +7719,16 @@
   // v2.76 M9: 센터가 손댈 수강 확인 — 이의(이의·센터 판정 결석)와 자동 확인(차감 취소 검토). 홈 한 줄과 수강 확인 칩이 같은 셈을 쓴다.
   function cConfirmNeed() {
     const centerNoshow = DB.policy.noshowActor === "center_only";
-    return { disp: DB.reports.filter((r) => r.status === "disputed" || (r.status === "noshow_wait" && centerNoshow)), auto: DB.reports.filter((r) => r.status === "auto") };
+    const all = DB.reports.filter(rpHere);
+    return { disp: all.filter((r) => r.status === "disputed" || (r.status === "noshow_wait" && centerNoshow)), auto: all.filter((r) => r.status === "auto") };
   }
   function vCConfirms() {
     const warns = cAutoWarns();
     // v2.29 §A4·§B12: 액션이 있는 행(이의 인정/기각 · 자동확정 취소 · 센터 노쇼 판정)이 «처리 필요»로 올라온다.
     const centerNoshow = DB.policy.noshowActor === "center_only";
     const isNeed = (r) => r.status === "disputed" || r.status === "auto" || (r.status === "noshow_wait" && centerNoshow);
-    const need = DB.reports.filter(isNeed);
     const cn = cConfirmNeed();
-    const rest = DB.reports.filter((r) => !isNeed(r));
+    const rest = DB.reports.filter((r) => rpHere(r) && !isNeed(r));
     // v2.52: auto·disputed는 위 isNeed가 항상 선점(액션 있음)해서 여기 못 온다 — 미확정 상태만 남긴다.
     const INPROG = ["pending", "noshow_wait"];
     const inprog = rest.filter((r) => INPROG.includes(r.status));
@@ -7546,7 +7833,10 @@
   // v2.67 QA② C-3: 센터 정산이 «타센터 수업의 라인»까지 합산했다. 라인 → 회차 → 수업 → 센터로 조인한다.
   // 센터를 못 찾는 옛 라인은 운영 센터 것으로 본다(classCenter 폴백과 같은 규칙) — 기존 집계를 흔들지 않는다.
   const slineCenter = (l) => { const sl = l && l.slotId ? slot(l.slotId) : null;
-    const c = cls((sl && sl.classId) || (l && l.classId)); return c ? classCenter(c) : DB.center.id; };
+    const c = cls((sl && sl.classId) || (l && l.classId)); if (c) return classCenter(c);
+    // v2.99: 회차가 안 이어진 옛 줄은 «그 멤버십의 센터» 것이다 — 지금 보는 센터 것으로 세면 두 센터 정산이 합쳐졌다. 조정 줄은 원래 줄을 따른다.
+    const o = l && l.origLineId ? line(l.origLineId) : null; if (o && o !== l) return slineCenter(o);
+    return l && l.passId && pass(l.passId) ? passCenter(pass(l.passId)) : DB.center.id; };
   const cSlines = () => DB.slines.filter((l) => slineCenter(l) === DB.center.id);
   const slineTime = (l) => l.lessonTime || "";
   const slineTitle = (l) => l.classTitle || "";
@@ -7583,7 +7873,7 @@
           l.amount, l.amount]);
         total += l.amount; adjN++;
       });
-      if (rewardOn()) noshowFinals(t.id).filter((r) => inYm(rpDate(r))).forEach((r) => {
+      if (rewardOn()) noshowFinals(t.id).filter((r) => rpHere(r) && inYm(rpDate(r))).forEach((r) => {
         const amt = noshowAmt(r);
         rows.push([rpWhen(r), rpTitle(r), t.name, r.member, "", "결석(노쇼) 보상 (센터 정책)", amt, amt]);
         total += amt; nsCnt++;
@@ -7614,7 +7904,7 @@
       // v2.65: 미전송 조정 라인도 같은 전송에 실린다 — 차액이 «다음 정산»에 반영되는 경로가 이것뿐이다.
       adjs,
       rewards: rewardOn() && DB.policy.noshowRewardPush === "auto"
-        ? noshowFinals(tid).filter((r) => !r.rewardPushed && inYm(rpDate(r)) && noshowRewarded(r)) : [], // v2.59: 0원 보상 제외
+        ? noshowFinals(tid).filter((r) => rpHere(r) && !r.rewardPushed && inYm(rpDate(r)) && noshowRewarded(r)) : [], // v2.59: 0원 보상 제외
     };
   }
   // ══ v2.65 ⭐ 잠금 경계 = sline.pushed (형 확정 09-17 «월마감 신설 폐기 · 샐리가 확정 권한») ══
@@ -7622,12 +7912,12 @@
   // 🔴샐리에서 이미 «승인»했다면 회수하면 안 된다 — 샐리 withdrawSettlement(승인 철회)를 먼저 해야 한다.
   // [SERVER] 전송 배치 뷰(회수 단위). 프론트 계산은 표시용 — 서버 권위. sally_push_batches(push_id PK, teacher_id, ym, status, sally_response).
   function pushBatches(tid, ym) {
-    const ls = DB.slines.filter((l) => l.teacherId === tid && l.pushed && l.pushId
+    const ls = cSlines().filter((l) => l.teacherId === tid && l.pushed && l.pushId
       && (ym ? (slineDate(l) || "").slice(0, 7) === ym : true));
     const by = {};
     ls.forEach((l) => (by[l.pushId] = by[l.pushId] || []).push(l));
     const rs = DB.reports.filter((r) => r.rewardPushed && r.rewardPushId && (ym ? (rpDate(r) || "").slice(0, 7) === ym : true)
-      && noshowTeacher(r) === tid);
+      && noshowTeacher(r) === tid && rpHere(r));
     const rby = {};
     rs.forEach((r) => (rby[r.rewardPushId] = rby[r.rewardPushId] || []).push(r));
     return [...new Set([...Object.keys(by), ...Object.keys(rby)])].sort().map((pid) => {
@@ -7704,7 +7994,7 @@
       const pushedHeld = held.filter((l) => l.pushed);
       const auto = elig.filter((l) => l.auto).length;
       // P9-1 (형 확정 08-17): 노쇼 보상은 센터별 설정 — 확정(noshow_final) 건만, 현재 정책 단가로 동적 집계
-      const nsAll = noshowFinals(t.id).filter((r) => inYm(rpDate(r)));
+      const nsAll = noshowFinals(t.id).filter((r) => rpHere(r) && inYm(rpDate(r)));
       // v2.59: 보상 대상 = 보상 지원 ON + 금액 > 0. 0원 건은 건수·금액·전송 어디에도 들어가지 않는다.
       const ns = rewardOn() ? nsAll.filter(noshowRewarded) : [];
       const nsZero = rewardOn() ? nsAll.length - ns.length : 0;
@@ -7718,7 +8008,7 @@
       .filter((x) => x.elig.length || x.held.length || x.nsAll.length || x.adjs.length);
     const hiddenN = Math.max(0, activeTeachers().length - per.length); // v2.58 QA: 퇴사 프로필 제외
     // v2.40: 전 기간 집계였다 — 월 이동을 노출하는 순간 «7월 화면에 8월 노쇼 건수»가 섞여 보인다.
-    const noshowN = DB.reports.filter((r) => ["noshow_wait", "noshow_final", "noshow_no_deduct"].includes(r.status) && inYm(rpDate(r))).length; // v2.59: 차감 없음 종결분도 «노쇼»다
+    const noshowN = DB.reports.filter((r) => ["noshow_wait", "noshow_final", "noshow_no_deduct"].includes(r.status) && rpHere(r) && inYm(rpDate(r))).length; // v2.59: 차감 없음 종결분도 «노쇼»다
     const rewardLabel = !rewardOn() ? "보상 없음 (기본)"
       : `보상 지원 · ${DB.policy.noshowRewardPrice === "custom" ? customPriceLabel() : "정상 단가"} · ${DB.policy.noshowRewardPush === "auto" ? "샐리 자동 전송" : "샐리에서 수동 체크"}`;
     // ── 캘린더 집계 (removed 제외 · 선생님 필터 반영) ──
@@ -7726,7 +8016,7 @@
     const byDate = {};
     monthLines.forEach((l) => (byDate[slineDate(l)] = byDate[slineDate(l)] || []).push(l));
     const nsByDate = {};
-    if (rewardOn()) DB.reports.filter((r) => r.status === "noshow_final" && tOk(noshowTeacher(r)) && inYm(rpDate(r)) && noshowRewarded(r))
+    if (rewardOn()) DB.reports.filter((r) => r.status === "noshow_final" && rpHere(r) && tOk(noshowTeacher(r)) && inYm(rpDate(r)) && noshowRewarded(r))
       .forEach((r) => { (nsByDate[rpDate(r)] = nsByDate[rpDate(r)] || []).push(r); }); // v2.59: 0원 보상 제외
     const cells = monthCells(ym);
     const cell = (d) => {
@@ -7744,8 +8034,8 @@
     // v2.40: 칩도 선택한 달 기준 (요구 2). 단 «지금 선택된 선생님»은 그 달 내역이 없어도 칩을 남긴다 —
     //   칩이 사라지면 필터가 켜진 채 빈 화면만 보여 «고장»으로 읽힌다. 빈 상태 문구가 대신 설명한다.
     const chipTeachers = DB.teachers.filter((t) => t.id === csUI.teacher
-      || DB.slines.some((l) => l.status !== "removed" && l.teacherId === t.id && inYm(slineDate(l)))
-      || DB.reports.some((r) => r.status === "noshow_final" && noshowTeacher(r) === t.id && inYm(rpDate(r))));
+      || cSlines().some((l) => l.status !== "removed" && l.teacherId === t.id && inYm(slineDate(l)))
+      || DB.reports.some((r) => r.status === "noshow_final" && rpHere(r) && noshowTeacher(r) === t.id && inYm(rpDate(r))));
     // ── 선택 날짜 내역 리스트 ──
     const lineItem = (l) => {
       const held = l.status === "held";
@@ -7787,7 +8077,7 @@
     const monthWord = isNow ? "이번 달" : `${m}월`;
     // 빈 달에서 «내역이 있는 달»로 한 번에 — 날짜 빈 상태의 nearestDate와 같은 규칙을 달 단위로 적용
     const nearMonth = per.length ? null : (() => {
-      const ms = settleMonths(csUI.teacher === "all" ? null : csUI.teacher).sort();
+      const ms = settleMonths(csUI.teacher === "all" ? null : csUI.teacher, true).sort();
       return ms.find((x) => x > ym) || ms.slice().reverse().find((x) => x < ym) || null;
     })();
     // v2.71 B5 (형 결정 10-25): 선생님 N명 × 2클릭 → 합계 카드에서 한 번에. 선생님별 버튼은 그대로 둔다.
@@ -8117,7 +8407,8 @@
   const cAffils = (status) => DB.affils.filter((a) => a.centerId === DB.center.id && isStaffRole(a.role) && a.status === status);
   const hasLiveStaffAffil = (memberId) => DB.affils.some((a) => a.centerId === DB.center.id && a.memberId === memberId
     && isStaffRole(a.role) && (a.status === "active" || a.status === "invited"));
-  const teacherActive = (t) => DB.affils.some((a) => a.centerId === DB.center.id && a.memberId === t.memberId && a.role === "teacher" && a.status === "active");
+  const teacherActiveAt = (t, cid) => DB.affils.some((a) => a.centerId === (cid || DB.center.id) && a.memberId === t.memberId && a.role === "teacher" && a.status === "active");
+  const teacherActive = (t) => teacherActiveAt(t); // 센터 화면(지금 센터) 전용 — 수업·멤버십 판정엔 teacherActiveAt(t, 그 센터)
   const activeTeachers = () => DB.teachers.filter(teacherActive);
   // v2.73 직원 개념 통합(A안, 11-26 형 결정): 레슨 메뉴는 «선생님»만 다룬다. 직원(사장님 포함)은 센터관리자 «직원 관리» 한 곳에서.
   const STAFF_MGMT_URL = "https://yjiihwan.github.io/nijim-staff-unify-preview/#/staff";
@@ -8943,14 +9234,14 @@
       const a = affilById(id);
       const m = member(a.memberId) || { name: "(삭제된 회원)", phone: "" };
       const t = DB.teachers.find((x) => x.memberId === a.memberId);
-      const liveCls = t ? DB.classes.filter((c) => c.teacherId === t.id && c.status !== "closed").length : 0;
-      const futureSlots = t ? DB.slots.filter((s) => !isPast(s) && s.status === "scheduled" && (cls(s.classId) || {}).teacherId === t.id).length : 0;
+      const hisCls = t ? DB.classes.filter((c) => c.teacherId === t.id && c.status !== "closed" && classCenter(c) === a.centerId) : [], liveCls = hisCls.length;
+      const futureSlots = DB.slots.filter((s) => !isPast(s) && s.status === "scheduled" && hisCls.some((c) => c.id === s.classId)).length;
       modal(`<h3>${esc(m.name)} ${AF_ROLE[a.role][0]}의 권한을 해제할까요?</h3>
         <p>해제하면 이 센터에서의 ${a.role === "teacher" ? "수업 개설·관리 권한" : "센터 화면 접근 권한"}이 바로 사라져요.
         ${liveCls ? `<br>진행 중 수업 <b>${liveCls}개</b>·앞으로 수업 <b>${futureSlots}건</b>은 자동으로 사라지지 않아요 — 아래에서 담당을 넘기거나 수업을 그만해 주세요.` : ""}
         <br>지난 수업·정산·보고 <b>기록은 그대로 남아</b> 본인·회원·센터 모두 계속 조회할 수 있어요.</p>
         ${liveCls ? `<div class="banner warn">${icb("users")}<span><b>담당을 넘길 수업 ${liveCls}개</b><br>지금 넘기지 않으면 그 수업의 반복 개설이 멈추고 회원이 예약할 수 없게 돼요.</span></div>
-        <div class="card flat">${(t ? DB.classes.filter((c) => c.teacherId === t.id && c.status !== "closed") : []).map((c) => `
+        <div class="card flat">${hisCls.map((c) => `
           <div class="slot"><span class="grow"><b>${esc(c.title)}</b><div class="muted small">${esc(c.scheduleLabel)} · 앞으로 수업 ${DB.slots.filter((s) => s.classId === c.id && s.status === "scheduled" && !isPast(s)).length}건</div></span>
           <button class="btn sm ghost" onclick="App.closeModal();App.tchAsk('${c.id}')">담당 넘기기</button></div>`).join("")}</div>` : ""}
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
@@ -8958,14 +9249,11 @@
     },
     afRemove(id) {
       const a = affilById(id);
-      a.status = "left"; a.endedAt = DB.TODAY; a.endedBy = "center"; DB._affilRev = (DB._affilRev || 0) + 1;
-      // 개설 권한(P2-2)은 소속 전제 — 함께 회수. 이미 만든 수업·회차·정산 라인은 손대지 않는다.
-      const CA = DB.policy.classAuth.memberIds || [];
-      const i = CA.indexOf(a.memberId);
-      if (i >= 0) CA.splice(i, 1);
+      reqMove(() => { a.status = "left"; a.endedAt = DB.TODAY; a.endedBy = "center"; DB._affilRev = (DB._affilRev || 0) + 1; });
+      // 개설 권한(P2-2)은 소속 전제 — 함께 회수(다른 센터에 재직 중이면 그대로). 이미 만든 수업·회차·정산 라인은 손대지 않는다.
       // v2.65 선행 결함 ④: 고아 정책 키 정리 — 퇴사 후에도 teacherScope[전임자]가 영구히 남았다
       const t0 = DB.teachers.find((x) => x.memberId === a.memberId);
-      if (t0) tchScopeGc(t0.id);
+      if (t0) { authGc(t0.id); tchScopeGc(t0.id, a.centerId); }
       closeModal(); toast(`${memberName(a.memberId)} 님의 권한을 해제했어요 — 기록은 그대로 남아요.`); render();
     },
     afReinvite(id) {
@@ -9026,10 +9314,9 @@
     tcLeave(id) {
       const a = affilById(id);
       if (!a || a.status !== "active") { closeModal(); return; }
-      a.status = "left"; a.endedAt = DB.TODAY; a.endedBy = "self"; DB._affilRev = (DB._affilRev || 0) + 1;
+      reqMove(() => { a.status = "left"; a.endedAt = DB.TODAY; a.endedBy = "self"; DB._affilRev = (DB._affilRev || 0) + 1; });
       // v2.58 QA: 개설 권한(P2-2)은 소속 전제 — 센터 해제(afRemove)와 같은 규칙으로 함께 회수
-      if (a.centerId === DB.center.id && a.role === "teacher") { const CA = DB.policy.classAuth.memberIds || []; const i = CA.indexOf(a.memberId); if (i >= 0) CA.splice(i, 1);
-        const t0 = DB.teachers.find((x) => x.memberId === a.memberId); if (t0) tchScopeGc(t0.id); } // v2.65 ④
+      if (a.role === "teacher") { const t0 = DB.teachers.find((x) => x.memberId === a.memberId); if (t0) { authGc(t0.id); tchScopeGc(t0.id, a.centerId); } } // v2.65 ④
       closeModal(); toast(`${centerOf(a.centerId).name} 퇴사 처리됐어요 — 기록은 그대로 남아요.`); render();
     },
     seg(btn) {
@@ -9116,8 +9403,8 @@
       const optOf = (x) => `<option value="${x.t.id}"${x.t.id === firstFree ? " selected" : ""}>${esc(x.t.name)}${x.t.subject ? ` · ${esc(x.t.subject)}` : ""} · ${x.busy ? "이 시간 수업 있음" : "이 시간 비어 있음"}</option>`;
       const sameG = cands.filter((x) => x.same), otherG = cands.filter((x) => !x.same);
       const seats = seatBk(s.id);
-      const priv = isPrivateCls(c);
-      modal(`<h3>이 수업 대강 지정</h3>
+      const priv = isPrivateCls(c), ran = isPast(s); // v2.99: 이미 시작한 수업은 «누가 했는지»를 바로잡는 일 — 동의를 묻거나 취소하지 않는다
+      modal(`<h3>${ran ? "실제로 진행한 선생님 바꾸기" : "이 수업 대강 지정"}</h3>
         <p><b>${esc(c.title)}</b><br>${dlabel(s.date)} ${t12(s.time)} · 현재 담당 <b>${slotTeacherName(s)} 선생님</b></p>
         ${/* v2.77 (센터 I15): 이 시간 비어 있는 선생님(같은 종목 먼저) 5명을 칩으로 — 나머지는 아래 «다른 선생님»에서 */ ""}
         ${(() => { const top = cands.filter((x) => !x.busy).slice(0, 5);
@@ -9130,12 +9417,13 @@
         <div class="field"><label for="sb-reason">사유 (필수)</label><select id="sb-reason">${Object.entries(SUB_REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
         <div class="field"><label for="sb-memo">메모</label><input type="text" id="sb-memo" placeholder="예: ${slotTeacherName(s)} 선생님 병가"></div>
         <div class="banner">${icb("info")}<span><b>이 수업 수업료는 대강 선생님에게 정산돼요.</b> 금액 기준은 수업 설정값 그대로예요 — 사람만 바뀌고 금액은 안 바뀌어요.<br>
-          ${seats.length ? priv
+          ${ran ? `이미 ${s.status === "scheduled" && slotEndAt(s) > NOW ? "시작한" : "끝난"} 수업이라 동의를 묻지 않고 바로 바꿔요. 예약·수업 기록은 그대로예요.${seats.length ? ` 회원 ${seats.length}명에게 알림이 가요.` : ""}`
+            : seats.length ? priv
             ? `예약한 회원 ${seats.length}명에게 <b>동의를 요청</b>해요 — 개인수업(1:1)은 회원이 «좋아요»를 눌러야 예약돼요. 수업 시작 전까지 답이 없으면 이 수업은 자동 취소돼요.`
             : `예약한 회원 ${seats.length}명에게 담당 변경 <b>알림</b>이 가요 (그룹수업은 통보로 충분해요).`
             : "이 수업엔 예약자가 없어요."}</span></div>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">취소</button>
-        <button class="btn primary" onclick="App.subDo('${sid}')">${priv && seats.length ? "동의 요청 보내기" : "대강 지정"}</button></div>`);
+        <button class="btn primary" onclick="App.subDo('${sid}')">${ran ? "바꾸기" : priv && seats.length ? "동의 요청 보내기" : "대강 지정"}</button></div>`);
     },
     subPick(el) {
       const sel = document.getElementById("sb-t");
@@ -9150,9 +9438,9 @@
       const reason = gv("sb-reason");
       const memo = clean(gv("sb-memo")).trim();
       const seats = seatBk(s.id);
-      const priv = isPrivateCls(c);
+      const priv = isPrivateCls(c), ran = isPast(s);
       // 1:1 은 회원 동의 전에는 아무것도 확정하지 않는다 — negos 가 그 «수락 전엔 미확정» 규약의 구현체다.
-      if (priv && seats.length) {
+      if (priv && seats.length && !ran) {
         if (tchPendingOfSlot(s.id)) { toast("이미 이 수업에 동의 요청이 진행 중이에요."); return; }
         seats.forEach((b) => DB.negos.push({ id: nid("tc"), initiator: "center", kind: "teacher_change", subKind: "sub",
           classId: c.id, slotId: s.id, bookingId: b.id, memberId: b.memberId, teacherId: newTid, fromTeacherId: slotTeacher(s),
@@ -9165,8 +9453,9 @@
       }
       const res = subAssign(s, newTid, reason, memo);
       if (!res.ok) { toast(res.msg); return; }
-      seats.forEach((b) => alertPush(b.memberId, "sub_teacher", "이 수업은 대강 선생님이 진행해요",
-        `<b>${dlabel(s.date)} ${t12(s.time)} ${esc(c.title)}</b>은 <b>${esc((teacher(newTid) || {}).name || "")} 선생님</b>이 진행해요.`, { slotId: s.id }));
+      if (ran) negoCloseSys((n) => n.kind === "teacher_change" && n.subKind === "sub" && n.slotId === s.id, "class_done");
+      seats.forEach((b) => alertPush(b.memberId, "sub_teacher", ran ? "진행한 선생님을 바로잡았어요" : "이 수업은 대강 선생님이 진행해요",
+        `<b>${dlabel(s.date)} ${t12(s.time)} ${esc(c.title)}</b>은 <b>${esc((teacher(newTid) || {}).name || "")} 선생님</b>이 진행${ran ? "한 것으로 바로잡았어요" : "해요"}.`, { slotId: s.id }));
       closeModal(); render();
       toast(`대강 지정 완료 — ${(teacher(newTid) || {}).name} 선생님${res.moved ? ` · 정산 ${res.moved}건 귀속 이동` : ""}${res.adj ? ` · 전송 완료분은 조정 ${res.adj}줄로 반영` : ""}.`);
     },
@@ -9174,14 +9463,14 @@
       const s = slot(sid);
       modal(`<h3>대강을 해제할까요?</h3>
         <p>${dlabel(s.date)} ${t12(s.time)} · 이 수업 진행이 다시 <b>${esc((teacher((cls(s.classId) || {}).teacherId) || {}).name || "")} 선생님</b>(수업 담당)으로 돌아가요.</p>
-        <div class="hint">아직 급여 계산(샐리)으로 안 보낸 정산 내역의 귀속도 함께 되돌아가요. 이미 보낸 라인은 원본을 건드리지 않아요.</div>
+        <div class="hint">아직 급여 계산(샐리)으로 안 보낸 정산 내역의 귀속도 함께 되돌아가요. 이미 보낸 것은 다음 전송 때 «조정» 줄로 되돌려서 합계가 0원이 돼요.</div>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
         <button class="btn primary" onclick="App.subClear('${sid}')">대강 해제</button></div>`);
     },
     subClear(sid) {
       const res = subClear(slot(sid));
       closeModal(); render();
-      toast(`대강을 해제했어요${res.moved ? ` · 정산 ${res.moved}건 귀속 원복` : ""}.`);
+      toast(`대강을 해제했어요${res.moved ? ` · 정산 ${res.moved}건 귀속 원복` : ""}${res.adj ? ` · 보낸 정산은 조정 ${res.adj}줄로 되돌림` : ""}.`);
     },
     subCancelAsk(nid0) {
       const n = DB.negos.find((x) => x.id === nid0);
@@ -9240,7 +9529,7 @@
           <div class="hint">«그대로 두기»를 고르면 겹친 채로 넘어가고 «시간이 겹친 수업» 목록에 남아요 — 나중에 시간을 옮길 수 있어요.</div>` : ""}
 
         ${im.pend.length ? `<div class="banner warn">${icb("mail")}<span><b>${esc((teacher(c.teacherId) || {}).name || "")} 선생님 앞으로 답을 기다리는 예약 요청이 ${im.pend.length}건 있어요</b><br>
-          ${im.private ? `개인수업(1:1)이라 <b>자동 안 된다고 하고 회원에게 안내</b>해요 — 회원이 사람을 보고 신청한 것이라 넘기지 않아요.`
+          ${im.private ? `회원이 보낸 요청은 <b>새 담당에게 넘어가요</b>. 회원이 담당 변경에 답하기 전이면 답할 때까지 보관해요. 선생님이 보낸 제안은 닫혀요.`
             : `<b>${esc(newT.name || "")} 선생님에게 넘겨요</b> (그룹 ${im.pend.length}건).`}</span></div>` : ""}
 
         ${im.authNeeded ? `<div class="banner warn">${icb("alert")}<span><b>${esc(newT.name || "")} 선생님은 아직 수업 개설·관리 권한이 없어요</b></span></div>
@@ -9251,6 +9540,7 @@
           ${im.members.length ? (im.private
             ? `개인수업(1:1) 회원 <b>${im.members.length}명</b>에게 <b>동의를 요청</b>해요 — 회원이 «좋아요»를 눌러야 그 회원 예약이 넘어가요. 적용일까지 답이 없으면 그 회원의 예약은 취소돼요(멤버십 횟수는 그대로 남아요).`
             : `그룹 수업 회원 <b>${im.members.length}명</b>에게 담당 변경을 <b>알려요</b> (통보로 충분해요).`) : "앞으로 예약된 회원이 없어요."}
+          ${im.asgs.length ? `<br>이 수업을 듣는 <b>1:1 담당 회원 ${new Set(im.asgs.map((p) => p.memberId)).size}명</b>도 함께 넘겨요${im.members.length ? " — 예약이 있는 회원은 «좋아요»를 누르면 넘어가요" : ""}.` : ""}
           ${im.reports.length ? `<br>미처리 보고 <b>${im.reports.length}건</b>은 전임 선생님에게 고정해요 (퇴사했으면 센터로 이관).` : ""}
         </div></div>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">취소</button>
@@ -9279,7 +9569,8 @@
       if (res.adj) parts.push(`전송 완료분 조정 ${res.adj}줄`);
       if (res.skipped) parts.push(`겹친 수업 ${res.skipped}건 취소`);
       if (res.negoMoved) parts.push(`예약 요청 ${res.negoMoved}건 이관`);
-      if (res.negoDeclined) parts.push(`1:1 요청 ${res.negoDeclined}건 자동으로 안 돼요`);
+      if (res.negoClosed) parts.push(`전 담당이 보낸 제안 ${res.negoClosed}건 닫음`);
+      if (res.asgMoved) parts.push(`1:1 담당 ${res.asgMoved}건 함께 넘김`);
       if (res.notified) parts.push(`회원 ${res.notified}명 통보`);
       if (res.asked) parts.push(`1:1 회원 ${res.asked}명 동의 요청`);
       toast(`담당을 ${(teacher(tcUI.newTid) || {}).name} 선생님으로 변경했어요 — ${parts.join(" · ")}.`);
@@ -9323,7 +9614,7 @@
         return c && c.kind === "private" && slotTeacher(s) === prevTid && b.status === "booked" && !tchPendingOfSlot(s.id); }) : [];
       const stayN = prevTid ? futureBookingsOfPass(p).filter((b) => { const s = slot(b.slotId); const c = s && cls(s.classId);
         return c && c.kind === "private" && slotTeacher(s) === prevTid && b.status === "booked" && !moving.includes(b); }).length : 0;
-      const res = assignSet(p, asgUI.pick, { byName: "엔짐 개봉점 사장님", moveN: moving.length, stayN });
+      const res = assignSet(p, asgUI.pick, { byName: `${centerNameOf(passCenter(p))} 사장님`, moveN: moving.length, stayN });
       if (!res.ok) { toast(res.msg); return; }
       moving.forEach((b) => { const s = slot(b.slotId); const c = cls(s.classId);
         DB.negos.push({ id: nid("tc"), initiator: "center", kind: "teacher_change", subKind: "sub", classId: c.id, slotId: s.id, bookingId: b.id, memberId: b.memberId,
@@ -9364,6 +9655,42 @@
       render();
       toast(`${PASS_EV[type]} 처리했어요${r.asg === "inherited" ? " — 직전 담당을 이어받았어요" : r.asg === "none" ? " — 담당 없음, 센터 할 일에 올렸어요" : r.asg === "revived" ? " — 지난 담당을 되살렸어요" : r.asg === "ended" ? " — 담당은 «지난 담당»으로 닫혔어요" : ""}${r.review ? ` · 정리 필요 예약 ${r.review}건` : ""}${r.canceled ? ` · 예약 ${r.canceled}건 취소` : ""}.`);
     },
+    // ── v2.99 횟수가 모자란 수업 끝내기 ──
+    shortAsk(rid, mode) {
+      const r = DB.reports.find((x) => x.id === rid); if (!r) return;
+      const b = DB.bookings.find((x) => x.id === r.bookingId), p = passForReport(r, b), s = slot(r.slotId) || slot(b.slotId);
+      if (!mode) { modal(`<h3>남은 횟수가 없어요</h3>${faceWho("m", rpMid(r), `${esc(r.member)} · ${dlabel(s.date)} ${t12(s.time)} ${esc(clsTitle(s.classId))}`)}
+        <p>«${esc(p.name)}»에 뺄 횟수가 없어요. 어떻게 끝낼지 골라 주세요.</p>
+        <button class="btn primary" onclick="App.shortDo('${rid}','add')">횟수 추가하고 끝내기</button>
+        <button class="btn ghost mt8" onclick="App.shortDo('${rid}','none')">횟수 안 깎고 끝내기</button>
+        <button class="btn ghost mt8" onclick="App.closeModal()">나중에</button>`); return; }
+      modal(`<h3>${mode === "add" ? "횟수를 1회 추가하고 끝낼까요?" : "횟수를 안 깎고 끝낼까요?"}</h3>${faceWho("m", rpMid(r), `${esc(r.member)} · ${dlabel(s.date)} ${t12(s.time)} ${esc(clsTitle(s.classId))}`)}
+        <p>${mode === "add" ? `«${esc(p.name)}»에 1회를 넣고 바로 이 수업으로 1회 빼요. 추가한 1회는 기록에 남아요.` : `«${esc(p.name)}»의 횟수는 그대로 두고 이 수업만 끝내요.`}
+          ${r.noshow ? "결석(노쇼) 처리로 끝나요." : `<b>${esc(tName(slotTeacher(s)))} 선생님 정산에는 1회가 들어가요.</b>`}</p>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button><button class="btn primary" onclick="App.shortDo('${rid}','${mode}')">끝내기</button></div>`);
+    },
+    // [SERVER] 횟수 추가·차감·정산 줄·상태 전환이 한 트랜잭션. 센터 권한만.
+    shortDo(rid, mode) {
+      const r = DB.reports.find((x) => x.id === rid);
+      if (!r || !RP_OPEN.includes(r.status) || notMyCtr(r)) { closeModal(); render(); return; }
+      const b = DB.bookings.find((x) => x.id === r.bookingId), p = passForReport(r, b);
+      const from = r.status;
+      if (!r.noshow && !isPast(slot(b.slotId))) { closeModal(); toast("아직 시작하지 않은 수업이에요."); return; }
+      if (mode === "add" && (p.remaining <= 0 || repShort(r))) { applyLedger(p, 1, "count_add", "횟수 추가 1회 (모자란 수업 처리)"); p.total += 1; }
+      let res;
+      if (r.noshow && mode === "none") {
+        b.cancelBy = "center"; b.cancelReason = "noshow_no_deduct";
+        res = repTx(r, b, { report: { status: "noshow_no_deduct", deducted: false, label: "결석(노쇼) · 횟수 안 깎고 끝냄" }, booking: "canceled" }, { expect: from, event: "short_none", actor: "center" });
+      } else if (r.noshow) {
+        const led = applyLedger(p, -1, "noshow_forfeit_center", r.slotId ? slotDesc(slot(r.slotId)) : r.desc || "", { bookingId: r.bookingId, slotId: r.slotId });
+        res = led.ok ? repTx(r, b, { report: { status: "noshow_final", label: "결석(노쇼) 처리 · 차감", deducted: true, method: "center_override" }, booking: "noshow_final" }, { expect: from, event: "short_add", actor: "center" }) : led;
+      } else res = confirmTx(b, r, "center_override", { noDeduct: mode === "none" });
+      if (!res.ok) { closeModal(); render(); toast("처리할 수 없어요 — " + res.msg); return; }
+      if (from === "disputed") r.disputeRejected = true;
+      audit("short_done", `${esc(r.member)} · ${esc(p.name)} 횟수 모자란 수업 ${mode === "add" ? "1회 추가하고 끝냄" : "횟수 안 깎고 끝냄"}`, { passId: p.id, reportId: r.id, mode });
+      closeModal(); render();
+      toast(`${r.member} 회원 수업을 끝냈어요 — ${mode === "add" ? "1회 추가하고 뺐어요" : "횟수는 그대로예요"}${r.noshow ? "" : " · 선생님 정산에 들어갔어요"}.`);
+    },
     rvKeep(id) { const b = DB.bookings.find((x) => x.id === id); if (!b || !b.review) return; b.review.done = "kept"; b.review.doneAt = stampOf(); render(); toast("그대로 두었어요 — 예약은 예정대로 진행돼요."); },
     rvCancelAsk(id) {
       const b = DB.bookings.find((x) => x.id === id); if (!b) return; const s = slot(b.slotId);
@@ -9372,7 +9699,7 @@
     },
     rvCancel(id) {
       const b = DB.bookings.find((x) => x.id === id); if (!b) return; const s = slot(b.slotId);
-      b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "pass_corrected"; b.review.done = "canceled"; b.review.doneAt = stampOf();
+      if (!releaseBks([b], { by: "center", reason: "pass_corrected" }).length) { closeModal(); render(); toast("이미 시작했거나 처리된 수업이라 취소할 수 없어요."); return; }
       alertPush(b.memberId, "center_cancel", "센터가 예약을 취소했어요", `${dlabel(s.date)} ${t12(s.time)} <b>${esc(clsTitle(s.classId))}</b> — 멤버십 정정으로 쓸 수 있는 범위를 벗어났어요. 횟수는 깎이지 않았어요.`, { slotId: s.id, needAck: true });
       closeModal(); render(); toast("예약을 취소했어요 — 회원에게 알림이 갔어요.");
     },
@@ -9469,8 +9796,8 @@
       const from = L.mode === "now" ? DB.TODAY : (addDays(L.endedOn, 1) > DB.TODAY ? addDays(L.endedOn, 1) : DB.TODAY);
       let nc = 0, nm = 0, nb = 0;
       const dests = lo.bks.map((b) => ({ b, d: leaveBkDest({ cls: lvUI.cls, mem: lvUI.mem }, b) }));
-      lo.classes.forEach((c) => { const nt = lvUI.cls[c.id]; if (nt && tActiveById(nt)) { const r = tchChange(c, nt, from, "resign", `${tName(L.teacherId)} 선생님 퇴사 인계`, { cutNow: from === DB.TODAY }); if (r.ok) nc++; } });
-      lo.asgs.forEach(({ p }) => { const nt = lvUI.mem[p.id]; if (nt && tActiveById(nt)) { const r = assignSet(p, nt, { byName: "엔짐 개봉점 사장님", note: "퇴사 인계" }); if (r.ok) nm++; } });
+      lo.classes.forEach((c) => { const nt = lvUI.cls[c.id]; if (nt && tActiveById(nt, L.centerId)) { const r = tchChange(c, nt, from, "resign", `${tName(L.teacherId)} 선생님 퇴사 인계`, { cutNow: from === DB.TODAY, noAsg: true }); if (r.ok) nc++; } });
+      lo.asgs.forEach(({ p }) => { const nt = lvUI.mem[p.id]; if (nt && tActiveById(nt)) { const r = assignSet(p, nt, { byName: `${centerNameOf(L.centerId)} 사장님`, note: "퇴사 인계" }); if (r.ok) nm++; } });
       dests.forEach(({ b, d }) => { if (d.kind !== "mem" || !tActiveById(d.tid) || b.status !== "booked") return; const s = slot(b.slotId);
         if (tchPendingOfSlot(s.id) || slotTeacher(s) !== L.teacherId) return;
         DB.negos.push({ id: nid("tc"), initiator: "center", kind: "teacher_change", subKind: "sub", classId: s.classId, slotId: s.id, bookingId: b.id, memberId: b.memberId,
@@ -9496,7 +9823,7 @@
         by: "self", at: stampOf(), plan: { cls: {}, mem: {} }, centerSeen: false };
       leaveRows().push(L);
       cAlertPush("teacher_leave", U.mode === "now" ? `${esc(t.name)} 선생님이 오늘로 퇴사했어요` : `${esc(t.name)} 선생님이 ${dlabel(L.date)}까지 근무하고 퇴사해요`,
-        U.mode === "now" ? "담당 회원·남은 예약을 다른 선생님에게 넘겨 주세요 — 넘기기 전까지 그 회원들은 예약이 막혀요." : "그날까지 수업은 그대로예요. 다음 날부터 맡을 선생님을 «퇴사 정리»에서 정해 주세요.", `#/c/leave/${a.id}`, "퇴사 정리");
+        U.mode === "now" ? "담당 회원·남은 예약을 다른 선생님에게 넘겨 주세요 — 넘기기 전까지 그 회원들은 예약이 막혀요." : "그날까지 수업은 그대로예요. 다음 날부터 맡을 선생님을 «퇴사 정리»에서 정해 주세요.", `#/c/leave/${a.id}`, "퇴사 정리", { centerId: a.centerId });
       if (U.mode === "now") leaveRun(L);
       else audit("teacher_leave_plan", `${esc(t.name)} 선생님 본인 퇴사 신청 — ${L.date}까지 근무`, { leaveId: L.id });
       closeModal(); render(); toast(U.mode === "now" ? "퇴사했어요 — 센터에 알림이 갔어요. 기록은 그대로 남아요." : `${dlabel(L.date)}까지 근무로 퇴사를 신청했어요 — 센터에 알림이 갔어요.`);
@@ -9505,7 +9832,7 @@
     tlvDateSave() {
       const L = leaveOfAffil(tlvUI.aid); if (!L || L.status !== "planned") return;
       const old = L.date; L.date = tlvUI.date; tlvUI.dateEdit = false;
-      cAlertPush("teacher_leave", `${esc(tName(L.teacherId))} 선생님 퇴사 예정일이 바뀌었어요`, `${dlabel(old)} → <b>${dlabel(L.date)}</b>까지 근무`, `#/c/leave/${L.affilId}`, "퇴사 정리");
+      cAlertPush("teacher_leave", `${esc(tName(L.teacherId))} 선생님 퇴사 예정일이 바뀌었어요`, `${dlabel(old)} → <b>${dlabel(L.date)}</b>까지 근무`, `#/c/leave/${L.affilId}`, "퇴사 정리", { centerId: L.centerId });
       render(); toast(`퇴사 예정일을 ${dlabel(L.date)}로 바꿨어요 — 센터에 알림이 갔어요.`);
     },
     tlvNowAsk() {
@@ -9516,13 +9843,13 @@
       const L = leaveOfAffil(tlvUI.aid); if (!L || L.status !== "planned") return;
       L.planDate = L.date; L.mode = "now"; L.date = DB.TODAY; L.centerSeen = false;
       leaveRun(L);
-      cAlertPush("teacher_leave", `${esc(tName(L.teacherId))} 선생님이 퇴사를 오늘로 앞당겼어요`, "남은 수업·담당 회원을 확인해 주세요.", `#/c/leave/${L.affilId}`, "퇴사 정리");
+      cAlertPush("teacher_leave", `${esc(tName(L.teacherId))} 선생님이 퇴사를 오늘로 앞당겼어요`, "남은 수업·담당 회원을 확인해 주세요.", `#/c/leave/${L.affilId}`, "퇴사 정리", { centerId: L.centerId });
       closeModal(); render(); toast("오늘로 퇴사했어요 — 센터에 알림이 갔어요.");
     },
     tlvCancel() {
       const L = leaveOfAffil(tlvUI.aid); if (!L || L.status !== "planned") return;
       L.status = "canceled"; L.canceledAt = stampOf();
-      cAlertPush("teacher_leave", `${esc(tName(L.teacherId))} 선생님이 퇴사 예정을 취소했어요`, "계속 재직이에요. 수업·담당은 그대로예요.", `#/c/teachers`, "선생님 관리");
+      cAlertPush("teacher_leave", `${esc(tName(L.teacherId))} 선생님이 퇴사 예정을 취소했어요`, "계속 재직이에요. 수업·담당은 그대로예요.", `#/c/teachers`, "선생님 관리", { centerId: L.centerId });
       tlvUI = null; render(); toast("퇴사 예정을 취소했어요.");
     },
     tAlertAck(id) { const a = (DB.tAlerts || []).find((x) => x.id === id && x.teacherId === DB.me.teacher); if (a) { a.ack = true; render(); toast("확인했어요."); } },
@@ -9546,12 +9873,18 @@
         const res = subAssign(s, n.teacherId, n.reason, n.memo);
         if (!res.ok) { toast(res.msg); return; }
       }
-      n.status = "accepted"; n.closedAt = stampOf(); n.closedBy = "accepted";
+      // v2.99: 새 선생님이 좋다고 했으면 이 수업에 쓰는 1:1 멤버십의 담당도 함께 넘어간다 — 안 그러면 다음 예약이 막힌다. 보관하던 요청도 이때 새 담당에게 간다.
+      let asgN = 0;
+      reqMove(() => {
+        n.status = "accepted"; n.closedAt = stampOf(); n.closedBy = "accepted";
+        if (n.subKind === "class") tchAsgs(c, n.fromTeacherId).filter((p) => p.memberId === n.memberId && c.teacherId === n.teacherId)
+          .forEach((p) => { if (assignSet(p, n.teacherId, { byName: `${centerNameOf(classCenter(c))} 사장님`, note: "수업 담당 변경 · 회원 동의" }).ok) asgN++; });
+      });
       audit("teacher_change_accepted", `${n.subKind === "sub" ? "대강" : "담당 교체"} 회원 동의 — ${esc(memberName(n.memberId))}`,
         { negoId: n.id, classId: n.classId, slotId: n.slotId, memberId: n.memberId });
       render();
       toast(n.subKind === "sub" ? `좋다고 했어요. 이 수업은 ${(teacher(n.teacherId) || {}).name} 선생님이 진행해요.`
-        : `좋다고 했어요. ${dlabel(n.date)}부터 ${(teacher(n.teacherId) || {}).name} 선생님이 담당해요.`);
+        : `좋다고 했어요. ${dlabel(n.date)}부터 ${(teacher(n.teacherId) || {}).name} 선생님이 담당해요.${asgN ? " 1:1 담당 선생님도 함께 바뀌었어요." : ""}`);
     },
     tchMemberDeclineAsk(nid0) {
       const n = DB.negos.find((x) => x.id === nid0);
@@ -9583,28 +9916,35 @@
       const min = DB.policy.freezeMinDays ?? FREEZE_MIN_DEFAULT;
       const left = freezeRemainDays(p);
       const to = addDays(DB.TODAY, Math.min(min, left) || min);
+      fzUI = { pid, to, keep: {} };
       modal(`<h3>멤버십을 일시정지할까요?</h3>
         ${faceWho("m", p.memberId, `<b>${esc(p.name)}</b> · ${esc(memberName(p.memberId))}`)}
         <p>잔여 <b>${p.remaining}회</b> · 유효기간 <b>${p.expiresAt ? dlabel(p.expiresAt) : "기간 제한 없음"}</b></p>
         <div class="field"><label>정지 시작</label><div class="dp-static">${ici("cal")}<b>${dlabel(DB.TODAY)}</b><span class="muted small">오늘</span></div>
           <div class="hint">정지는 «오늘부터» 시작해요. 과거로 소급하면 그 사이 예약·수강 확인과 어긋나요.</div></div>
-        <div class="field"><label>정지 종료 (예정)</label>${dpHtml("fz-to", { value: to, min: addDays(DB.TODAY, min), max: addDays(DB.TODAY, left), inputId: "fz-to", label: "정지 종료" })}
+        <div class="field"><label>정지 종료 (예정)</label>${dpHtml("fz-to", { value: to, min: addDays(DB.TODAY, min), max: addDays(DB.TODAY, left), inputId: "fz-to", onChange: "fzTo('{v}')", label: "정지 종료" })}
           <div class="hint">최소 ${min}일 단위 · 올해 남은 정지 가능 일수 <b>${left}일</b> (연 최대 ${(DB.policy.freezeMaxDays ?? FREEZE_MAX_DEFAULT)}일 · 센터 설정)</div></div>
         <div class="field"><label for="fz-reason">사유</label><select id="fz-reason">${Object.entries(FREEZE_REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
+        <div id="fz-bks">${fzBksHtml()}</div>
         <div class="field"><label for="fz-memo">메모</label><input type="text" id="fz-memo" placeholder="예: 무릎 재활 기간"></div>
-        <div class="banner">${icb("info")}<span>정지 중에는 예약할 수 없어요. <b>해제할 때 실제 정지한 일수만큼 유효기간이 뒤로 밀려요</b> — 수업은 그대로 남아요.<br>
+        <div class="banner">${icb("info")}<span>정지 중에는 예약할 수 없어요. <b>해제할 때 실제 정지한 일수만큼 유효기간이 뒤로 밀려요</b> — 남은 횟수는 그대로예요.<br>
           <b>선생님 정산에는 아무 영향이 없어요</b> (수업이 움직이지 않으니 정산 내역이 생기지도, 없어지지도 않아요).</span></div>
-        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">취소</button>
+        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
         <button class="btn primary" onclick="App.freezeDo('${pid}')">일시정지</button></div>`);
     },
+    fzTo(v) { if (!fzUI) return; fzUI.to = v; const el = document.getElementById("fz-bks"); if (el) el.innerHTML = fzBksHtml(); },
+    fzKeep(id, on, el) { if (!fzUI) return; fzUI.keep[id] = !!on; el.parentNode.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b === el); b.setAttribute("aria-checked", String(b === el)); }); },
     freezeDo(pid) {
       const p = pass(pid);
-      const res = freezeStart(p, gv("fz-to"), gv("fz-reason"), gv("fz-memo"));
+      const to = gv("fz-to");
+      const res = freezeStart(p, to, gv("fz-reason"), gv("fz-memo"));
       if (!res.ok) { toast(res.msg); return; }
+      const fb = freezeBks(p, to, fzUI && fzUI.pid === pid ? Object.keys(fzUI.keep).filter((k) => fzUI.keep[k]) : []);
+      fzUI = null;
       alertPush(p.memberId, "freeze", "멤버십이 일시정지됐어요",
-        `<b>${esc(p.name)}</b>이 ${DB.TODAY} 부터 일시정지됐어요. 정지 중에는 예약할 수 없고, 해제하면 정지한 일수만큼 유효기간이 뒤로 밀려요.`, { passId: p.id });
+        `<b>${esc(p.name)}</b> 멤버십이 ${dlabel(DB.TODAY)}부터 일시정지됐어요. 정지 중에는 예약할 수 없고, 해제하면 정지한 일수만큼 유효기간이 뒤로 밀려요.${fb.txt}`, { passId: p.id });
       closeModal(); render();
-      toast(`${p.name} 일시정지 시작 — ${res.days}일 예정. 해제할 때 실제 정지 일수만큼 유효기간을 연장해요.`);
+      toast(`${p.name} 일시정지 시작 — ${res.days}일 예정.${fb.out.length || fb.keeps.length ? ` 예약 ${fb.out.length}건 취소 · ${fb.keeps.length}건 유지.` : ""} 해제할 때 실제 정지 일수만큼 유효기간을 연장해요.`);
     },
     freezeEndAsk(pid) {
       const p = pass(pid);
@@ -9708,6 +10048,8 @@
       modal(`<h3>이 환불을 처리할까요?</h3>
         <p>환불액 <b>${won(calc.refundAmount)}</b> · <b>${rfUI.count}회</b> 환불 (잔여 ${p.remaining} → ${p.remaining - rfUI.count})<br>
           ${fut.length ? `예약 <b>${fut.length}건</b> 함께 취소 · ` : ""}회원에게 알림 발송<br>
+          ${(() => { const up = DB.policy.waitlistPromote === "auto" ? fut.filter((b) => b.status === "booked").map((b) => ({ s: slot(b.slotId), w: waitBk(b.slotId)[0] })).filter((x) => x.w) : [];
+            return up.map((x) => `${dlabel(x.s.date)} ${t12(x.s.time)} 빈자리에 대기 1번 <b>${esc(memberName(x.w.memberId))}</b> 회원이 예약돼요<br>`).join(""); })()}
           <b>선생님 정산에는 영향이 없어요</b> — 이미 진행한 ${calc.usedCount}회는 그대로 정산돼요.</p>
         <div class="banner">${icb("info")}<span>실제 카드 취소·계좌 이체는 여기서 일어나지 않아요. 처리 내역만 기록되고, 실제 환급은 결제 시스템에서 진행해 주세요.</span></div>
         <div class="field"><label for="rf-reason">사유</label><select id="rf-reason" onchange="document.getElementById('rf-memo-lab').textContent = this.value === 'other' ? '상세 사유 (기타는 필수)' : '상세 사유 (선택)'">${Object.entries(REFUND_REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
@@ -9733,6 +10075,7 @@
       if (!r) return;
       modal(`<h3>이 환불을 취소(정정)할까요?</h3>
         <p>${r.at} · ${r.refundCount}회 환불 · ${won(r.refundAmount)}</p>
+        ${(r.canceledBookingIds || []).length ? `<p>환불하면서 취소된 예약 ${r.canceledBookingIds.length}건은 <b>자리가 비어 있는 것만 되살려요.</b> 못 되살린 것은 «다시 잡아야 할 예약»으로 알려 드려요.</p>` : ""}
         <div class="banner warn">${icb("alert")}<span>환불 기록을 <b>지우지 않아요</b> — «취소됨»으로 표시하고 반납한 ${r.refundCount}회를 되돌리는 기록 한 줄을 더해요(append-only).<br>실제 환급이 이미 나갔다면 결제 시스템에서도 함께 정정해 주세요.</span></div>
         <div class="field"><label for="rv-reason">정정 사유 (필수)</label><input type="text" id="rv-reason" placeholder="예: 회원 요청 철회"></div>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
@@ -9746,9 +10089,10 @@
       const led = applyLedger(p, +r.refundCount, "admin_adjust", `환불 취소(정정) · ${reason}`);
       if (!led.ok) { toast(led.msg); return; }
       r.voidedAt = stampOf(); r.voidedBy = "center"; r.voidReason = reason;
+      const back = refundRestore(p, r);
       audit("refund_void", `${esc(p.name)} 환불 취소(정정) — ${r.refundCount}회 복원`, { passId: p.id, refundId: r.id, reason });
       closeModal(); render();
-      toast(`환불을 취소했어요 — ${r.refundCount}회를 되돌렸어요. 기록은 «취소됨»으로 남아요.`);
+      toast(`환불을 취소했어요 — ${r.refundCount}회를 되돌렸어요.${back.ok.length ? ` 예약 ${back.ok.length}건을 되살렸어요.` : ""}${back.no.length ? ` 다시 잡아야 할 예약이 ${back.no.length}건 있어요.` : ""} 기록은 «취소됨»으로 남아요.`);
     },
 
     // ══════════ v2.65 결제정보 수정 · 부분취소 (설계서② 2-7) ══════════
@@ -9896,25 +10240,23 @@
       const s = slot(slotId);
       if (!s || s.status === "canceled") { toast("취소된 수업이라 예약할 수 없어요."); return; } // v2.58 QA
       const c = cls(s.classId);
-      const g = bookGuard(c, DB.me.member, { date: s.date });
+      // v2.25 ③: 회원이 «변경»으로 고른 수업권이 있으면 그것으로, 없으면 만료 임박 순 자동 선택 — v2.99: 그 멤버십의 남은 횟수까지 같은 검사로
+      const pick = chosenPass(`s:${slotId}`, eligiblePasses(c, DB.me.member, s.date));
+      const g = bookGuard(c, DB.me.member, { date: s.date, passId: pick ? pick.id : null });
       if (!g.ok) { toast(g.msg); return; }
       if (isPast(s)) { toast("지난 수업은 예약할 수 없어요."); return; }
       // M-9: 같은 회차 중복 예약·대기 차단
       if (DB.bookings.some((b) => b.slotId === slotId && b.memberId === DB.me.member && ACTIVE.includes(b.status))) { toast("이미 이 수업에 예약·대기가 있어요."); return; }
       if (seatCount(slotId) >= c.capacity) { toast("정원이 마감됐어요."); render(); return; }
-      // v2.25 ③: 회원이 «변경»으로 고른 수업권이 있으면 그것으로, 없으면 만료 임박 순 자동 선택
-      const up = chosenPass(`s:${slotId}`, eligiblePasses(c, DB.me.member, s.date)) || g.pass;
-      // v2.67 QA② B-8: 잔여보다 많이 잡아 두면 수업 당일 차감이 막힌다 — 예약은 되게 두되 그 사실을 반드시 말한다.
-      const over = overbookOf(up);
+      const up = g.pass;
       const finish = () => {
+        if (passFree(up) <= 0) { toast(FULL_MSG_M); return; } // 겹침 확인 창을 띄워 둔 사이 다른 예약이 먼저 잡힌 경우
         // S-3: 취소규정을 예약 시점에 스냅샷
         const nb = { id: nid("bk"), slotId, memberId: DB.me.member, usedBy: DB.me.member, passId: up.id, status: "booked", policySnap: snapPolicy() }; // v2.72 ⑥ usedBy=실사용자
         DB.bookings.push(nb);
         // v2.74 I3: 예약 직후엔 «다가오는 예약»을 연 채 방금 예약을 맨 위에 «방금 예약»으로 — «해야 할 일»로 착지해 예약이 안 보이던 문제
         mJustBooked = nb.id; mLandCat = "act";
-        toast(over
-          ? `예약했어요. 다만 이미 잡아 둔 예약 ${over.ahead}건이 남은 횟수 ${over.remaining}회보다 많아요 — 수업 당일 차감이 막힐 수 있어요.`
-          : `예약됐어요 · ${dlabel(s.date)} ${t12(s.time)}`);
+        toast(`예약됐어요 · ${dlabel(s.date)} ${t12(s.time)}`);
         location.hash = "#/m/book/mine";
       };
       // v2.33 D-2(b): 회원 본인 일정이 겹치면 경고만 — 차단하지 않는다.
@@ -9929,12 +10271,13 @@
       if (isPrivateClass(c)) { toast("1:1 수업은 대기를 받지 않아요."); return; } // v2.59: 정원 1 그룹도 동일
       if (!DB.policy.waitlist) { toast("이 센터는 대기를 받지 않아요."); return; }
       if (isPast(s)) { toast("지난 수업은 대기할 수 없어요."); return; } // v2.58 QA
-      const g = bookGuard(c, DB.me.member, { date: s.date });
+      const pick = chosenPass(`s:${slotId}`, eligiblePasses(c, DB.me.member, s.date));
+      const g = bookGuard(c, DB.me.member, { date: s.date, passId: pick ? pick.id : null });
       if (!g.ok) { toast(g.msg); return; }
       if (seatCount(slotId) < c.capacity) { toast("아직 자리가 있어요 — 바로 예약해 주세요."); render(); return; } // v2.58 QA
       if (DB.bookings.some((b) => b.slotId === slotId && b.memberId === DB.me.member && ACTIVE.includes(b.status))) { toast("이미 이 수업에 예약·대기가 있어요."); return; }
       const pos = waitBk(slotId).length + 1;
-      const up = chosenPass(`s:${slotId}`, eligiblePasses(c, DB.me.member, s.date)) || g.pass;
+      const up = g.pass;
       const nb = { id: nid("bk"), slotId, memberId: DB.me.member, usedBy: DB.me.member, passId: up.id, status: "waitlisted", pos, policySnap: snapPolicy() };
       DB.bookings.push(nb);
       mJustBooked = nb.id; mLandCat = "act";
@@ -9952,6 +10295,7 @@
       const st = arrState(c); st.date = d; st.time = t;
       const { sel: up, bad } = arrPass(c); // v2.94: 화면에 보인 멤버십 그대로 — 안 맞으면 다른 권으로 몰래 보내지 않는다
       if (!up || bad) { toast("고른 시간에는 이 멤버십을 쓸 수 없어요. 시간을 다시 골라 주세요."); return; }
+      if (passFree(up) <= 0) { toast(FULL_MSG_M); return; }
       if (new Date(`${d}T${t}:00+09:00`) <= NOW) { toast("지난 일시로는 요청할 수 없어요."); return; }
       if (mArrs().some((a) => a.classId === classId && a.memberId === DB.me.member && a.status === "pending" && a.date === d && a.time === t)) { toast("같은 일시로 보낸 요청이 이미 있어요."); return; }
       // v2.77 회원 I22: 같은 수업에 답 기다리는 요청이 이미 있으면 한 번 묻는다(막지는 않음)
@@ -9997,12 +10341,13 @@
       if (!isPrivateClass(c)) { toast(CHANGE_GROUP_HINT); return; }
       if (isPast(s)) { toast("이미 지난 수업이라 시간을 바꿀 수 없어요."); return; }
       if (pendingChangeFor(bkId)) { toast("이 예약에는 답을 기다리는 변경 요청이 이미 있어요."); return; }
-      mchCtx = { c, slotId: s.id };
+      const tid = chgTid(b);
+      mchCtx = { c, slotId: s.id, tid };
       // v2.57: 기본은 1쌍만 — 2·3번째는 «+ 희망 시간 추가»로 펼치고 ×로 접는다(입력값도 함께 비움).
       modal(`<h3>시간 변경 요청</h3><p><b>${esc(c.title)}</b> · 지금 일정 ${dlabel(s.date)} ${t12(s.time)}<br>
-        희망하는 시간을 알려 주시면 ${esc(tName(c.teacherId))} 선생님이 확인하고 답해요.</p>
+        ${tid ? `희망하는 시간을 알려 주시면 ${esc(tName(tid))} 선생님이 확인하고 답해요.` : "담당 선생님 배정 중이에요. 희망하는 시간을 보내 두면 정해진 선생님에게 전달돼요."}</p>
         <div class="field mt12"><label>희망 일시 (최대 3개)</label>
-          ${spHtml("mc", { date: s.date < DB.TODAY ? DB.TODAY : s.date, multi: 3, ins: [0, 1, 2].map((i) => ["mc-d" + i, "mc-t" + i]), teacherId: c.teacherId, duration: c.duration, exclude: [s.id], onChange: "mchSync()" })}
+          ${spHtml("mc", { date: s.date < DB.TODAY ? DB.TODAY : s.date, multi: 3, ins: [0, 1, 2].map((i) => ["mc-d" + i, "mc-t" + i]), teacherId: tid || c.teacherId, duration: c.duration, exclude: [s.id], onChange: "mchSync()" })}
           <div class="hint">여러 개 골라 두면 선생님이 되는 시간을 골라 예약해요. 다시 누르면 빠져요.</div></div>
         <div id="mc-ov"></div>
         <div class="field"><label>사유 (선택 · 선생님에게 전달)</label>
@@ -10016,7 +10361,7 @@
       const box = document.getElementById("mc-ov");
       if (!box || !mchCtx) return;
       const c = mchCtx.c;
-      const hit = mchRead().some((o) => overlapSlots(c.teacherId, o.date, o.time, c.duration, [mchCtx.slotId]).length);
+      const hit = mchCtx.tid && mchRead().some((o) => overlapSlots(mchCtx.tid, o.date, o.time, c.duration, [mchCtx.slotId]).length);
       box.innerHTML = hit ? `<div class="banner warn">${icb("info")}<span>${ARR_OV_MSG}</span></div>` : "";
     },
     mchSend(bkId) {
@@ -10029,21 +10374,24 @@
       if (!raw.length) { toast("희망 일시를 하나 이상 입력해 주세요. 날짜와 시간을 모두 골라야 해요."); return; }
       if (raw.some((o) => new Date(`${o.date}T${o.time}:00+09:00`) <= NOW)) { toast("이미 지난 시간은 희망 일시로 보낼 수 없어요."); return; }
       if (raw.some((o) => o.date === s.date && o.time === s.time)) { toast("지금 예약과 같은 시간이 들어 있어요 — 다른 시간을 골라 주세요."); return; }
+      const late = raw.map((o) => moveBlock(b, o.date)).find(Boolean);
+      if (late) { toast(late); return; }
+      const tid = chgTid(b);
       const key = (o) => o.date + o.time;
       const opts = raw.filter((o, i) => raw.findIndex((x) => key(x) === key(o)) === i)
         .sort((x, y) => key(x).localeCompare(key(y)));
       const note = clean((document.getElementById("mc-note") || { value: "" }).value).trim();
       const send = () => {
-        DB.negos.push({ id: nid("mc"), initiator: "member", kind: "change", classId: c.id, teacherId: c.teacherId, memberId: DB.me.member,
+        DB.negos.push({ id: nid("mc"), initiator: "member", kind: "change", classId: c.id, teacherId: tid || c.teacherId, memberId: DB.me.member,
           bookingId: bkId, origDesc: `${dlabel(s.date)} ${t12(s.time)}`, date: opts[0].date, time: opts[0].time, opts,
           note, status: "pending", at: stampOf() });
         closeModal(true); render();
-        toast(`${tName(c.teacherId)} 선생님에게 변경 요청을 보냈어요. 답이 올 때까지 지금 예약은 그대로예요.`);
+        toast(tid ? `${tName(tid)} 선생님에게 변경 요청을 보냈어요. 답이 올 때까지 지금 예약은 그대로예요.` : "변경 요청을 보관했어요. 담당 선생님이 정해지면 그 선생님에게 전달돼요. 지금 예약은 그대로예요.");
       };
       // 겹침은 «경고 후 강행»(v2.33). 선생님 일정 + 회원 본인 다른 예약을 한 모달로 합쳐 알린다.
       const hits = [], mh = [];
       opts.forEach((o) => {
-        overlapSlots(c.teacherId, o.date, o.time, c.duration, [s.id]).forEach((x) => { if (!hits.some((y) => y.id === x.id)) hits.push(x); });
+        if (tid) overlapSlots(tid, o.date, o.time, c.duration, [s.id]).forEach((x) => { if (!hits.some((y) => y.id === x.id)) hits.push(x); });
         memberBusyAt(DB.me.member, o.date, o.time, c.duration, [b.id]).forEach((x) => { if (!mh.some((y) => y.id === x.id)) mh.push(x); });
       });
       if (hits.length || mh.length) { overlapAsk(hits, send, { mHits: mh, anon: true }); return; }
@@ -10058,12 +10406,13 @@
       modal(`<h3>어느 시간으로 옮길까요?</h3>${tCtrLine(classCenter(cls(a.classId)))}${faceWho("m", a.memberId, `<b>${esc(memberName(a.memberId))}</b> 회원 · ${a.origDesc || "기존 일정"} → 아래 중 하나로 옮겨져요.`)}
         ${opts.map((o, i) => `<button class="fill-opt mt8" onclick="App.mchAccept('${a.id}',${i})">
           <span class="fo-dot"></span><span class="grow"><b>${dlabel(o.date)} ${t12(o.time)}</b>
-          <span class="fo-d">${overlapSlots(cls(a.classId).teacherId, o.date, o.time, cls(a.classId).duration, []).length ? "이 시간엔 내 다른 수업이 있어요" : "이 시간엔 잡힌 수업이 없어요"}</span></span></button>`).join("")}
+          <span class="fo-d">${overlapSlots(DB.me.teacher, o.date, o.time, cls(a.classId).duration, []).length ? "이 시간엔 내 다른 수업이 있어요" : "이 시간엔 잡힌 수업이 없어요"}</span></span></button>`).join("")}
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button></div>`);
     },
     mchAccept(id, idx) {
       const a = DB.negos.find((x) => x.id === id);
       if (!a || negoState(a) !== "pending") { closeModal(); toast("이미 처리됐거나 기한이 지난 요청이에요."); render(); return; }
+      if (reqNotMine(a)) return;
       const c = cls(a.classId);
       if (!c || c.status === "closed") { a.status = "canceled"; a.canceledBy = "system"; closeModal(); render(); toast("그만한 수업이라 처리할 수 없어요."); return; }
       const b = DB.bookings.find((x) => x.id === a.bookingId);
@@ -10075,17 +10424,18 @@
       const opts = negoOpts(a).filter((o) => new Date(`${o.date}T${o.time}:00+09:00`) > NOW);
       const o = opts[idx || 0];
       if (!o) { closeModal(); toast("희망하신 시간이 모두 지났어요."); render(); return; }
+      const late = moveBlock(b, o.date);
+      if (late) { closeModal(); toast(late); render(); return; }
       const move = () => {
-        const es = ensureSlot(c, o.date, o.time); // v2.30 C6: 같은 일시 회차가 있으면 재사용
+        const es = ensureSlot(c, o.date, o.time, DB.me.teacher); // v2.30 C6: 같은 일시 회차가 있으면 재사용 · v2.99: 새 시간은 지금 답하는 담당의 수업
         if (!es.ok) { closeModal(true); toast(es.msg); return; }
         // 예약을 «옮기는» 것이라 새 예약을 만들지 않는다 — passId·정책 스냅샷이 그대로 따라가고 차감도 일어나지 않는다.
-        b.slotId = es.slot.id; b.fromNego = a.id;
-        a.status = "accepted"; a.slotId = es.slot.id; a.date = o.date; a.time = o.time;
-        promoteWaitlist(s0.id); cleanupSlot(s0);
+        moveBk(b, es.slot, a);
+        a.date = o.date; a.time = o.time; a.answeredBy = DB.me.teacher;
         closeModal(true); render();
         toast(`${memberName(a.memberId)} 회원 예약을 ${dlabel(o.date)} ${t12(o.time)}로 옮겼어요. 횟수 차감은 없어요.`);
       };
-      const hits = overlapSlots(c.teacherId, o.date, o.time, c.duration, [s0.id]);
+      const hits = overlapSlots(DB.me.teacher, o.date, o.time, c.duration, [s0.id]);
       const mh = memberBusyAt(a.memberId, o.date, o.time, c.duration, [b.id]);
       if (hits.length || mh.length) { closeModal(true); overlapAsk(hits, move, { mHits: mh }); return; }
       move();
@@ -10101,7 +10451,8 @@
     mchDecline(id) {
       const a = DB.negos.find((x) => x.id === id);
       if (!a || a.status !== "pending") { closeModal(); return; }
-      a.status = "declined";
+      if (reqNotMine(a)) return;
+      a.status = "declined"; a.answeredBy = DB.me.teacher;
       a.declineReason = clean((document.getElementById("mc-reason") || { value: "" }).value).trim() || "그 시간엔 수업이 어려워요";
       closeModal(); render();
       toast("안 된다고 했어요. 회원 예약은 원래 시간 그대로 유지돼요.");
@@ -10123,20 +10474,21 @@
     arrangeAccept(arId) {
       const a = DB.arranges.find((x) => x.id === arId);
       if (!a || a.status !== "pending") return;
+      if (reqNotMine(a)) return;
       const c = cls(a.classId);
       if (c.status === "closed") { a.status = "declined"; a.declineReason = "그만한 수업"; render(); toast("그만한 수업이라 자동으로 안 돼요 처리했어요."); return; }
       if (new Date(`${a.date}T${a.time}:00+09:00`) <= NOW) { toast("이미 지난 일시라 좋다고 할 수 없어요. 안 돼요 보낸 뒤 다시 요청받아 주세요."); return; }
       // v2.58 QA: 예약과 같은 자격 검사(지정 회원·멤버십)를 수락 시점에 다시 한다 — 요청 뒤 자격이 바뀌었을 수 있다
-      const gA = bookGuard(c, a.memberId, { date: a.date, role: "t" });
-      if (!gA.ok) { toast(gA.gate ? `${gA.msg} 지금은 좋다고 할 수 없어요.` : `${memberName(a.memberId)} 회원: ${gA.msg} 지금은 좋다고 할 수 없어요.`); return; }
-      let p = a.passId ? pass(a.passId) : null;
-      // v2.83: 요청 때 고른 멤버십이 지금은 이 수업에 못 쓰면(담당 바뀜 등) 자격 검사가 고른 권으로 바꾼다
-      if (!p || !passUsable(p) || !eligiblePasses(c, a.memberId, a.date).some((x) => x.id === p.id)) p = gA.pass;
-      if (!p) { toast("회원 멤버십이 만료·소진돼 좋다고 할 수 없어요. 회원에게 안내해 주세요."); return; }
+      // v2.99: 요청 때 고른 멤버십을 지금 못 쓰면 다른 멤버십으로 몰래 바꾸지 않고 이유를 말한다. 답하는 사람 = 지금 담당.
+      const gA = arrGuard(a);
+      if (!gA.ok) { toast(gA.gate || gA.full || gA.spent ? `${gA.msg} 지금은 좋다고 할 수 없어요.` : `${memberName(a.memberId)} 회원: ${gA.msg} 지금은 좋다고 할 수 없어요.`); return; }
+      const p = gA.pass, tid = isPrivateCls(c) ? DB.me.teacher : c.teacherId;
       // v2.25 ②: 수락하면 그 시간에 회차가 생긴다 — 같은 선생님 수업과 겹치면 확인 후 강행 허용
       const accept = () => {
-        const es = ensureSlot(c, a.date, a.time); // v2.30 C6: 같은 일시 회차가 있으면 재사용
+        if (a.status !== "pending" || passFree(p) <= 0) { closeModal(true); render(); toast(a.status !== "pending" ? "이미 처리된 요청이에요." : fullMsg(a.memberId, "t")); return; }
+        const es = ensureSlot(c, a.date, a.time, tid); // v2.30 C6: 같은 일시 회차가 있으면 재사용
         if (!es.ok) { closeModal(true); toast(es.msg); return; }
+        a.answeredBy = DB.me.teacher;
         // v2.58 QA: 재사용 회차에 같은 회원 좌석이 이미 있으면 중복 좌석을 만들지 않는다
         if (DB.bookings.some((b) => b.slotId === es.slot.id && b.memberId === a.memberId && ACTIVE.includes(b.status))) {
           a.status = "accepted"; a.slotId = es.slot.id; closeModal(true); render();
@@ -10149,7 +10501,7 @@
         toast(`${dlabel(a.date)} ${t12(a.time)} ${memberName(a.memberId)}님 ${c.title} 예약됐어요 · 회원에게 알림이 갔어요.${es.reused ? " 같은 시간에 이미 있던 수업에 합류시켰어요." : ""}`);
       };
       // v2.33 D-2(c): 수락 시점 재검사 — 회원이 그 사이 다른 예약을 잡았을 수 있다. 모달은 하나로 합친다.
-      const hits = overlapSlots(c.teacherId, a.date, a.time, c.duration, []);
+      const hits = overlapSlots(tid, a.date, a.time, c.duration, []);
       const mh = memberBusyAt(a.memberId, a.date, a.time, c.duration, []);
       if (hits.length || mh.length) { overlapAsk(hits, accept, { mHits: mh }); return; }
       // v2.77 (선생님 I8): 한 번 누르면 바로 회원에게 예약 알림이 가던 것 — 몇 시로 잡히는지 보고 한 번 더 누른다
@@ -10174,7 +10526,7 @@
       if (!a || a.status !== "pending") return;
       modal(`<h3>다른 시간을 제안할게요</h3>${tCtrLine(classCenter(cls(a.classId)))}${faceWho("m", a.memberId)}<p>${esc(memberName(a.memberId))} 회원이 희망한 <b>${dlabel(a.date)} ${t12(a.time)}</b> 대신 가능한 시간을 골라 주세요. 회원이 좋다고 하면 그 시간으로 예약돼요.</p>
         <div class="field mt12"><label>제안할 일시</label>
-          ${(() => { const ac = cls(a.classId) || {}; return spHtml("aralt", { date: a.date < DB.TODAY ? DB.TODAY : a.date, time: "", teacherId: ac.teacherId || DB.me.teacher, duration: ac.duration, dateIn: "ar-alt-date", timeIn: "ar-alt-time" }); })()}</div>
+          ${(() => { const ac = cls(a.classId) || {}; return spHtml("aralt", { date: a.date < DB.TODAY ? DB.TODAY : a.date, time: "", teacherId: DB.me.teacher, duration: ac.duration, dateIn: "ar-alt-date", timeIn: "ar-alt-time" }); })()}</div>
         <div class="field"><label>메모 (선택 · 회원에게 전달)</label>
           <textarea id="ar-reason" rows="2" placeholder="예: 그 시간엔 다른 수업이 있어요. 이 시간은 어떠세요?" style="width:100%;border:1px solid var(--border-strong);border-radius:12px;padding:12px" aria-label="안 되는 이유"></textarea></div>
         <div class="hint">다른 시간을 보내면 원래 요청은 «안 돼요»로 끝나고, 새 시간이 «시간 제안»으로 회원에게 가요.</div>
@@ -10190,7 +10542,7 @@
     // ── v2.29 §B8-1·§B8-2 (U7): 발신 단일 진입 → 분기 시트 ──
     proposeEntry() {
       const mine = DB.bookings.filter((b) => b.status === "booked" && b.memberId
-        && cls(slotOf(b.slotId).classId).teacherId === DB.me.teacher
+        && bkTid(slotOf(b.slotId)) === DB.me.teacher
         && isPrivateClass(cls(slotOf(b.slotId).classId)) && !isPast(slot(b.slotId)));
       modal(`<h3>어떤 제안을 보낼까요?</h3>
         <button class="fill-opt mt8" onclick="App.closeModal(); location.hash='#/t/propose'">
@@ -10202,7 +10554,7 @@
     },
     proposeChangePick() {
       const mine = DB.bookings.filter((b) => b.status === "booked" && b.memberId
-        && cls(slotOf(b.slotId).classId).teacherId === DB.me.teacher
+        && bkTid(slotOf(b.slotId)) === DB.me.teacher
         && isPrivateClass(cls(slotOf(b.slotId).classId)) && !isPast(slot(b.slotId)))
         .sort((x, y) => slotAt(slot(x.slotId)) - slotAt(slot(y.slotId)));
       modal(`<h3>어떤 예약을 옮길까요?</h3><p>예약된 1:1 수업만 시간을 옮기자고 제안할 수 있어요.</p>
@@ -10218,15 +10570,18 @@
     arrangeDecline(arId) {
       const a = DB.arranges.find((x) => x.id === arId);
       if (!a || a.status !== "pending") return;
+      if (reqNotMine(a)) return;
       const reason = clean((document.getElementById("ar-reason") || { value: "" }).value).trim() || "일정이 맞지 않아요";
       // v2.22 ③: 대안 시간이 있으면 거절과 함께 대안 제안 생성
       const ad = (document.getElementById("ar-alt-date") || { value: "" }).value;
       const at = (document.getElementById("ar-alt-time") || { value: "" }).value;
       if ((ad && !at) || (!ad && at)) { toast("다른 시간을 보내려면 날짜와 시간을 모두 입력해 주세요."); return; }
       if (ad && at && new Date(`${ad}T${at}:00+09:00`) <= NOW) { toast("지난 일시로는 다른 시간을 제안할 수 없어요."); return; }
-      a.status = "declined"; a.declineReason = reason;
+      const altLate = ad && a.passId && passBasis() === "class_date" && pass(a.passId) && pass(a.passId).expiresAt && ad > pass(a.passId).expiresAt;
+      if (altLate) { toast(lapsedMsg(pass(a.passId), ad)); return; }
+      a.status = "declined"; a.declineReason = reason; a.answeredBy = DB.me.teacher;
       if (ad && at) {
-        DB.negos.push({ id: nid("pp"), initiator: "teacher", kind: "alt", teacherId: cls(a.classId).teacherId, memberId: a.memberId,
+        DB.negos.push({ id: nid("pp"), initiator: "teacher", kind: "alt", teacherId: DB.me.teacher, passId: a.passId || null, memberId: a.memberId,
           classId: a.classId, parentId: a.id, date: ad, time: at, note: reason, status: "pending", at: stampOf() });
         closeModal(); render();
         toast("안 된다고 하고 다른 시간을 함께 보냈어요. 회원이 좋다고 하면 그 시간으로 예약돼요.");
@@ -10246,7 +10601,7 @@
       const s = slot(b.slotId);
       modal(`<h3>시간 제안</h3>${tCtrLine(slotCenter(s))}${faceWho("m", b.memberId, `<b>${esc(memberName(b.memberId))}</b> 회원 · ${slotDesc(s)}`)}
         <div class="field mt12"><label>새 날짜·시간</label>
-          ${(() => { const pcC = cls(s.classId) || {}; return spHtml("pc", { date: s.date < DB.TODAY ? DB.TODAY : s.date, time: "", teacherId: pcC.teacherId, duration: pcC.duration, exclude: [s.id], dateIn: "pc-date", timeIn: "pc-time" }); })()}</div>
+          ${(() => { const pcC = cls(s.classId) || {}; return spHtml("pc", { date: s.date < DB.TODAY ? DB.TODAY : s.date, time: "", teacherId: bkTid(s), duration: pcC.duration, exclude: [s.id], dateIn: "pc-date", timeIn: "pc-time" }); })()}</div>
         <div class="field"><label for="pc-reason">사유 (회원에게 전달)</label><textarea id="pc-reason" rows="2" placeholder="예: 그날 센터 행사가 있어 시간을 옮기고 싶어요" style="width:100%;border:1px solid var(--border-strong);border-radius:12px;padding:12px" aria-label="변경 사유"></textarea></div>
         <p class="muted small">회원이 <b>«좋아요»를 누르면 예약이 새 시간으로 바뀌어요.</b></p>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
@@ -10263,15 +10618,17 @@
       if (!d || !t) { toast("새 날짜와 시간을 입력해 주세요."); return; }
       if (new Date(`${d}T${t}:00+09:00`) <= NOW) { toast("지난 일시로는 제안할 수 없어요."); return; }
       if (d === s.date && t === s.time) { toast("지금 일정과 같은 시간이에요 — 다른 시간을 골라 주세요."); return; }
+      const late = moveBlock(b, d);
+      if (late) { toast(late); return; }
       const reason = (document.getElementById("pc-reason") || { value: "" }).value.trim() || "일정 조정이 필요해요";
       // v2.25 ②: 새 시간에 내 다른 수업이 있으면 경고 후 강행 허용 (회원에게는 남의 일정이 노출되지 않게 보낼 때 확인)
       const send = () => {
-        DB.negos.push({ id: nid("pp"), initiator: "teacher", kind: "change", teacherId: c.teacherId, memberId: b.memberId, classId: c.id,
+        DB.negos.push({ id: nid("pp"), initiator: "teacher", kind: "change", teacherId: bkTid(s), memberId: b.memberId, classId: c.id,
           bookingId: bkId, origDesc: `${dlabel(s.date)} ${t12(s.time)}`, date: d, time: t, note: reason, status: "pending", at: stampOf() });
         closeModal(); render();
         toast(`${memberName(b.memberId)} 회원에게 변경 제안을 보냈어요. 좋다고 하면 예약이 바뀌어요.`);
       };
-      const hits = overlapSlots(c.teacherId, d, t, c.duration, [s.id]);
+      const hits = overlapSlots(bkTid(s), d, t, c.duration, [s.id]);
       if (hits.length) { overlapAsk(hits, send); return; }
       send();
     },
@@ -10347,12 +10704,12 @@
             <button class="btn primary" onclick="App.closeModal();App.propAccept('${p.id}',1)">이 시간으로 바꾸기</button></div>`);
           return;
         }
+        const late = moveBlock(b, p.date);
+        if (late) { toast(late); return; }
         const move = () => {
-          const es = ensureSlot(c, p.date, p.time); // v2.30 C6
+          const es = ensureSlot(c, p.date, p.time, bkTid(s0)); // v2.30 C6
           if (!es.ok) { toast(es.msg); return; }
-          b.slotId = es.slot.id; b.fromNego = p.id;
-          p.status = "accepted"; p.slotId = es.slot.id;
-          promoteWaitlist(s0.id); cleanupSlot(s0);
+          moveBk(b, es.slot, p);
           render();
           toast(`예약이 ${dlabel(p.date)} ${t12(p.time)}로 변경됐어요. 선생님에게 알림이 갔어요.`);
         };
@@ -10362,11 +10719,13 @@
         move();
         return;
       }
-      const g = bookGuard(c, DB.me.member, { date: p.date });
+      const pTid = isPrivateCls(c) ? p.teacherId || c.teacherId : null;
+      const g = bookGuard(c, DB.me.member, { date: p.date, passId: p.passId || (negoParent(p) || {}).passId || null, teacherId: pTid });
       if (!g.ok) { toast(g.msg); return; }
       if (DB.bookings.some((x) => { const s = slot(x.slotId); return x.memberId === DB.me.member && ACTIVE.includes(x.status) && s && s.status !== "canceled" && s.date === p.date && s.time === p.time; })) { toast("같은 일시에 이미 예약이 있어요."); return; }
       const take = () => {
-        const es = ensureSlot(c, p.date, p.time); // v2.30 C6
+        if (passFree(g.pass) <= 0) { toast(FULL_MSG_M); return; }
+        const es = ensureSlot(c, p.date, p.time, pTid); // v2.30 C6
         if (!es.ok) { toast(es.msg); return; }
         DB.bookings.push({ id: nid("bk"), slotId: es.slot.id, memberId: DB.me.member, usedBy: DB.me.member, passId: g.pass.id, status: "booked", policySnap: snapPolicy(), fromNego: p.id });
         p.status = "accepted"; p.slotId = es.slot.id;
@@ -10433,20 +10792,17 @@
       if (!b || !["booked", "waitlisted"].includes(b.status)) { closeModal(); return; }
       const s = slot(b.slotId);
       if (b.status === "booked" && isPast(s)) { closeModal(); toast("수업 시간이 지나 취소할 수 없어요."); return; }
-      const wasSeat = b.status === "booked";
       if (b.status === "waitlisted") {
-        const myPos = b.pos;
-        b.status = "canceled"; b.cancelBy = "member";
-        waitBk(s.id).filter((x) => x.pos > myPos).forEach((x) => (x.pos -= 1));
+        releaseBks([b], { by: "member" });
         toast("대기를 취소했어요.");
       } else if (forfeit) {
-        b.status = "forfeited"; b.cancelBy = "member";
         const p = b.passId && pass(b.passId);
         const res = applyLedger(p, -1, "late_cancel_forfeit", slotDesc(s), { bookingId: b.id, slotId: s.id });
         if (!res.ok) b.forfeitFailed = true; // v2.58 QA: 화면이 «1회 차감됐어요»라고 거짓말하지 않게 표식
+        releaseBks([b], { status: "forfeited" }); b.cancelBy = "member";
         toast(res.ok ? "취소됐어요. 기한이 지나 1회가 차감됐어요." : "취소됐어요. 잔여 0회라 차감 대신 센터 예외처리로 넘어가요.");
       } else {
-        b.status = "canceled"; b.cancelBy = "member";
+        releaseBks([b], { by: "member" });
         toast("취소됐어요. 횟수 차감은 없어요.");
       }
       if (b.memberId !== DB.me.member) { // v2.77 회원 I4: 동반자에게 취소 알림
@@ -10454,8 +10810,6 @@
         alertPush(b.memberId, "companion_cancel", `${memberName(DB.me.member)}님이 예약을 취소했어요`,
           `${c0 ? esc(c0.title) : "수업"} · ${dlabel(s.date)} ${t12(s.time)}`, { slotId: s.id });
       }
-      if (wasSeat) promoteWaitlist(s.id);
-      cleanupSlot(s);
       closeModal();
       // v2.58 QA: 내 취소로 회차가 정리되면 상세 화면이 사라진다 — «취소됐어요» 토스트를 덮지 않게 내 예약으로 보낸다
       if (s.status === "canceled" && location.hash.startsWith("#/m/slot/")) location.hash = "#/m/book/mine"; else render();
@@ -10486,8 +10840,8 @@
       const b = DB.bookings.find((x) => x.id === bkId && x.memberId === DB.me.member);
       if (!b || b.passId) { render(); return; }
       const s = slot(b.slotId), c = s && cls(s.classId);
-      const ps = c ? eligiblePasses(c, b.memberId, s.date) : [];
-      if (!ps.length) { toast("이 수업에 쓸 수 있는 멤버십이 없어요 — 센터에 물어봐 주세요."); return; }
+      const ps0 = c ? eligiblePasses(c, b.memberId, s.date) : [], ps = ps0.filter((p) => passFree(p) > 0);
+      if (!ps.length) { toast(ps0.length ? FULL_MSG_M : "이 수업에 쓸 수 있는 멤버십이 없어요 — 센터에 물어봐 주세요."); return; }
       modal(`<h3>이 예약에 쓸 멤버십</h3><p>${slotDesc(s)}<br>차감은 수업 뒤 «수강 확인» 때 1회 해요.</p>
         <div class="cards mt8">${ps.map((p) => `<button type="button" class="card card-tap pass-choice" onclick="App.mBkPass('${bkId}','${p.id}')"><b>${esc(passDisplayName(p))}</b><div class="muted small mt4">${passLine(p)}</div></button>`).join("")}</div>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">나중에</button></div>`);
@@ -10497,6 +10851,7 @@
       const s = b && slot(b.slotId), c = s && cls(s.classId);
       const p = c && eligiblePasses(c, b.memberId, s.date).find((x) => x.id === pid);
       if (!b || b.passId || !p) { closeModal(); render(); return; }
+      if (passFree(p) <= 0) { closeModal(); render(); toast(FULL_MSG_M); return; }
       b.passId = p.id; closeModal(); render(); toast(`«${p.name}»으로 정했어요.`);
     },
     // v2.77 P4: 선생님 «내 의견 보내기» — 글 한 칸. 판단·차감·복원은 하지 않는다(센터만).
@@ -10522,10 +10877,23 @@
       closeModal(); render();
       toast(first ? "센터에 의견을 보냈어요. 센터가 정하면 알려 드려요." : "의견을 고쳐 보냈어요.");
     },
+    // v2.99: «대기 자동 확인»을 끈 센터 — 자리가 났을 때 센터가 직접 올린다. 자격·남은 횟수는 예약과 같은 검사.
+    waitUp(bkId) {
+      const b = DB.bookings.find((x) => x.id === bkId), s = b && slot(b.slotId), c = s && cls(s.classId);
+      if (!c || b.status !== "waitlisted" || s.status !== "scheduled" || isPast(s)) { render(); return; }
+      if (seatCount(s.id) >= c.capacity) { toast("아직 빈자리가 없어요."); render(); return; }
+      let g = b.passId ? bookGuard(c, b.memberId, { date: s.date, passId: b.passId, role: "c" }) : { ok: false };
+      if (!g.ok) { const g2 = bookGuard(c, b.memberId, { date: s.date, role: "c" }); if (g2.ok || !g.msg) g = g2; }
+      if (!g.ok) { toast(g.msg); return; }
+      b.status = "booked"; b.promoted = true; b.passId = g.pass.id; delete b.pos;
+      waitBk(s.id).forEach((x, i) => (x.pos = i + 1));
+      alertPush(b.memberId, "waitlist_promoted", `${esc(c.title)} 예약됐어요`, `대기하던 <b>${dlabel(s.date)} ${t12(s.time)}</b> 수업에 자리가 나서 센터가 예약으로 올렸어요.`, { slotId: s.id });
+      render(); toast(`${memberName(b.memberId)} 회원을 예약으로 올렸어요 — 회원에게 알림이 갔어요.`);
+    },
     centerCancelAsk(bkId) {
       const b = DB.bookings.find((x) => x.id === bkId);
       const s = slot(b.slotId);
-      modal(`<h3>${esc(memberName(b.memberId))} 회원 예약을 취소할까요?</h3>${faceWho("m", b.memberId)}<p>${slotDesc(s)}<br>센터 취소는 횟수 차감이 없고, 회원에게 알림이 가요.${waitBk(s.id).length ? " 대기 1번이 자동 승격돼요." : ""}</p>
+      modal(`<h3>${esc(memberName(b.memberId))} 회원 예약을 취소할까요?</h3>${faceWho("m", b.memberId)}<p>${slotDesc(s)}<br>센터 취소는 횟수 차감이 없고, 회원에게 알림이 가요.${waitBk(s.id).length ? DB.policy.waitlistPromote === "auto" ? " 대기 1번이 자동으로 예약돼요." : " 빈자리는 대기 명단에서 직접 올려 주세요." : ""}</p>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">아니요</button>
         <button class="btn primary" onclick="App.centerCancel('${bkId}')">센터 취소</button></div>`);
     },
@@ -10533,12 +10901,10 @@
       const b = DB.bookings.find((x) => x.id === bkId);
       if (!b || b.status !== "booked") { closeModal(); return; }
       const s = slot(b.slotId);
-      b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "center_cancel";
+      if (!releaseBks([b], { by: "center", reason: "center_cancel" }).length) { closeModal(); render(); toast("이미 시작한 수업이라 취소할 수 없어요."); return; }
       // v2.65 §5-15: 토스트 문구뿐이던 «알림»을 실제 레코드로
       alertPush(b.memberId, "center_cancel", `${esc(clsTitle(s.classId))} 예약이 취소됐어요`,
         `<b>${dlabel(s.date)} ${t12(s.time)}</b> 예약을 센터가 취소했어요 · <b>횟수 그대로</b>`, { slotId: s.id, needAck: true });
-      promoteWaitlist(s.id);
-      cleanupSlot(s);
       closeModal(); render();
       toast(`${memberName(b.memberId)} 회원 예약을 취소했어요. 알림을 보냈어요.`);
     },
@@ -10552,6 +10918,7 @@
       if (b && b.memberId !== DB.me.member) { toast("확인은 해당 수업 회원 본인 계정에서만 가능해요."); return; }
       const r = b && DB.reports.find((x) => x.bookingId === b.id && x.status === "pending");
       if (!b || b.status !== "confirm_wait" || !r) { toast("아직 확인할 단계가 아니에요 — 수업 끝 보고 후에 확인할 수 있어요."); return; }
+      if (bkShort(b)) { toast(SHORT_MSG_M); return; }
       const s = slot(b.slotId);
       const ps = b.passId ? pass(b.passId) : null;
       modal(`<h3>이 수업을 «받았어요»로 확인할까요?</h3>
@@ -10569,7 +10936,7 @@
       const r = b && DB.reports.find((x) => x.bookingId === b.id && x.status === "pending");
       if (!b || b.status !== "confirm_wait" || !r) { toast("아직 확인할 단계가 아니에요 — 수업 끝 보고 후에 확인할 수 있어요."); return; }
       const res = confirmTx(b, r, "app");
-      if (!res.ok) { modal(`<h3>처리할 수 없어요</h3><p>${res.msg}</p><div class="btn-row"><button class="btn primary" onclick="App.closeModal()">확인</button></div>`); return; }
+      if (!res.ok) { modal(`<h3>처리할 수 없어요</h3><p>${res.short ? SHORT_MSG_M : res.msg}</p><div class="btn-row"><button class="btn primary" onclick="App.closeModal()">확인</button></div>`); return; }
       closeModal(); render();
       toast("확인 완료! 멤버십 1회가 차감됐어요.");
     },
@@ -10676,7 +11043,7 @@
             // 형 확정(08-17): 보고 즉시 회원 통지 → 무이의 시 자동 확정. unitPrice=보상 정산용 스냅샷(P9-1)
             // v2.30 B3: 이의기간·자동확정 시한·노쇼 차감 여부는 «보고 시점» 정책을 행에 스냅샷한다.
             const np = b.passId && pass(b.passId);
-            const nr = { id: nid("rp"), slotId, bookingId: b.id, passId: np ? np.id : null, memberId: b.memberId, member: seatLabel(b), teacherId: c.teacherId, date: s.date, unitPrice: np ? np.unitPrice : 0, noshow: true, status: "noshow_wait", method: null, label: "결석(노쇼) 보고 · 이의기간", at: `${shortOf()} 보고`, deducted: false, lineId: null, policySnap: snapReportPolicy() };
+            const nr = { id: nid("rp"), slotId, bookingId: b.id, passId: np ? np.id : null, memberId: b.memberId, member: seatLabel(b), teacherId: slotTeacher(s), date: s.date, unitPrice: np ? np.unitPrice : 0, noshow: true, status: "noshow_wait", method: null, label: "결석(노쇼) 보고 · 이의기간", at: `${shortOf()} 보고`, deducted: false, lineId: null, policySnap: snapReportPolicy() };
             if (dr && dr.memo) nr.noshowMemo = dr.memo;
             DB.reports.unshift(nr);
             DB.repEvents.push({ id: nid("ev"), reportId: nr.id, bookingId: b.id, type: "noshow_report", from: null, to: "noshow_wait", actor: "teacher", at: stampOf() });
@@ -10686,7 +11053,7 @@
             b.status = "canceled"; b.cancelBy = "system"; b.cancelReason = "noshow_no_deduct";
             const np0 = b.passId && pass(b.passId);
             const nr0 = { id: nid("rp"), slotId, bookingId: b.id, passId: np0 ? np0.id : null, memberId: b.memberId,
-              member: seatLabel(b), teacherId: c.teacherId, date: s.date, unitPrice: np0 ? np0.unitPrice : 0,
+              member: seatLabel(b), teacherId: slotTeacher(s), date: s.date, unitPrice: np0 ? np0.unitPrice : 0,
               noshow: true, status: "noshow_no_deduct", method: null, label: "결석(노쇼) 보고 · 정책상 차감 없음(종결)",
               at: `${shortOf()} 보고`, deducted: false, lineId: null, policySnap: snapReportPolicy() };
             if (dr && dr.memo) nr0.noshowMemo = dr.memo;
@@ -10703,14 +11070,15 @@
         } else {
           const res = confirmTx(b, r, "attendance_check");
           if (res.ok) deducted++;
-          else { b.status = "confirm_wait"; r.label = "이의 확인 중 — " + res.msg; held++; }
+          else { b.status = "confirm_wait"; r.label = res.short ? "횟수 모자람 · 센터 확인 필요" : "확인 필요 — " + res.msg; held++; }
         }
       }
+      negoCloseSys((n) => seats.some((b) => b.id === n.bookingId) || (n.kind === "teacher_change" && n.subKind === "sub" && n.slotId === slotId), "class_done"); // v2.99: 끝난 수업의 시간 얘기·동의 요청은 닫는다
       closeModal(); render();
       const parts = [];
       if (asked) parts.push(`확인 요청 ${asked}명`);
       if (deducted) parts.push(`출석 체크 차감 ${deducted}명`);
-      if (held) parts.push(`이의 확인 중 ${held}명 (잔여 0회 · 센터 확인 필요)`);
+      if (held) parts.push(`횟수 모자람 ${held}명 (센터 할 일로 올라갔어요)`);
       if (noshow) parts.push(DB.policy.noshowDeduct ? `결석(노쇼) ${noshow}명 (회원에게 알림 · 이의 없으면 자동 확인)` : `결석(노쇼) ${noshow}명 (차감 없이 종결)`);
       toast(`수업 끝 보고했어요 — ${parts.join(" · ")}.`);
     },
@@ -11007,8 +11375,8 @@
       const sl = DB.slots.find((x) => x.recurId === r.id && x.date === d && x.status !== "canceled");
       let n = 0;
       if (sl) {
-        openBk(sl.id).forEach((b) => {
-          b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "recur_skip"; n++;
+        releaseBks(DB.bookings.filter((b) => b.slotId === sl.id), { by: "center", reason: "recur_skip", noPromote: true }).forEach((b) => {
+          n++;
           alertPush(b.memberId, "recur_skip", `${esc(clsTitle(r.classId))} 수업이 쉬어요`,
             `<b>${dlabel(d)} ${t12(sl.time)}</b> · ${esc(holiName(d))}이라 쉬어요 · <b>횟수 그대로</b>`,
             { slotId: sl.id, classId: r.classId, needAck: true });
@@ -11113,8 +11481,7 @@
       if (!App.teachGuard(sl.classId, role)) return; // v2.59: 확정 버튼에서도 재검증
       const n = offPeople([sl]);
       const reason = role === "t" ? clean((document.getElementById("off-reason") || { value: "" }).value).trim().slice(0, 60) : "";
-      DB.bookings.filter((b) => b.slotId === sl.id && ["booked", "waitlisted"].includes(b.status)).forEach((b) => {
-        b.status = "canceled"; b.cancelBy = "center"; b.cancelReason = "recur_skip"; // v2.58 QA: 라벨 맵 코드(회원 화면 전용 문구)
+      releaseBks(DB.bookings.filter((b) => b.slotId === sl.id), { by: "center", reason: "recur_skip", noPromote: true }).forEach((b) => {
         // v2.64 §3: 토스트 문구만 있고 회원 쪽엔 기록이 안 남던 것을 실제 알림 레코드로 바꾼다
         alertPush(b.memberId, "recur_skip", `${esc(clsTitle(sl.classId))} 수업이 쉬어요`,
           `<b>${dlabel(sl.date)} ${t12(sl.time)}</b> · ${isHoli(sl.date) ? `${esc(holiName(sl.date))}이라 쉬어요` : "선생님 사정으로 쉬어요"} · <b>횟수 그대로</b>`,
@@ -11251,7 +11618,7 @@
       const st = arrState(c); st.date = d; st.time = t; // v2.94
       const pn = document.getElementById("arr-pass"), go = document.getElementById("arr-go");
       if (pn) pn.innerHTML = arrPassHtml(c);
-      if (go) go.disabled = arrPass(c).bad;
+      if (go) go.disabled = arrPass(c).bad || arrPass(c).full;
     },
     arrNote(v) { if (arrUI) arrUI.note = v; },
     // v2.25 ②: 겹침 확인 모달 — [그래도 진행]은 보류해 둔 동작을 그대로 실행(차단하지 않음)
@@ -11286,8 +11653,8 @@
       const sel = (key.startsWith("c:") && arrPass(c).sel) || chosenPass(key, list);
       modal(`<h3>사용할 멤버십 선택</h3>
         <p class="muted small">기본은 <b>만료가 가장 임박한 멤버십</b>부터 써요 (만료일이 같으면 먼저 등록한 것). 다른 멤버십으로 바꿀 수 있어요.</p>
-        ${list.map((p, i) => `<button class="btn ${p.id === sel.id ? "primary" : "ghost"} mt8 pass-opt" onclick="App.passChoose('${key}','${p.id}')">
-          ${esc(p.name)}<span class="po-sub">${passLine(p)} · 회당 ${won(p.unitPrice)}${i === 0 ? " · 기본 (만료 임박)" : ""}</span></button>`).join("")}
+        ${list.map((p, i) => `<button class="btn ${p.id === sel.id ? "primary" : "ghost"} mt8 pass-opt"${passFree(p) <= 0 ? " disabled" : ""} onclick="App.passChoose('${key}','${p.id}')">
+          ${esc(p.name)}<span class="po-sub">${passLine(p)} · ${passFree(p) <= 0 ? "모두 예약함" : `회당 ${won(p.unitPrice)}`}${i === 0 ? " · 기본 (만료 임박)" : ""}</span></button>`).join("")}
         ${list.length === 1 ? `<p class="muted small mt12">지금 이 수업에 쓸 수 있는 멤버십은 1장이에요.</p>` : ""}
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">닫기</button></div>`);
     },
@@ -11365,6 +11732,7 @@
       if (role !== "t") return true;
       const c = cls(id);
       if (!c || c.teacherId !== DB.me.teacher) { toast("내 담당 수업만 관리할 수 있어요."); return false; }
+      if (!tActiveById(DB.me.teacher, classCenter(c))) { toast(`${centerNameOf(classCenter(c))}에서 퇴사해 이 수업은 관리할 수 없어요.`); return false; }
       if (!classAuth(teacher(DB.me.teacher)).ok) { toast("수업 관리 권한이 없어요 — 센터 지정이 필요해요."); return false; }
       return true;
     },
@@ -11421,8 +11789,8 @@
       const n = offPeople(DB.slots.filter((s) => s.classId === id && s.status === "scheduled" && !isPast(s)));
       // v2.58 QA: 모달이 말한 대로 «예정(앞으로의)» 회차만 취소 — 지난 미보고 회차는 보고·정산 경로를 남긴다
       for (const s of DB.slots.filter((s) => s.classId === id && s.status === "scheduled" && !isPast(s))) {
-        for (const b of DB.bookings.filter((b) => b.slotId === s.id && ["booked", "waitlisted"].includes(b.status))) {
-          b.status = "class_closed"; b.closeReason = reason;
+        for (const b of releaseBks(DB.bookings.filter((b) => b.slotId === s.id), { status: "class_closed", noPromote: true })) {
+          b.closeReason = reason;
           // 후차감 모델 — 예정 예약은 차감 전이라 복원할 횟수 없음. 위반취소·확정분(과거)은 건드리지 않음.
           // v2.65 §5-15: 지금까지 «회원에게 알림이 갔어요»는 토스트 문구뿐이었다 — 실제 레코드로 승격한다.
           alertPush(b.memberId, "class_closed", `${esc(c.title)} 수업이 끝났어요`,
@@ -11472,7 +11840,7 @@
     // S-4: 기각 = 확인 성립 → 같은 tx에서 차감+정산 라인
     resolveDispute(rpId, accept) {
       const r = DB.reports.find((x) => x.id === rpId);
-      if (!r || r.status !== "disputed") return;
+      if (!r || r.status !== "disputed" || notMyCtr(r)) return;
       const cn = clean((document.getElementById("dp-cnote") || { value: "" }).value).trim().slice(0, 200);
       if (cn) r.centerNote = cn; // v2.77 P4: 센터 한마디(선택) — 결과와 함께 회원·선생님 화면 이의 줄에 남는다
       const b = r.bookingId ? DB.bookings.find((x) => x.id === r.bookingId) : null;
@@ -11486,6 +11854,7 @@
           toast("이의를 받아들였어요. 결석(노쇼)이 취소되고 차감 없이 종결돼요. 회원·선생님에게 알림이 가요.");
         } else {
           const res = finalizeNoshow(r, "reject");
+          if (res.short) { App.shortAsk(r.id); return; }
           if (!res.ok) { toast("처리할 수 없어요 — " + res.msg); return; }
           closeModal(); render();
           toast("이의를 받아들이지 않았어요. 결석(노쇼) 처리 — 1회 차감돼요. 회원에게 알림이 가요." + (rewardOn() ? " (센터 정책에 따라 보상 정산에 포함)" : ""));
@@ -11500,8 +11869,8 @@
         if (wasDeducted) {
           const p = passForReport(r, b);
           if (p) restored = applyLedger(p, +1, "dispute_restore", r.slotId ? slotDesc(slot(r.slotId)) : r.desc || "", { bookingId: r.bookingId, slotId: r.slotId }).ok; // v2.58 QA: 실제 복원됐을 때만 «복원» 라벨
-          if (l) l.status = "removed";
         }
+        if (l) l.status = "removed"; // v2.99: 횟수 안 깎고 끝낸 수업도 이의가 받아들여지면 정산에서 뺀다
         if (b) b.restoreKind = restored ? "count" : "none";
         repTx(r, b, { report: { status: "resolved", deducted: false, label: restored ? "이의 받아들임 · 횟수 복원" : wasDeducted ? "이의 받아들임 · 정산 제외 (연결된 멤버십 없음 · 복원 없음)" : "이의 받아들임 · 차감 없이 종결" }, booking: "restored" },
           { expect: "disputed", event: "dispute_accept", actor: "center" });
@@ -11512,7 +11881,7 @@
           : "이의를 받아들였어요. 아직 차감 전이라 복원할 횟수 없이 종결돼요.");
       } else {
         r.disputeRejected = true; // v2.58 QA: 같은 회차 재이의 차단
-        if (r.deducted) {
+        if (r.deducted || l) {
           if (l && l.status === "held") l.status = "eligible";
           repTx(r, b, { report: { status: isAuto(r.method) ? "auto" : "confirmed", label: "받아들이지 않음 · 그대로" }, booking: "confirmed" },
             { expect: "disputed", event: "dispute_reject", actor: "center" });
@@ -11520,7 +11889,7 @@
           toast("이의를 받아들이지 않았어요. 확정·차감이 유지되고 사유가 회원에게 안내돼요.");
         } else if (b) {
           const res = confirmTx(b, r, "center_override");
-          if (!res.ok) { toast("처리할 수 없어요 — " + res.msg); return; }
+          if (!res.ok) { delete r.disputeRejected; if (res.short) App.shortAsk(r.id); else toast("처리할 수 없어요 — " + res.msg); return; }
           r.label = "받아들이지 않음 (1회 빠짐)";
           closeModal(); render();
           toast("이의를 받아들이지 않았어요. 수강 확인이 완료 처리돼 1회 차감되고 정산에 포함돼요. 회원에게 알림이 가요.");
@@ -11540,7 +11909,7 @@
       const b = r.bookingId ? DB.bookings.find((x) => x.id === r.bookingId) : null;
       if (!b || b.status !== "confirm_wait") { toast("확인 기다림 상태의 예약이 아니에요."); render(); return; }
       const res = confirmTx(b, r, "auto");
-      if (!res.ok) { toast("자동 확인 처리 불가 — " + res.msg); return; }
+      if (!res.ok) { toast(res.short ? "남은 횟수가 없어 자동 확인을 못 했어요 — 센터 «해야 할 일»의 «횟수가 모자란 수업»에서 정해 주세요." : "자동 확인 처리 불가 — " + res.msg); return; }
       render();
       toast(`자동 확인 시한(${autoConfirmHoursOf(r)}시간)이 지나 수강 확인이 자동으로 완료 처리되고 1회 차감됐어요. 목록에는 «무응답 자동 확인»으로 남아요.`);
     },
@@ -11562,7 +11931,7 @@
     },
     overrideAuto(rpId) {
       const r = DB.reports.find((x) => x.id === rpId);
-      if (!r || r.status !== "auto") return;
+      if (!r || r.status !== "auto" || notMyCtr(r)) return;
       const b = r.bookingId ? DB.bookings.find((x) => x.id === r.bookingId) : null;
       const l = r.lineId ? line(r.lineId) : null;
       if (l) l.status = "removed";
@@ -11590,13 +11959,13 @@
     // 센터만 판정(P5-4b 대안 옵션) 전용 — 기본 정책(무이의 자동확정)에선 노출되지 않음
     resolveNoshow(rpId, deduct) {
       const r = DB.reports.find((x) => x.id === rpId);
-      if (!r || r.status !== "noshow_wait") return;
+      if (!r || r.status !== "noshow_wait" || notMyCtr(r)) return;
       const b = r.bookingId ? DB.bookings.find((x) => x.id === r.bookingId) : null;
       if (deduct) {
         const p = passForReport(r, b);
         if (!p) { toast(NO_PASS_MSG); return; }
         const led = applyLedger(p, -1, "noshow_forfeit_center", r.slotId ? slotDesc(slot(r.slotId)) : r.desc || "", { bookingId: r.bookingId, slotId: r.slotId });
-        if (!led.ok) { toast("잔여 0회라 차감할 수 없어요 — 센터 예외처리로 넘어가요."); return; }
+        if (!led.ok) { if (led.short && b) App.shortAsk(r.id); else toast("잔여 0회라 차감할 수 없어요."); return; }
         repTx(r, b, { report: { status: "noshow_final", label: "결석(노쇼) 처리 · 차감", deducted: true } , booking: "noshow_final" },
           { expect: "noshow_wait", event: "noshow_center_final", actor: "center" });
         render();
@@ -11752,13 +12121,14 @@
     // 🔴샐리에서 이미 «승인»했다면 회수하지 말고, 샐리에서 먼저 승인 철회(withdrawSettlement)한 뒤 회수해야 한다.
     //   샐리에 실제로 withdrawSettlement가 있으므로(settlement.ts:166) 이 안내는 실행 가능한 지시다.
     sallyWithdrawAsk(tid, pid, viewYm) {
-      const bt = pushBatches(tid).find((b) => b.pushId === pid);
+      // v2.99: 회수는 «보고 있는 달»만 — 한 번에 보낸 묶음에 지난달 수업이 섞여 있어도 카드에 적힌 그 달 것만 푼다
+      const ym = viewYm || (csUI.sel || DB.TODAY).slice(0, 7);
+      const bt = pushBatches(tid, ym).find((b) => b.pushId === pid);
       if (!bt) { toast("전송 내역을 찾을 수 없어요."); return; }
-      const ym = viewYm || (slineDate(bt.lines[0]) || (bt.rewards[0] ? rpDate(bt.rewards[0]) : DB.TODAY) || DB.TODAY).slice(0, 7);
       const [py, pm] = ym.split("-").map(Number);
       modal(`<h3>«${pushLabel(tid, pid, ym)}»을 회수할까요?</h3>
         ${faceWho("t", tid, `<b>${py}년 ${pm}월</b> · ${esc(tName(tid))} 선생님 · ${bt.lines.length + bt.rewards.length}건 · ${won(bt.amount)}`)}
-        <p>회수 = 급여 계산(샐리)으로 보낸 걸 되돌리는 거예요. 회수하면 이 수업들이 다시 «안 보낸 상태»로 돌아와 금액·담당을 고칠 수 있어요.</p>
+        <p>회수 = 급여 계산(샐리)으로 보낸 걸 되돌리는 거예요. <b>${pm}월 것만</b> 회수해요 — 다른 달은 그대로예요. 회수하면 이 수업들이 다시 «안 보낸 상태»로 돌아와 금액·담당을 고칠 수 있어요.</p>
         <div class="banner warn">${icb("alert")}<span><b>샐리에서 이미 «승인»했다면 회수하지 마세요.</b><br>샐리에서 먼저 승인을 철회한 뒤 회수해 주세요.</span></div>
         <div class="field"><label for="wd-reason">회수 사유 (필수)</label><input type="text" id="wd-reason" placeholder="예: 대강 입력 누락 — 다시 계산해서 보낼게요"></div>
         <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">취소</button>
@@ -11768,13 +12138,14 @@
     sallyWithdraw(tid, pid, viewYm) {
       const reason = gv("wd-reason").trim();
       if (!reason) { toast("회수 사유를 입력해 주세요."); return; }
-      const bt = pushBatches(tid).find((b) => b.pushId === pid);
+      const ym = viewYm || (csUI.sel || DB.TODAY).slice(0, 7);
+      const bt = pushBatches(tid, ym).find((b) => b.pushId === pid);
       if (!bt) { closeModal(); toast("전송 내역을 찾을 수 없어요."); return; }
-      const label = pushLabel(tid, pid, viewYm);
+      const label = pushLabel(tid, pid, ym);
       bt.lines.forEach((l) => { l.pushed = false; l.pushId = null; });
       bt.rewards.forEach((r) => { r.rewardPushed = false; r.rewardPushId = null; });
       audit("sally_withdraw", `${esc(tName(tid))} 선생님 ${pid} 전송 회수 — ${bt.lines.length + bt.rewards.length}건 · ${won(bt.amount)}`,
-        { teacherId: tid, pushId: pid, reason, lines: bt.lines.length, rewards: bt.rewards.length, amount: bt.amount });
+        { teacherId: tid, pushId: pid, ym, reason, lines: bt.lines.length, rewards: bt.rewards.length, amount: bt.amount });
       closeModal(); render();
       toast(`«${label}»을 회수했어요 — ${bt.lines.length + bt.rewards.length}건이 «안 보낸 상태»로 돌아갔어요. 샐리에서도 승인 철회했는지 확인해 주세요.`);
     },
@@ -11904,7 +12275,7 @@
     csMonth(delta) { csUI.sel = monthSelCapped(csUI.sel || DB.TODAY, delta); render(); }, // v2.30 C1 · v2.40 미래 달 상한
     csGoto(d) { csUI.sel = d; closeModal(); render(); },
     csDetail() { csUI.detail = !csUI.detail; render(); }, // §B13: «날짜별 상세» 접힘 섹션
-    csMonthSheet() { monthSheet((csUI.sel || DB.TODAY).slice(0, 7), "csGoto", { months: settleMonths(csUI.teacher === "all" ? null : csUI.teacher), maxYm: capYm() }); },
+    csMonthSheet() { monthSheet((csUI.sel || DB.TODAY).slice(0, 7), "csGoto", { months: settleMonths(csUI.teacher === "all" ? null : csUI.teacher, true), maxYm: capYm() }); },
     csTeacher(id) { csUI.teacher = id; render(); },
     scopeMember(tid, mid) {
       const S = (DB.policy.teacherScope || {})[tid];
@@ -11972,6 +12343,7 @@
     [/^#\/t\/earnings$/, vTEarnings],
     [/^#\/c\/home$/, vCHome],
     [/^#\/c\/assign$/, vCAssign], // v2.83 담당을 정해 주세요
+    [/^#\/c\/short$/, vCShort], // v2.99 횟수가 모자란 수업
     [/^#\/c\/review$/, vCReview], // v2.84 정리 필요 예약
     [/^#\/c\/leave\/(.+)$/, vCLeave], // v2.84 퇴사 정리
     [/^#\/t\/leave\/(.+)$/, vTLeave], // v2.84 본인 퇴사

@@ -1030,7 +1030,7 @@ window.DB = {
   D.assigns = [];
   let n = 0;
   const row = (p, tid, from, extra) => D.assigns.push(Object.assign({ id: "as" + (++n), passId: p.id, memberId: p.memberId, teacherId: tid,
-    centerId: p.centerId || "ct1", from, to: null, endReason: null, by: "center", byName: "엔짐 개봉점 사장님" }, extra || {}));
+    centerId: p.centerId || "ct1", from, to: null, endReason: null, by: "center", byName: p.centerId === "ct2" ? "코어핏 강남 사장님" : "엔짐 개봉점 사장님" }, extra || {}));
   const ps = (id) => D.passes.find((p) => p.id === id);
   // 담당 시작 = 구매 시각. 구매 기록이 없는 대량 시드는 «만료일 − 상품 유효일수»(오늘보다 늦으면 오늘)로 어림한다.
   const addD = (iso, n) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
