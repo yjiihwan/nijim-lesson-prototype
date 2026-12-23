@@ -244,14 +244,6 @@ window.DB = {
     // ⚠️판정 단위는 «pass 1건 합계»다 — 회차별로 쪼개 판정하면 10회권 4만원대가 전부 빠져나간다.
     smallAdjMode: "asymmetric",
     smallAdjThreshold: 10000,
-    // ══ v2.65 환불 (설계서② 2-4) ══
-    // 이용분 공제 기준: sale(기본·실구매 단가 = 회원에게 유리·분쟁 적음) / list(정가 단가)
-    refundDeductBasis: "sale",
-    refundPenaltyRate: 10,   // 위약금률 % (0~10)
-    // ══ v2.65 일시정지 (설계서② 2-8 · 형 확정 09-20 «이번 범위에 포함») ══
-    // 연 최대 정지 일수·최소 단위. 🔴정지는 회차를 움직이지 않으므로 정산 라인을 만들지 않는다.
-    freezeMaxDays: 60,
-    freezeMinDays: 7,
   },
 
   // v2.28 «매주 반복 수업 자동 개설» (형 확정 2026-08-19) / v2.34 «자리 열어두고 신청 받기» 전용화 (형 확정 2026-08-20)
@@ -290,11 +282,6 @@ window.DB = {
   // v2.30 A3: 보고·확인·이의 전이 append-only 로그 (04 원칙3의 프로토타입 대응물).
   // 실서비스는 completion_reports / attend_confirmations / disputes 3테이블 + 해시체인으로 분리한다.
   repEvents: [],
-
-  // ══ v2.65 환불 레코드 (설계서② 2-3) — append-only ══
-  // 🔴pass 본체(purchasePrice·total·unitPrice·listPrice)는 영구히 수정하지 않는다. 스냅샷 원칙 그대로다.
-  // 잘못 처리한 환불은 «삭제»가 아니라 voidedAt + admin_adjust 원장 행으로 상쇄한다.
-  refunds: [],
 
   // ══ v2.65 감사 로그 (설계서① 1장 «필수 부가사항» / 설계서② 1-4) — append-only ══
   // 조정 라인을 «생략»했을 때도 반드시 여기엔 남는다. 생략은 «없던 일로 한다»가 아니다.

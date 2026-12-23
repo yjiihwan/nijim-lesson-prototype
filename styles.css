@@ -897,9 +897,6 @@ button.stat:active { transform: scale(.97); }
 .adj-plus { color: var(--secondary); }
 .pd-row.adj-row { align-items: flex-start; }
 .pd-row.adj-row .pd-price { white-space: nowrap; font-variant-numeric: tabular-nums; }
-.pe-row { padding: 12px 14px; margin-bottom: 10px; }
-.pe-row .field:last-of-type { margin-bottom: 0; }
-.pe-row .btn-row { margin-top: 8px; }
 /* 환불 계산 · 결제수단 줄의 숫자는 탭ular 정렬 — 금액을 눈으로 비교하는 화면이라 자릿수가 흔들리면 안 된다 */
 .modal .card.flat .row b, .modal .card.flat .row span { font-variant-numeric: tabular-nums; }
 
@@ -1536,9 +1533,6 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 /* 버튼: 괄호 설명은 통째로 아랫줄 — 줄 끝에서 «·»부터 꺾이지 않는다 */
 .btn .b-sub { white-space: nowrap; }
 @media (max-width: 767px) {
-  .role-c .rf-row { flex-wrap: wrap; }
-  .role-c .rf-row > .btn { flex: 1 1 0; }
-  .role-c .rf-row > .btn:has(> .b-sub) { order: 1; flex: 1 1 100%; } /* 셋이 한 줄이면 괄호 안이 세 줄로 꺾인다 → 환불만 아랫줄 */
   .role-c .btn:has(> .b-sub) { flex-direction: column; padding-inline: 8px; line-height: var(--lh-body); }
 }
 /* 갈래 칩 한 줄 */
@@ -1719,14 +1713,6 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
   .role-c .lv-mem { padding-block: 4px; } .role-c .lv-mem .sg { display: block; margin: 0; clip-path: none; } .role-c .lv-mem .sg > span { display: block; padding: 0; } .role-c .lv-mem .sg > span::before { content: none; }
 }
 
-/* v2.99 정지 창 «정지 기간 예약» — 줄마다 취소·유지 */
-.fz-list { padding: 4px 12px; margin: 0; }
-.fz-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; }
-.fz-row + .fz-row { border-top: 1px solid var(--border, #ececf0); }
-.fz-row .grow { flex: 1 1 auto; min-width: 0; }
-.fz-sub { display: block; margin-top: 2px; }
-.fz-row .seg { flex: 0 0 116px; }
-
 /* ══ v3.00 알림·급할 때 ══ */
 .hd-bell { position: relative; text-decoration: none; }
 .bell-n { position: absolute; top: 4px; right: 2px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--danger, #e5484d); color: #fff; font-size: var(--fs-tag, 12px); font-weight: var(--fw-bold, 700); font-style: normal; line-height: 18px; text-align: center; }
@@ -1805,7 +1791,7 @@ button.nx-main:active, .nx-req:active { background: var(--surface-sunken); }
 .stat-grid a.stat b { font-weight: var(--fw-bold); }
 .stat-grid a.stat:active { transform: scale(.98); background: var(--surface-sunken); }
 .rare { display: flex; justify-content: space-between; gap: 4px; margin: 0 0 12px; }
-.rare > * { flex: 1 1 auto; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; border: 0; background: none; font: inherit; font-size: var(--fs-sub); color: var(--text-muted); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.rare > * { flex: 1 1 0; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; border: 0; background: none; font: inherit; font-size: var(--fs-sub); color: var(--text-muted); text-decoration: none; white-space: nowrap; cursor: pointer; }
 .rare > *:active { color: var(--text); }
 /* 처음 연 센터 3단계 */
 .st-n { flex: none; width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-strong); font-size: var(--fs-sub); font-weight: var(--fw-bold); color: var(--text); }

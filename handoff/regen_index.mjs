@@ -1,5 +1,5 @@
 import fs from "fs";
-const P = "/Users/ideagent/dev_workspace/brands/nijim/projects/lesson_mgmt_20260817/prototype/app.js";
+const P = new URL("../app.js", import.meta.url);
 let lines = fs.readFileSync(P, "utf8").split("\n");
 const pad = (s, w) => String(s).padEnd(w, " ");
 const scan = () => {

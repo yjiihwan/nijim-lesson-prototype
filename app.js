@@ -1,6 +1,8 @@
-/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.05 (2026-12-24 형 «추천대로ㄱ»): 정원을 늘리면 앞으로의 회차마다 대기 순서대로 예약(updateClass → fillSeats → promoteWaitlist). 줄일 때는 답을 기다리는 자리도 셈. 규칙 = handoff/booking_rules_v299.md 7장
+/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.06 (2026-12-24 형 «판매·환불·판매설정은 별도로 구현돼 있어 중복»): 판매·상품 만들기·환불·일시정지·결제정보 수정 화면과 처리를 없앰.
+        기존 서비스가 상태를 바꾼 «뒤»의 반응만 passEvent 하나로 받는다(restore·payfix 추가, 정지로 취소한 예약은 센터 할 일 #/c/review/freeze). 받을 값 = handoff/pass_events_v306.md
+   v3.05 (2026-12-24 형 «추천대로ㄱ»): 정원을 늘리면 앞으로의 회차마다 대기 순서대로 예약(updateClass → fillSeats → promoteWaitlist). 줄일 때는 답을 기다리는 자리도 셈. 규칙 = handoff/booking_rules_v299.md 7장
    v3.04 (2026-12-23 형 «이 회차 쉬기 버튼은 맨 아래로»): 수업 상세의 «이 회차 쉬기»를 화면 맨 끝으로(skipLastHtml). 동작·알림 그대로
-   v3.03 (2026-12-23 형 «추천대로ㄱ»): 화면 문구에서 겹화살 따옴표와 말을 잇는 긴 줄을 빼고 문장을 다듬음(기능 변화 없음). 새 문구에도 쓰지 않는다. 곧 없앨 판매·환불·일시정지 창은 그대로 둠
+   v3.03 (2026-12-23 형 «추천대로ㄱ»): 화면 문구에서 겹화살 따옴표와 말을 잇는 긴 줄을 빼고 문장을 다듬음(기능 변화 없음). 새 문구에도 쓰지 않는다.
    v3.02 (2026-12-23 형 «모두 추천대로ㄱ» 검수 고치기 4/4 — 편의·프로필 사진): 이미 예약한 회원은 못 고름(ccTaken) · 긴 설명·거르기 칸 접기(foldNote·cbFiltersHtml)
         · 지난번과 같은 시간(arrLast) · 결석 이의 마감 이틀 전 할 일+알림(sweepNoshowDue) · 내역은 최근 쓴 멤버십 먼저(mhOrder) · 판매 칸으로 바로(landOn)
         · 담당 변경·대강은 얼굴 있는 «선생님 고르기» 창(tpHtml). 규칙 = handoff/ease_photo_v302.md
@@ -57,7 +59,7 @@
    v2.68 (2026-09-21 «외부 개발자 이관·병합성» — 실서버 배포 전 전체 QA ③): 동작 무변경 리팩터.
    🔵이번엔 «기능»을 바꾸지 않았다 — 이관을 돕는 표식만 얹었다: ①[SERVER] 마커 40곳(서버 권위 지점)
    ②🧮[순수]/📐[규칙] 주석 13개(입력·출력·불변식) ③[구역] 배너 24개 + 파일 상단 색인 ④매직넘버 상수화
-   (VAT_DIVISOR·DEFAULT_DURATION_MIN·FREEZE_MAX_DEFAULT·MS_*·MIN_PER_DAY·KST_OFFSET_MS·ROLL_WATCH_MS).
+   (VAT_DIVISOR·DEFAULT_DURATION_MIN·MS_*·MIN_PER_DAY·KST_OFFSET_MS·ROLL_WATCH_MS).
    ⛔파일은 일부러 쪼개지 않았다(모듈레벨 가변 상태 31개 · 인라인 onclick 276곳 공유) — README.md §왜 한 파일인가.
    v2.67 (2026-09-20 «오류·버그·희귀 케이스» — 실서버 배포 전 전체 QA ②): 5축 프로브 215 시나리오 → 결함 48건 수정
    🔴코드 건드리기 전에 반드시 알아야 할 것 (전문 = shared_inbox/results/lesson_qa_bugs_20260920.md §지뢰)
@@ -385,71 +387,73 @@
        node handoff/regen_index.mjs      (구역·🧮순수·[SERVER] 를 다시 세어 이 블록만 갈아끼운다)
 
    ── 구역 (검색: «[구역 ») ──────────────────────────────────────────────────────
-   432    [구역 01] 부트·공통 유틸
-   519    [구역 02] 멤버십(수강권) — 상태·보유·차감 자격
-   599    [구역 03] 소속·권한 범위
-   732    [구역 04] 시간 겹침·예약 자격 관문
-   972    [구역 05] 원장·정산 금액 계산
-   1127   [구역 06] 일시정지(멤버십 홀딩)
-   1201   [구역 07] 대강·담당 선생님 교체
-   1383   [구역 08] 환불
-   1486   [구역 09] 완료 보고 · 수강 확인 · 이의 · 노쇼
-   1616   [구역 10] 대기 승격 · 회차 수명
-   1693   [구역 11] 반복 수업(8주 롤링)
-   2018   [구역 12] UI 기반 — 모션·시트·모달·토스트
-   2175   [구역 13] 배지·알림 문구 SSOT
-   2469   [구역 14] 공통 셸 · 탭 · 해야 할 일
-   2601   [구역 15] 화면 — 회원(vM*)
-   3332   [구역 16] 화면 — 선생님(vT*)
-   3551   [구역 17] 수업 만들기(2단계 · cc*)
-   4134   [구역 18] 선생님 보고·정산 화면
-   4271   [구역 19] 화면 — 센터(vC*)
-   4573   [구역 20] 공통 위젯 — 회원 검색기 · 필터 · 정책 편집
-   5237   [구역 21] 내보내기 · 샐리 전송 경계
-   5955   [구역 22] QR 수강 확인
-   6007   [구역 23] 액션(App) — 화면에서 부르는 모든 동작
-   8439   [구역 24] 라우터 · UI 상태 레지스트리 · 부트
+   494    [구역 01] 부트·공통 유틸
+   609    [구역 02] 멤버십(수강권) — 상태·보유·차감 자격
+   1153   [구역 03] 소속·권한 범위
+   1319   [구역 04] 시간 겹침·예약 자격 관문
+   1587   [구역 05] 원장·정산 금액 계산
+   1743   [구역 06] 일시정지(멤버십 홀딩)
+   1852   [구역 07] 대강·담당 선생님 교체
+   2183   [구역 08] 앞으로의 예약 · 해지 취소
+   2214   [구역 09] 완료 보고 · 수강 확인 · 이의 · 노쇼
+   2374   [구역 10] 대기 승격 · 회차 수명
+   2529   [구역 11] 반복 수업(8주 롤링)
+   2885   [구역 12] UI 기반 — 모션·시트·모달·토스트
+   3049   [구역 13] 배지·알림 문구 SSOT
+   3444   [구역 14] 공통 셸 · 탭 · 해야 할 일
+   3655   [구역 15] 화면 — 회원(vM*)
+   4634   [구역 16] 화면 — 선생님(vT*)
+   4917   [구역 17] 수업 만들기(2단계 · cc*)
+   5700   [구역 18] 선생님 보고·정산 화면
+   5881   [구역 19] 화면 — 센터(vC*)
+   7311   [구역 20] 공통 위젯 — 회원 검색기 · 필터 · 정책 편집
+   8144   [구역 21] 내보내기 · 샐리 전송 경계
+   9009   [구역 22] QR 수강 확인
+   9061   [구역 23] 액션(App) — 화면에서 부르는 모든 동작
+   12429  [구역 24] 라우터 · UI 상태 레지스트리 · 부트
 
    ── 🧮 도메인 순수 함수 / 📐 규칙 (검색: «🧮[순수]» · 입력/출력/불변식 주석이 붙어 있다) ──
    실서버로 옮길 때 «그대로 옮겨도 되는» 계산 로직이다. 화면·DOM 을 읽지 않는다.
-   522    🧮 passState
-   688    🧮 eligiblePasses
-   748    🧮 overlapSlots
-   762    🧮 memberBusyAt
-   862    🧮 bookGuard
-   1000   🧮 calcSettleBase
-   1058   🧮 smallSkip
-   1076   🧮 settleImpact
-   1159   📐 freezeEnd
-   1393   🧮 refundCalc
-   1422   🧮 refundPayouts
-   1758   🧮 recurDates
-   4185   🧮 unitGroups
+   612    🧮 passState
+   670    🧮 lessonGate
+   1253   🧮 eligiblePasses
+   1335   🧮 overlapSlots
+   1349   🧮 memberBusyAt
+   1449   🧮 bookGuard
+   1617   🧮 calcSettleBase
+   1675   🧮 smallSkip
+   1693   🧮 settleImpact
+   1770   📐 freezeEnd
+   2594   🧮 recurDates
+   5779   🧮 unitGroups
 
-   ── 🔒 [SERVER] 마커 40곳 (검색: «[SERVER]») ─────────────────────────────
+   ── 🔒 [SERVER] 마커 49곳 (검색: «[SERVER]») ─────────────────────────────
    🔴프론트가 계산·판정하지만 실서버에서는 «서버가 권위» 여야 하는 자리다.
    이 로직을 클라이언트 신뢰 그대로 이식하면 그 자리가 곧 조작 취약점이 된다.
-   517 passState                 632 classAuth                 643 tScope
-   687 eligiblePasses            747 overlapSlots              761 memberBusyAt
-   861 bookGuard                 602 passFree                  970 applyLedger
-   999 calcSettleBase            1015 passSettleBase           1037 makeAdjust
-   1057 smallSkip                1075 settleImpact             1090 applySettleBase
-   1141 freezeStart              1158 freezeEnd                1344 sweepTeacherChange
-   1392 refundCalc               1421 refundPayouts            1435 refundDo
-   1484 repTx                    1504 confirmTx                1544 disputeAllowed
-   1589 finalizeNoshow           1614 sweepExpiredWaitlists    1633 promoteWaitlist
-   1793 recurGenerate            1820 recurRollAll             5344 pushScope
-   5366 pushBatches              5953 qrSvg                    5977 vMQr
-   6188 buy                      6708 sellPass                 7443 qrStart
-   7460 qrConfirm                8240 sallyPushDo              8273 sallyWithdraw
-   8554 역할 라우트 가드
+   607 passState                 629 rpWillDeduct              658 isLessonPass
+   743 PASS_EV                   760 ?                         855 releaseBks
+   1195 classAuth                1206 tScope                   1252 eligiblePasses
+   1284 sharedPassesFor          1334 overlapSlots             1348 memberBusyAt
+   1448 bookGuard                1585 applyLedger              1616 calcSettleBase
+   1632 passSettleBase           1654 makeAdjust               1674 smallSkip
+   1692 settleImpact             1707 applySettleBase          1755 freezeStart
+   1769 freezeEnd                2042 leaveRows                2137 sweepTeacherChange
+   2212 repTx                    2232 confirmTx                2292 nsLate
+   2340 rpLine                   2372 OFFER_MIN                2380 OFFER_MIN
+   2427 promoteWaitlist          2468 aheadOf                  2629 recurGenerate
+   2656 recurRollAll             3930 ?                        8254 pushScope
+   8276 pushBatches              8790 afInviteFormHtml         9007 qrSvg
+   9031 vMQr                     9993 shortDo                  11191 qrStart
+   11208 qrConfirm               12025 _autoAck                12127 _pushOne
+   12189 sallyIntro              12199 subRenew                12260 sallyWithdraw
+   12594 역할 라우트 가드
 
    ── 🧭 역할별 라우트 (정본 = 파일 끝 const routes 배열 한 곳) ──────────────────
    회원 #/m/*   home · book · book/mine · class/:id · slot/:id
                 confirms · confirm/:id · qr/:token · history · alerts
    선생님 #/t/* home · centers · schedule[/cal|classes|reqs] · propose · slot/:id
                 create · class/:id · overlaps · report · earnings
-   센터 #/c/*   home · teachers · products · passes · pass/:id · classes[/manage]
+   센터 #/c/*   home · teachers · find · assign · review[/freeze] · pass/:id · classes[/manage]
                 class/:id · slot/:id · create · overlaps · confirms · settlement
                 policy[/:section|/scope/:id]
    🔴역할 가드는 선생님(#/t/*)에만 있다 — 센터(#/c/*)는 무가드. 실서버는 서버 인가가 정본.
@@ -467,7 +471,6 @@
   const DEFAULT_DURATION_MIN = 50;     // 수업 길이 기본값 — class.duration 이 없을 때만. [SERVER] DDL 기본값도 같게.
   const VAT_RATE = 0.1;                // 부가가치세율. [SERVER] 세율 변경 시 과거 스냅샷은 소급하지 않는다.
   const VAT_DIVISOR = 1 + VAT_RATE;    // 세포함가 → 공급가 환산. calcSettleBase 전용(환불은 회원 기준가 — 지뢰 ④).
-  const FREEZE_MAX_DEFAULT = 60;       // 연 최대 정지 일수 기본값(센터 미설정 시). 짝 = FREEZE_MIN_DEFAULT(7).
   const ROLL_WATCH_MS = MS_MIN;        // 날짜 바뀜 감시 주기. [SERVER] 실서버는 매일 04:00 KST 배치가 대신한다.
   // v2.50: 실제 현재시각 (데모 고정 폐지 — data.js가 시드를 오늘 기준으로 시프트)
   // v2.58 QA: 로드 시각 고정이면 탭을 오래 열어 둔 사이 «취소 기한·지난 회차·만료» 판정이 멈춘다 — 조작·렌더마다 갱신한다.
@@ -478,7 +481,6 @@
   const $app = document.getElementById("app");
   // v2.65: 모달·폼 입력값 읽기 공통 — 값이 없으면 "" (지금까지 화면마다 (getElementById(..)||{}).value 를 따로 썼다)
   const gv = (id) => { const el = document.getElementById(id); return el ? String(el.value) : ""; };
-  const gck = (id) => { const el = document.getElementById(id); return !!(el && el.checked); };
 
   // ── 헬퍼 ──
   const won = (n) => n.toLocaleString("ko-KR") + "원";
@@ -733,13 +735,14 @@
 
   // ══ v2.84 (형 12-20 «멤버십 기간추가/만료 횟수추가/만료 등 멤버십 상태변화에 따른 대응만») ══
   // 🧩 passEvent(p, ev) — 멤버십 상태 변화 «한 건»을 받아 담당·잡힌 예약·화면 반응을 한 곳에서 처리한다.
-  //   ⛔판매·결제·연장 구매 화면은 만들지 않는다 — 상태가 바뀐 «뒤» 반응만. 실서비스에선 판매·결제 쪽이 같은 이벤트를 부른다.
-  //   ev.type: created | extend{to} | add{n} | expire | exhaust | freeze{to} | unfreeze | correct{to?,cut?} | terminate
+  //   ⛔판매·상품 설정·환불·일시정지 처리 화면은 레슨예약에 만들지 않는다(형 12-23). 기존 서비스가 상태를 바꾼 «뒤» 이 이벤트를 보내면 반응만 한다.
+  //   ev.type: created | extend{to} | add{n} | expire | exhaust | freeze{to,keep?,reason?,memo?} | unfreeze | correct{to?,cut?,refund?} | terminate{refund?}
+  //            | restore{n?}(해지·전체 환불을 되돌림) | payfix{payments,total?,memo?}(결제 정정·부분취소 → 정산 단가)   받을 값 = handoff/pass_events_v306.md
   //   원칙(공통 지시 3번 표): 담당은 지우지 않고 «지난 담당»으로 닫는다 / 예약은 자동 취소보다 센터 할 일(해지만 예외 — 멤버십이 없어짐).
   //   돌려주는 값 { ok, msg, before, after, asg: kept|ended|revived|inherited|none|-, review: 정리 필요로 올린 예약 수, canceled, dropWait }
   // [SERVER] 실서비스 = 멤버십 변경 트랜잭션 안에서 같은 이벤트를 발행 → 이 반응을 서버가 처리(담당 표·예약·알림 아웃박스).
   const PASS_EV = { created: "새 1:1 멤버십 생김", extend: "기간 추가", add: "횟수 추가", expire: "만료(기간 끝)", exhaust: "소진(횟수 다 씀)",
-    freeze: "일시정지", unfreeze: "정지 풀림", correct: "센터 정정(줄임)", terminate: "중도 해지" };
+    freeze: "일시정지", unfreeze: "정지 풀림", correct: "센터 정정(줄임)", terminate: "중도 해지", restore: "해지 취소", payfix: "결제 정정" };
   const passOpenSt = (st) => st === "active" || st === "frozen";
   const lastClosedAsg = (p) => assignRowsOf(p.id).filter((a) => a.to).sort((x, y) => String(y.to).localeCompare(String(x.to)))[0] || null;
   // v2.99: 재직 여부는 «그 수업·멤버십의 센터» 기준 — 한 센터를 그만둬도 다른 센터 수업은 그대로다. cid 를 꼭 넘긴다.
@@ -976,7 +979,7 @@
   });
   function passEvent(p, ev) {
     if (!p || !ev || !PASS_EV[ev.type]) return { ok: false, msg: "알 수 없는 상태 변화예요." };
-    if (p.terminatedAt && ev.type !== "created") return { ok: false, msg: "해지된 멤버십이에요." };
+    if (p.terminatedAt && !["created", "restore"].includes(ev.type)) return { ok: false, msg: "해지된 멤버십이에요." };
     const before = passState(p);
     const r = { ok: true, type: ev.type, before, review: 0, canceled: 0, dropWait: 0 };
     switch (ev.type) {
@@ -999,11 +1002,13 @@
         if (passNoLimit(p)) return { ok: false, msg: "횟수 제한이 없는 멤버십이에요." };
         if (p.remaining <= 0) return { ok: false, msg: "이미 남은 횟수가 없어요." };
         applyLedger(p, -p.remaining, "count_used_up", "남은 횟수를 다 씀"); break; }
-      case "freeze": { const res = freezeStart(p, ev.to, "other", "상태 변화"); if (!res.ok) return res;
+      case "freeze": { const res = freezeStart(p, ev.to, ev.reason || "other", ev.memo || "상태 변화"); if (!res.ok) return res;
         const fb = freezeBks(p, ev.to, ev.keep); r.canceled = fb.out.length; r.dropWait = fb.waits.length;
-        if (fb.txt) alertPush(p.memberId, "freeze", "멤버십이 일시정지됐어요", `<b>${esc(p.name)}</b> 멤버십이 ${dlabel(ev.to)}까지 일시정지됐어요.${fb.txt}`, { passId: p.id });
+        alertPush(p.memberId, "freeze", "멤버십이 일시정지됐어요", `<b>${esc(p.name)}</b> 멤버십이 ${dlabel(ev.to)}까지 일시정지됐어요. 그동안은 예약할 수 없고, 다시 시작하면 멈춘 날수만큼 유효기간이 뒤로 밀려요.${fb.txt}`, { passId: p.id });
         break; }
-      case "unfreeze": { const res = freezeEnd(p); if (!res.ok) return res; break; }
+      case "unfreeze": { const res = freezeEnd(p); if (!res.ok) return res;
+        alertPush(p.memberId, "freeze_end", "멤버십 정지가 풀렸어요", `<b>${esc(p.name)}</b>${joP(p.name, "을")} 다시 쓸 수 있어요. 남은 횟수는 그대로예요.${res.oldExpiresAt && res.days ? ` 유효기간은 ${res.days}일 늘어나 ${dlabel(res.newExpiresAt)}까지예요.` : ""}`, { passId: p.id });
+        break; }
       case "correct": {
         const cut = Math.floor(Number(ev.cut) || 0);
         if (!ev.to && cut <= 0) return { ok: false, msg: "줄일 만료일이나 횟수를 골라 주세요." };
@@ -1011,32 +1016,58 @@
         if (cut > p.remaining) return { ok: false, msg: `남은 ${p.remaining}회보다 많이 줄일 수 없어요.` };
         const old = p.expiresAt;
         if (ev.to) p.expiresAt = ev.to;
-        if (cut) applyLedger(p, -cut, "admin_adjust", `센터가 횟수를 ${cut}회 줄여 정정`);
+        if (cut) applyLedger(p, -cut, ev.refund ? "refund" : "admin_adjust", ev.refund ? `일부 환불로 ${cut}회 반납` : `센터가 횟수를 ${cut}회 줄여 정정`);
         audit("pass_correct", `${esc(p.name)} 센터 정정${ev.to ? ` (만료일 ${old ? dlabel(old) : "없음"} → ${dlabel(ev.to)})` : ""}${cut ? ` (횟수 −${cut})` : ""}`, { passId: p.id, to: ev.to || null, cut });
         // 0 이 되면 만료·소진과 같다(잡힌 예약도 같은 규칙) — 그 전에는 범위 밖 예약만 정리 필요로
         r.review = passReviewMark(p, cut ? "count" : "range");
+        if (cut && ev.refund) { // 일부 환불 — 앞으로의 예약은 저절로 취소하지 않고 위에서 «정리 필요»로만
+          alertPush(p.memberId, "refund", "멤버십 환불이 처리됐어요", `<b>${esc(p.name)}</b> ${cut}회를 반납했어요. 남은 횟수는 ${p.remaining}회예요.`, { passId: p.id });
+          companionTell(p, "refund", "함께 쓰는 멤버십 횟수가 줄었어요", () => `${esc(memberName(p.memberId))}님의 <b>${esc(p.name)}</b>에서 ${cut}회를 환불했어요. 남은 횟수는 ${p.remaining}회예요.`);
+        }
         break; }
       case "terminate": {
         if (isFrozen(p)) freezeEnd(p);
-        const futs = futureBookingsOfPass(p).concat(ev.gone || []); // gone = 환불 창에서 방금 함께 취소한 예약(소식은 여기서 한 건으로)
+        const futs = futureBookingsOfPass(p);
         const tids = new Set();
         futs.forEach((b) => tids.add(slotTeacher(slot(b.slotId))));
-        r.canceled = releaseBks(futs, { by: "center", reason: ev.viaRefund ? "refund" : "pass_terminated", quiet: true }).length;
+        r.canceled = releaseBks(futs, { by: "center", reason: ev.refund ? "refund" : "pass_terminated", quiet: true }).length;
         negoCloseSys((n) => n.passId === p.id, "pass_gone");
-        if (p.remaining > 0) applyLedger(p, -p.remaining, "terminate", "중도 해지로 멤버십이 없어짐");
+        p.ended = { n: Math.max(0, p.remaining), bks: futs.map((b) => b.id), refund: !!ev.refund }; // 해지 취소(restore) 때 되돌릴 것
+        if (p.remaining > 0) applyLedger(p, -p.remaining, ev.refund ? "refund" : "terminate", ev.refund ? `전체 환불로 ${p.remaining}회 반납` : "중도 해지로 멤버십이 없어짐");
         p.terminatedAt = stampOf();
         const asgT = assigneeOf(p); if (asgT) tids.add(asgT);
-        if (!ev.viaRefund) alertPush(p.memberId, "refund", "멤버십이 해지됐어요", `<b>${esc(p.name)}</b>${joP(p.name, "이")} 해지됐어요.${futs.length ? ` 앞으로 잡힌 수업 ${futs.length}건도 취소됐어요.` : ""}`, { passId: p.id, needAck: true });
+        if (ev.refund) alertPush(p.memberId, "refund", "멤버십 환불이 처리됐어요", `<b>${esc(p.name)}</b> ${p.ended.n}회를 반납했어요.${futs.length ? ` 앞으로 잡힌 수업 ${futs.length}건도 취소됐어요.` : ""}`, { passId: p.id, needAck: true });
+        else alertPush(p.memberId, "refund", "멤버십이 해지됐어요", `<b>${esc(p.name)}</b>${joP(p.name, "이")} 해지됐어요.${futs.length ? ` 앞으로 잡힌 수업 ${futs.length}건도 취소됐어요.` : ""}`, { passId: p.id, needAck: true });
         companionTell(p, "refund", "함께 쓰던 멤버십이 끝났어요", (mid) => { const k = futs.filter((b) => b.memberId === mid);
           return `${esc(memberName(p.memberId))}님의 <b>${esc(p.name)}</b>${joP(p.name, "이")} 해지됐어요.${k.length ? ` 내 예약 ${k.length}건도 취소됐어요(횟수 차감 없음): ${k.map((b) => sLine(slot(b.slotId))).join(", ")}` : ""}`; });
         tids.forEach((tid) => tAlertPush(tid, "pass_terminated", `${esc(memberName(p.memberId))} 회원 멤버십이 해지됐어요`,
           `${DB.affils.filter((a) => a.memberId === (teacher(tid) || {}).memberId && a.role === "teacher" && a.status === "active").length > 1 ? `${esc(centerNameOf(passCenter(p)))} · ` : ""}${esc(p.name)} 해지${futs.filter((b) => slotTeacher(slot(b.slotId)) === tid).length ? ` · 내 수업 예약 ${futs.filter((b) => slotTeacher(slot(b.slotId)) === tid).length}건 취소` : ""}`));
         audit("pass_terminate", `${esc(memberName(p.memberId))} · ${esc(p.name)} 중도 해지${futs.length ? ` · 예약 ${futs.length}건 취소` : ""}`, { passId: p.id, canceled: futs.length });
         break; }
+      case "restore": {
+        if (!p.terminatedAt) return { ok: false, msg: "해지된 멤버십이 아니에요." };
+        const e = p.ended || { n: 0, bks: [] }, n = Math.floor(Number(ev.n) || 0) || e.n;
+        if (n > 0) applyLedger(p, n, "admin_adjust", `해지 취소로 ${n}회 되돌림`);
+        delete p.terminatedAt; delete p.ended;
+        const back = passRestore(p, n, e); r.revived = back.asg; r.restored = back.ok.length;
+        audit("pass_restore", `${esc(p.name)} 해지 취소 (${n}회 되돌림)`, { passId: p.id });
+        break; }
+      case "payfix": { // 결제 정정·부분취소 — 회원 기준 단가(unitPrice)는 그대로, 정산 기준 단가만 다시 계산한다. 이미 보낸 수업은 조정 줄로만.
+        const pays = (ev.payments || []).map((x) => ({ method: x.method, amount: Math.max(0, Math.floor(Number(x.amount) || 0)), cashReceipt: x.cashReceipt ?? null }));
+        if (!pays.length) return { ok: false, msg: "결제 내용이 비어 있어요." };
+        const sum = paySum(pays), was = p.purchasePrice != null ? p.purchasePrice : p.unitPrice * p.total;
+        const rc = (l) => (l || []).some((x) => x.method === "cash" && x.cashReceipt === true);
+        const why = sum < was ? "payment_voided" : rc(pays) !== rc(p.payments) ? "cash_receipt_issued" : "payment_method_fixed";
+        const cutN = ev.total ? p.total - Math.floor(Number(ev.total)) : 0;
+        if (cutN > 0) { const led = applyLedger(p, -cutN, "admin_adjust", `결제 부분취소로 총 ${p.total}회에서 ${p.total - cutN}회로 줄임`); if (!led.ok) return led; p.total -= cutN; r.review = passReviewMark(p, "count"); }
+        p.payments = pays; p.purchasePrice = sum;
+        r.settle = applySettleBase(p, calcSettleBase({ ...p, unitPrice: Math.floor(sum / p.total) }, pays).base, why, ev.memo || "");
+        break; }
     }
     r.after = passState(p);
     if (["extend", "add", "unfreeze"].includes(ev.type)) r.cleared = passReviewRefresh(p);
     r.asg = passAsgReact(p, ev, before);
+    if (r.revived) r.asg = "revived";
     if (!passOpenSt(r.after) && !p.terminatedAt) {
       r.dropWait = passDropWait(p);
       // 수업일 기준 센터: 만료일 뒤 잡힌 예약은 원래 생길 수 없다 — 정정·시연으로 생겼으면 자동 취소 말고 정리 필요로
@@ -1487,7 +1518,6 @@
   // ── v2.25 ③ 예약 화면 «사용 수업권 (변경)» — 기본=만료 임박 순 자동, 회원이 직접 다른 권으로 교체 ──
   // key: "s:<slotId>"(회차 예약) | "c:<classId>"(일정 요청). 선택은 화면 이탈 시 초기화 → 다시 기본값.
   let bookPass = {}, bookPassAt = ""; // bookPassAt = 고른 화면 주소 — 담당 선생님 화면에 다녀와도 고른 멤버십이 남게
-  let buyLock = false; // v2.58 QA: «결제하기» 더블탭 가드
   const passCtxClass = (key) => (key.slice(0, 2) === "s:" ? cls((slot(key.slice(2)) || {}).classId) : cls(key.slice(2)));
   const passCtxDate = (key) => (key.slice(0, 2) === "s:" ? (slot(key.slice(2)) || {}).date || null : null); // v2.59: 회차 예약은 그 회차 날짜가 유효 기준일
   function chosenPass(key, list) {
@@ -1600,7 +1630,7 @@
   }
   // 저장된 스냅샷 우선 — 센터가 나중에 부가세 설정을 바꿔도 «이미 판 권»의 기준은 흔들리지 않는다(스냅샷 원칙).
   // [SERVER] 정산 단가 스냅샷. 프론트 계산은 표시용 — 서버 권위. settle_base 는 판매 tx 에서 NOT NULL 로 박고 조정 tx 외 UPDATE 금지.
-  // v2.69: sellPass(센터 판매)·App.buy(회원 자가 구매) 둘 다 박는다. 폴백은 옛 데이터·시드용 안전망일 뿐 «정상 경로»가 아니다.
+  // v3.06: 파는 곳은 기존 서비스 — 새 멤버십을 보낼 때 실구매가·결제수단을 같이 받아 이 값을 한 번 박는다. 폴백은 옛 데이터·시드용 안전망일 뿐이다.
   const passSettleBase = (p) => (p && p.settleBase != null ? p.settleBase : calcSettleBase(p).base);
   const paySum = (pays) => (pays || []).reduce((a, x) => a + (Number(x.amount) || 0), 0);
   const PAY_METHOD = { card: "카드", cash: "현금/계좌이체" };
@@ -1708,13 +1738,11 @@
   //   ② 만료일 연장 = 「해제일 − 시작일」 실제 경과 일수만큼 expiresAt 을 뒤로 민다. 기간 없는 권(null)은 안 민다.
   //      연장 근거는 «예정 종료일(planTo)»이 아니라 «실제 해제일»이다 — 조기 해제하면 그만큼만 연장된다.
   //   ③ 정산 영향 0 — 회차가 움직이지 않으므로 원장·정산 라인을 한 줄도 만들지 않는다(freezeAssertNoSettle로 보증).
-  //   ④ 연 최대 정지 일수(freezeMaxDays·기본 60) / 최소 단위(freezeMinDays·기본 7) 를 넘으면 시작 자체를 막는다.
-  // v2.67 QA② B-7: 같은 기본값을 코어(0)와 화면(7)이 다르게 쓰고 있었다 — 상수 하나로 못 박는다.
+  //   ④ v3.06: 최소 일수·연 한도·정지 받기 화면은 기존 서비스 몫 — 여기서는 정해져서 온 정지에 반응만 한다(다시 막지 않는다).
   // ═══════════════════════════════════════════════════════════════════════════════
   // [구역 06] 일시정지(멤버십 홀딩)
   //   정지는 잔여·원장·정산에 손대지 않는다(freezeAssertNoSettle 가 지킨다).
   // ═══════════════════════════════════════════════════════════════════════════════
-  const FREEZE_MIN_DEFAULT = 7;
   const freezes = (p) => p.freezes || (p.freezes = []);
   const openFreeze = (p) => freezes(p).find((f) => !f.endedAt) || null;
   const isFrozen = (p) => p.status === "frozen";
@@ -1724,16 +1752,12 @@
     return freezes(p).filter((f) => (f.from || "").slice(0, 4) === y)
       .reduce((a, f) => a + (f.endedAt ? f.extendedDays : daysBetween(f.from, DB.TODAY)), 0);
   }
-  const freezeRemainDays = (p) => Math.max(0, ((DB.policy.freezeMaxDays ?? FREEZE_MAX_DEFAULT)) - freezeUsedDays(p));
-  // [SERVER] 일시정지 시작(최소 일수·연 한도). 프론트 계산은 표시용 — 서버 권위. 정지 이력은 append-only, 한도는 서버 집계.
+  // [SERVER] 일시정지 시작. 프론트 계산은 표시용 — 서버 권위. 정지 이력은 append-only.
   function freezeStart(p, planTo, reason, memo) {
     if (isFrozen(p)) return { ok: false, msg: "이미 정지 중인 멤버십이에요." };
     if (passState(p) === "expired") return { ok: false, msg: "이미 기간이 끝난 멤버십은 정지할 수 없어요." };
-    const min = DB.policy.freezeMinDays ?? FREEZE_MIN_DEFAULT; // v2.67 QA② B-7: 화면과 같은 기본값(7)
     const want = daysBetween(DB.TODAY, planTo);
-    if (want < min) return { ok: false, msg: `최소 ${min}일 이상부터 정지할 수 있어요. (센터 설정)` };
-    const left = freezeRemainDays(p);
-    if (want > left) return { ok: false, msg: `올해 남은 정지 가능 일수는 ${left}일이에요. (연 최대 ${(DB.policy.freezeMaxDays ?? FREEZE_MAX_DEFAULT)}일 · 센터 설정)` };
+    if (!(want >= 1)) return { ok: false, msg: "정지가 끝나는 날은 오늘보다 뒤여야 해요." };
     const before = settleSnapshot(p);
     p.status = "frozen";
     freezes(p).push({ id: nid("fz"), from: DB.TODAY, planTo, days: want, reason, memo: memo || "",
@@ -1763,7 +1787,7 @@
     freezeAssertNoSettle(p, before, "freeze_end");
     return { ok: true, days: used, oldExpiresAt: oldExp, newExpiresAt: p.expiresAt };
   }
-  // ══ v2.99 (형 12-23 운영 방식 다) 정지 기간에 잡혀 있던 예약 — 센터가 하나씩 취소·유지를 고른다(기본 취소) ══
+  // ══ v2.99 (형 12-23 운영 방식 다) 정지 기간에 잡혀 있던 예약 — 기본은 취소. v3.06: 고르는 자리는 센터 할 일 «일시정지로 취소한 예약»(#/c/review/freeze), keep 을 미리 받으면 그것만 유지 ══
   const freezeBkList = (p, to) => futureBookingsOfPass(p).filter((b) => b.status === "booked" && slot(b.slotId).date <= to);
   function freezeBks(p, to, keep) {
     const list = freezeBkList(p, to), keeps = list.filter((b) => (keep || []).includes(b.id));
@@ -1782,6 +1806,20 @@
     return { out, keeps, waits, txt: `${out.length ? ` 정지 기간 예약 ${out.length}건은 취소됐어요(횟수 그대로): ${out.map(line).join(", ")}.` : ""}${keeps.length ? ` 예약 ${keeps.length}건은 그대로 진행해요: ${keeps.map(line).join(", ")}.` : ""}${waits.length ? ` 대기 ${waits.length}건은 빠졌어요.` : ""}` };
   }
   const bkFrozenKeep = (b) => { const p = b.status === "booked" && pass(b.passId); const f = p && isFrozen(p) && openFreeze(p); return !!(f && (f.kept || []).includes(b.id)); };
+  // 취소된 예약을 그 자리에 다시 앉힌다 — 자리·담당·자격·겹침을 새 예약과 같은 관문(bookGuard)으로 본다. 해지 취소·정지 중 유지가 같이 쓴다.
+  function bkRevive(p, b) {
+    const s = slot(b.slotId), c = s && cls(s.classId);
+    if (!c || b.status !== "canceled" || isPast(s)) return false;
+    const swept = s.status === "canceled" && s.adhoc && !s.cancelReason; // 예약이 없어져 저절로 정리된 1:1 회차
+    if (c.status === "closed" || (s.status !== "scheduled" && !swept)) return false;
+    const st = p.status; if (isFrozen(p)) p.status = "active"; // 정지 중 «그대로 진행»은 정지만 빼고 나머지 조건을 본다
+    let g; try { g = bookGuard(c, b.memberId, { date: s.date, passId: p.id, role: "c" }); } finally { p.status = st; }
+    if (!g.ok || seatHeld(s.id) >= c.capacity || DB.bookings.some((x) => x.slotId === s.id && x.memberId === b.memberId && x.id !== b.id && ACTIVE.includes(x.status))) return false;
+    if (swept && overlapSlots(slotTeacher(s), s.date, s.time, c.duration, [s.id]).length) return false;
+    if (swept) s.status = "scheduled";
+    b.status = "booked"; delete b.cancelBy; delete b.cancelReason;
+    return true;
+  }
   // ⭐ «정산 영향 0»을 코드로 보증한다 (형 지시 09-20). 정지가 원장·정산 라인을 건드리면 콘솔에 즉시 터진다.
   const settleSnapshot = (p) => ({
     remaining: p.remaining,
@@ -1794,17 +1832,12 @@
     if (bad.length) console.error(`[v2.65 freeze] 일시정지가 정산을 건드렸다 (${where}) — ${bad.join(",")}`, before, now);
     return !bad.length;
   }
-  let fzUI = null; // { pid, to, keep:{bookingId:true} } — 정지 창에서 고르는 중인 예약
-  function fzBksHtml() {
-    const p = fzUI && pass(fzUI.pid); if (!p) return "";
-    const list = freezeBkList(p, fzUI.to), wn = futureBookingsOfPass(p).filter((b) => b.status === "waitlisted" && slot(b.slotId).date <= fzUI.to).length;
-    if (!list.length && !wn) return `<div class="field"><label>정지 기간 예약</label><div class="hint">${dlabel(fzUI.to)}까지 잡힌 예약이 없어요.</div></div>`;
-    return `<div class="field"><label>정지 기간 예약 ${list.length}건</label>
-      ${list.length ? `<div class="card flat fz-list">${list.map((b) => { const s = slot(b.slotId), k = !!fzUI.keep[b.id];
-        return `<div class="fz-row"><span class="grow"><b>${dlabel(s.date)} ${t12(s.time)}</b><span class="muted small fz-sub">${esc(clsTitle(s.classId))} · ${slotTeacherName(s)} 선생님</span></span>
-          <span class="seg seg-sm" role="radiogroup" aria-label="${dlabel(s.date)} 예약"><button type="button" role="radio" aria-checked="${!k}" class="${k ? "" : "on"}" onclick="App.fzKeep('${b.id}',0,this)">취소</button><button type="button" role="radio" aria-checked="${k}" class="${k ? "on" : ""}" onclick="App.fzKeep('${b.id}',1,this)">유지</button></span></div>`; }).join("")}</div>` : ""}
-      <div class="hint">취소하면 횟수는 그대로고 회원·선생님에게 알림이 가요.${wn ? ` 대기 ${wn}건은 빠져요.` : ""}</div></div>`;
-  }
+  // v3.06 센터 할 일 — 정지로 취소했지만 아직 센터가 보지 않은 앞으로의 예약. 정지가 풀리면 저절로 빠진다.
+  const cFreezeBks = () => { const out = [];
+    DB.passes.forEach((p) => { const f = isFrozen(p) && passCenter(p) === DB.center.id && openFreeze(p); if (!f) return;
+      (f.canceled || []).filter((id) => !(f.seen || []).includes(id)).forEach((id) => { const b = DB.bookings.find((x) => x.id === id), s = b && slot(b.slotId);
+        if (b && b.status === "canceled" && b.cancelReason === "freeze" && s && !isPast(s)) out.push({ p, f, b, s }); }); });
+    return out.sort((x, y) => slotAt(x.s) - slotAt(y.s)); };
   const FREEZE_REASON = { health: "부상·건강", travel: "출장·여행", pregnancy: "임신·출산", relocation: "이사 준비", other: "기타" };
 
   // ══════════ v2.65 대강 · 담당 교체 코어 (설계서① 3장 / 설계서② 4장) ══════════
@@ -2139,140 +2172,35 @@
     });
   }
 
-  // ══════════ v2.65 환불 · 부분취소 (설계서② 2장) ══════════
-  // ⭐⭐ 가장 중요한 원칙: **환불은 정산에 영향을 주지 않는다.**
-  //   환불은 «되사주기»지 «되돌리기»가 아니다. 이미 쓴 회차는 수업이 실제로 있었고 선생님은 일했다.
-  //   남은 회차만 되사준다 → 과거 정산 라인은 «한 줄도» 바뀌지 않는다. 미래에 생겼을 라인이 안 생길 뿐이다.
-  //   그래서 «샐리로 이미 보냈는가»를 따질 필요조차 없고 조정 라인도 생기지 않는다.
+  // ══════════ v2.65 환불 · 부분취소 → v3.06 반응만 (형 12-23: 환불 처리는 기존 서비스) ══════════
+  // ⭐⭐ 남은 원칙: **환불은 정산에 영향을 주지 않는다.** 이미 쓴 회차는 수업이 실제로 있었고 선생님은 일했다.
   // ⛔환불했다고 과거 정산 라인을 removed 처리하지 마라 — 선생님 급여를 소급해 빼앗는 것이다.
   //   «그 수업은 실제로 없었다»가 쟁점이면 그건 환불이 아니라 «이의 인정»(dispute_accepted)이고 이미 구현돼 있다.
-  const REFUND_REASON = { member_request: "회원 요청", center_close: "센터 사정", relocation: "이사", health: "건강·부상", other: "기타" };
-  const refundsOf = (passId) => (DB.refunds || []).filter((r) => r.passId === passId && !r.voidedAt);
-  const refundedCount = (passId) => refundsOf(passId).reduce((a, r) => a + r.refundCount, 0);
+  //   들어오는 길 = passEvent: 전체 환불 terminate{refund:true} · 일부 환불 correct{cut,refund:true} · 되돌림 restore · 결제 정정 payfix
   const passListUnit = (p) => (p.listPrice != null ? Math.floor(p.listPrice / p.total) : p.unitPrice);
   // 후차감 모델이라 «확정된 미래 예약»이 잔여 회차 안에 그대로 들어 있다(설계서② 2-5).
-  // 이걸 안 치우고 환불하면 회원은 돈을 받았는데 예약은 살아 있고, 수업에 오면 깎을 회차가 없어 applyLedger가 막는다.
   // ═══════════════════════════════════════════════════════════════════════════════
-  // [구역 08] 환불
-  //   🧮순수: refundCalc. 🔴환불 기준가는 p.unitPrice(회원 기준가) — 정산 단가와 다르다(지뢰 ④).
+  // [구역 08] 앞으로의 예약 · 해지 취소
+  //   환불액 계산·환불 창은 v3.06 에서 없앴다(기존 서비스 몫).
   // ═══════════════════════════════════════════════════════════════════════════════
   function futureBookingsOfPass(p) {
     return DB.bookings.filter((b) => b.passId === p.id && ["booked", "waitlisted", "confirm_wait"].includes(b.status)
       && slot(b.slotId) && !isPast(slot(b.slotId)) && slotOf(b.slotId).status !== "canceled")
       .sort((x, y) => slotAt(slot(x.slotId)) - slotAt(slot(y.slotId)));
   }
-  // 환불액 = 실구매가 − (소비 회차 × 공제 단가) − 위약금 + 센터 수기 가감
-  // [SERVER] 🔴환불액 계산. 프론트 계산은 표시용 — 서버 권위. 요청은 의도(회차·사유·기준)만 싣고 expectedRefundAmount 불일치 시 409.
-  // 🧮[순수] refundCalc — 환불액 계산 (돈을 움직이지 않는다. 실행은 refundDo)
-  //   입력  p{total,remaining,unitPrice,purchasePrice,listPrice} · opts{deductBasis:'sale'|'list', penaltyRate, adjustAmount}
-  //   출력  {basis,unit,usedCount,rate,purchase,usedDeductAmount,penaltyAmount,adjustAmount,refundAmount,overPurchase,clampedBelowZero}
-  //   불변식 ① refundAmount = max(0, purchase − usedCount×unit − floor(purchase×rate/100) + adjust)
-  //          ② rate 는 0~10 으로 코어에서 클램프(화면 밖 호출도 지켜진다) ③ 0원 클램프로 삼킨 금액은 clampedBelowZero 로 드러낸다
-  //          ④ unit = 회원 기준가(p.unitPrice 또는 정가) — ⛔정산 단가(passSettleBase)와 섞지 마라(지뢰 ④)
-  function refundCalc(p, opts) {
-    const o = opts || {};
-    const basis = o.deductBasis || DB.policy.refundDeductBasis || "sale";
-    const unit = basis === "list" ? passListUnit(p) : p.unitPrice;
-    const usedCount = p.total - p.remaining;
-    // v2.67 QA② B-6: 상한 검사를 화면이 아니라 여기(코어)에 둔다 — UI 를 거치지 않는 호출부에서도 10% 가 지켜진다.
-    const rate = Math.max(0, Math.min(10, o.penaltyRate != null ? Number(o.penaltyRate) || 0 : (DB.policy.refundPenaltyRate || 0)));
-    const purchase = p.purchasePrice != null ? p.purchasePrice : p.unitPrice * p.total;
-    const usedDeductAmount = usedCount * unit;
-    const penaltyAmount = Math.floor((purchase * rate) / 100);
-    const adjustAmount = Number(o.adjustAmount) || 0;
-    // v2.67 QA② B-3: 상한이 없어 180만원 권에서 1억 환불이 확정됐고, 하한 클램프는 초과분을 «조용히» 삼켰다.
-    // 차단하지 않는다(가감은 센터가 사정을 봐주는 금액) — 대신 넘친 사실을 계산 결과에 실어 화면이 말하게 한다.
-    const raw = purchase - usedDeductAmount - penaltyAmount + adjustAmount;
-    const refundAmount = Math.max(0, raw);
-    const overPurchase = Math.max(0, refundAmount - purchase); // 실구매가를 넘긴 금액
-    const clampedBelowZero = Math.max(0, -raw);                // 0원으로 잘려 사라진 금액
-    return { basis, unit, usedCount, rate, purchase, usedDeductAmount, penaltyAmount, adjustAmount, refundAmount,
-      overPurchase, clampedBelowZero };
-  }
-  // 분할결제 환불 배분 — 결제한 비율대로 나눠 돌려준다. 실제 카드 취소·이체는 CRM·PG 몫이고
-  // 니짐은 «얼마를 어느 수단으로 돌려줄지»까지만 확정한다(설계서② 2-4).
-  // [SERVER] 분할결제 환불 배분. 프론트 계산은 표시용 — 서버 권위. 결제 원장은 PG 거래 테이블이 정본(실제 취소는 PG 몫).
-  // 🧮[순수] refundPayouts — 환불액을 결제한 비율대로 수단별로 쪼갠다
-  //   입력  p.payments[{method,amount}] · amount=총 환불액
-  //   출력  [{method, amount}] — 합계는 amount 와 «정확히» 같다(버림 잔액은 첫 줄에 몰아준다)
-  //   불변식 실제 카드취소·이체는 PG 몫. 여기는 «얼마를 어느 수단으로»까지만 확정한다.
-  function refundPayouts(p, amount) {
-    const pays = p.payments || [];
-    if (!pays.length || !amount) return amount ? [{ method: "card", amount }] : [];
-    const sum = paySum(pays) || 1;
-    const out = pays.map((pm) => ({ method: pm.method, amount: Math.floor((amount * pm.amount) / sum) }));
-    const diff = amount - out.reduce((a, x) => a + x.amount, 0);
-    if (diff && out.length) out[0].amount += diff; // 버림 잔액은 첫 줄에 몰아 합계를 정확히 맞춘다
+  // v2.99 → v3.06: 해지를 되돌리면 담당·예약까지 해지 전으로 — 예약은 자리가 비어 있고 앞으로 것만, 나머지는 «다시 잡아야 할 예약»으로 남긴다
+  const passRedo = (p) => (p.redoBks || []).map((id) => DB.bookings.find((b) => b.id === id)).filter((b) => b && b.status === "canceled" && slot(b.slotId) && !isPast(slot(b.slotId)) && !DB.bookings.some((x) => x.slotId === b.slotId && x.memberId === b.memberId && x.id !== b.id && ACTIVE.includes(x.status)));
+  function passRestore(p, n, e) {
+    const out = { ok: [], no: [], asg: false }, last = lastClosedAsg(p);
+    if (isLessonPass(p) && !assignNow(p) && last && last.endReason === "refunded" && passOpenSt(passState(p)) && tActiveById(last.teacherId, passCenter(p))) { assignRevive(p, last, "해지 취소", "해지를 취소해 담당을 되살림"); out.asg = true; }
+    (e.bks || []).map((id) => DB.bookings.find((b) => b.id === id)).filter((b) => b && b.status === "canceled" && b.prevStatus !== "waitlisted" && slot(b.slotId) && !isPast(slot(b.slotId)))
+      .forEach((b) => { (bkRevive(p, b) ? out.ok : out.no).push(b); });
+    p.redoBks = out.no.map((b) => b.id);
+    const w = (l) => l.map((b) => { const s = slot(b.slotId); return `${dlabel(s.date)} ${t12(s.time)}`; }).join(", ");
+    alertPush(p.memberId, "refund_void", `${e.refund ? "환불" : "해지"}${e.refund ? "이" : "가"} 취소돼 멤버십을 다시 쓸 수 있어요`, `<b>${esc(p.name)}</b> ${n}회가 돌아왔어요.${out.ok.length ? ` 다시 잡힌 예약: ${w(out.ok)}.` : ""}${out.no.length ? ` 그 사이 자리가 없어져 다시 잡아야 할 예약: ${w(out.no)}.` : ""}`, { passId: p.id });
+    out.ok.forEach((b) => tTellSeat(b, slot(b.slotId), "해지 취소로 다시 잡힘"));
+    if (out.no.length) cAlertPush("pass_restore", `${esc(memberName(p.memberId))} 회원의 예약 ${out.no.length}건을 다시 잡아 주세요`, `${esc(p.name)} 해지를 취소했는데 그 사이 자리가 없어졌어요: ${w(out.no)}`, `#/c/pass/${p.id}`, "멤버십 보기", { centerId: passCenter(p) });
     return out;
-  }
-  // v2.99: 환불을 취소하면 해지 표시·담당·예약까지 환불 전으로 — 예약은 자리가 비어 있고 앞으로 것만, 나머지는 «다시 잡아야 할 예약»으로 남긴다
-  function refundRestore(p, r) {
-    const out = { ok: [], no: [] };
-    if (r.kind === "full" && p.terminatedAt) {
-      delete p.terminatedAt;
-      const last = lastClosedAsg(p);
-      if (isLessonPass(p) && !assignNow(p) && last && last.endReason === "refunded" && passOpenSt(passState(p)) && tActiveById(last.teacherId, passCenter(p))) assignRevive(p, last, "환불 취소", "환불을 취소해 담당을 되살림");
-    }
-    (r.canceledBookingIds || []).map((id) => DB.bookings.find((b) => b.id === id)).filter((b) => b && b.status === "canceled" && b.prevStatus !== "waitlisted" && slot(b.slotId) && !isPast(slot(b.slotId))).forEach((b) => {
-      const s = slot(b.slotId), c = cls(s.classId);
-      const swept = s.status === "canceled" && s.adhoc && !s.cancelReason; // 예약이 없어져 저절로 정리된 1:1 회차
-      const g = c && c.status !== "closed" && (s.status === "scheduled" || swept) ? bookGuard(c, b.memberId, { date: s.date, passId: p.id, role: "c" }) : { ok: false };
-      const free = g.ok && seatCount(s.id) < c.capacity && !DB.bookings.some((x) => x.slotId === s.id && x.memberId === b.memberId && x.id !== b.id && ACTIVE.includes(x.status))
-        && !(swept && overlapSlots(slotTeacher(s), s.date, s.time, c.duration, [s.id]).length);
-      if (!free) { out.no.push(b.id); return; }
-      if (swept) s.status = "scheduled";
-      b.status = "booked"; delete b.cancelBy; delete b.cancelReason; out.ok.push(b.id);
-    });
-    r.redoBks = out.no;
-    const w = (ids) => ids.map((id) => { const s = slot(DB.bookings.find((b) => b.id === id).slotId); return `${dlabel(s.date)} ${t12(s.time)}`; }).join(", ");
-    alertPush(p.memberId, "refund_void", "환불이 취소돼 멤버십을 다시 쓸 수 있어요", `<b>${esc(p.name)}</b> ${r.refundCount}회가 돌아왔어요.${out.ok.length ? ` 다시 잡힌 예약: ${w(out.ok)}.` : ""}${out.no.length ? ` 그 사이 자리가 없어져 다시 잡아야 할 예약: ${w(out.no)}.` : ""}`, { passId: p.id });
-    return out;
-  }
-  // [SERVER] 🔴환불 실행(예약 취소 + 회차 반납 + 환불 레코드). 프론트 계산은 표시용 — 서버 권위. pass FOR UPDATE → booking 취소 → ledger → refund, 멱등키=requestId UNIQUE.
-  function refundDo(p, calc, opts) {
-    const o = opts || {};
-    // v2.67 QA② B-5 🔴: 차단이 렌더 템플릿의 버튼 숨김 한 곳뿐이라 핸들러 직접 호출로 뚫렸다(실측 540,000원 확정).
-    // 정지 정본 규칙 ④ — 정지 일수가 먼저 유효기간에 반영돼야 이용분·잔여 계산이 맞는다. 판정은 코어에 둔다.
-    if (isFrozen(p)) return { ok: false, msg: "일시정지 중인 멤버십은 먼저 정지를 해제한 뒤 환불할 수 있어요." };
-    const n = Number(o.refundCount) || 0;
-    if (n <= 0) return { ok: false, msg: "반납할 수업을 1회 이상 입력해 주세요." };
-    if (n > p.remaining) return { ok: false, msg: `남은 횟수(${p.remaining}회)보다 많이 반납할 수 없어요.` };
-    if (!String(o.memo || "").trim()) return { ok: false, msg: "환불 사유를 입력해 주세요." };
-    // v2.67 QA② B-3: 가감에 상한이 없어 180만원 권에서 1억 환불이 «경고 한 줄 없이» 확정됐다(실측).
-    // 받은 적 없는 돈이 나가는 것이라 코어에서 막는다. 더 얹어 줄 사정이 있으면 환불이 아니라 별도 조정이다.
-    // 📌상한을 «실구매가»로 둘지는 형 판단 — 지금은 가장 방어적인 값으로 뒀다.
-    if (calc && calc.overPurchase > 0)
-      return { ok: false, msg: `환불액이 실구매가보다 ${won(calc.overPurchase)} 많아요. 가감 금액을 실구매가 이내로 맞춰 주세요.` };
-    // ① 미래 예약 먼저 정리 — 기존 centerCancel 경로와 같은 «차감 없는 취소»
-    const canceled = [];
-    const gone = o.cancelBookings ? releaseBks(futureBookingsOfPass(p), { by: "center", reason: "refund", quiet: n >= p.remaining }) : [];
-    gone.forEach((b) => canceled.push(b.id));
-    // ② 회차 반납 — 관문은 applyLedger 하나뿐이라 «잔여 = Σ원장» 불변식이 자동으로 지켜진다
-    const rf = {
-      id: nid("rf"), passId: p.id, centerId: passCenter(p), at: stampOf(), by: "center",
-      kind: n >= p.remaining ? "full" : "partial", reason: o.reason || "member_request", memo: String(o.memo).trim(),
-      usedCount: calc.usedCount, refundCount: n, deductBasis: calc.basis, deductUnitPrice: calc.unit,
-      usedDeductAmount: calc.usedDeductAmount, penaltyRate: calc.rate, penaltyAmount: calc.penaltyAmount,
-      adjustAmount: calc.adjustAmount, refundAmount: calc.refundAmount,
-      payouts: refundPayouts(p, calc.refundAmount), canceledBookingIds: canceled,
-      voidedAt: null, voidedBy: null, voidReason: null,
-    };
-    const led = applyLedger(p, -n, "refund", `${rf.kind === "full" ? "전체 해지" : "일부 반납"} ${n}회 · ${won(calc.refundAmount)}`);
-    if (!led.ok) return led;
-    (DB.refunds = DB.refunds || []).push(rf);
-    // v2.84: 전체 해지면 «중도 해지» 반응(담당 종료·앞으로 잡힌 예약 취소), 일부 반납이면 «횟수 줄임» 반응(범위 밖 예약은 정리 필요로)
-    if (rf.kind === "full") { const ids = futureBookingsOfPass(p).map((b) => b.id); passEvent(p, { type: "terminate", viaRefund: true, gone: gone.filter((b) => b.prevStatus === "booked") });
-      ids.filter((id) => DB.bookings.find((b) => b.id === id).status === "canceled").forEach((id) => canceled.push(id)); } // 해지로 함께 없어진 예약도 적어 둔다(환불 취소 때 되살림)
-    else { const nRev = passReviewMark(p, "count"); if (nRev) rf.reviewMarked = nRev;
-      companionTell(p, "refund", "함께 쓰는 멤버십 횟수가 줄었어요", (mid) => { const k = gone.filter((b) => b.memberId === mid);
-        return `${esc(memberName(p.memberId))}님의 <b>${esc(p.name)}</b>에서 ${n}회를 환불했어요. 남은 횟수는 ${p.remaining}회예요.${k.length ? ` 내 예약 ${k.length}건도 취소됐어요: ${k.map((b) => sLine(slot(b.slotId))).join(", ")}` : ""}`; }); }
-    audit("refund", `${esc(p.name)} ${n}회 환불 · ${won(calc.refundAmount)}${canceled.length ? ` · 예약 ${canceled.length}건 함께 취소` : ""}`,
-      { passId: p.id, refundId: rf.id, settleEffect: 0 });
-    // 회원 통보 — 기존 알림 인프라(DB.alerts) 재사용. ⛔동의 절차 없음(환불은 센터·회원 사이에 이미 합의된 일).
-    alertPush(p.memberId, "refund", "멤버십 환불이 처리됐어요",
-      `<b>${esc(p.name)}</b> ${n}회를 반납하고 <b>${won(calc.refundAmount)}</b>${joP(won(calc.refundAmount), "을")} 환불 처리했어요.${canceled.length ? ` 예정된 예약 ${canceled.length}건도 함께 취소됐어요.` : ""}`,
-      { passId: p.id });
-    return { ok: true, refund: rf };
   }
 
   // ══ v2.30 A3: 보고·확인·이의 전이 단일 함수 + append-only 이벤트 로그 ══
@@ -3051,7 +2979,8 @@
   function attachSheetDrag(ctl) {
     let drag = null;
     ctl.sheet.addEventListener("pointerdown", (e) => {
-      if (e.target.closest("input, textarea, select, button, a, .pd-list")) return; // .pd-list=push 미리보기 스크롤 영역 (v2.9)
+      if (e.target.closest("input, textarea, select, button, a, label, .pd-list")) return; // label=체크 줄(v3.06: 붙잡으면 PC 마우스로 글자를 눌러도 체크가 안 됐다)
+      // .pd-list=push 미리보기 스크롤 영역 (v2.9)
       // v2.66 QA: 본문이 화면보다 길어 스크롤이 생긴 모달에선 본문 드래그를 «스크롤»로 양보한다(그래버로는 계속 내려 닫을 수 있다).
       const body = e.target.closest(".modal-body");
       if (body && body.scrollHeight > body.clientHeight + 1) return;
@@ -3668,6 +3597,7 @@
         text: "담당을 정해 주세요 (1:1 레슨 회원)", go: "#/c/assign" });
       // v2.84: 정정으로 범위 밖이 된 예약(자동 취소 안 함) · 퇴사 정리(본인 퇴사 신청·넘길 사람 없는 예약) · 퇴사 예정
       add({ n: cReviewBks().length, tier: "bad", rank: 2, icon: "cal", key: "review", text: "정리 필요 예약 (멤버십 정정·만료)", go: "#/c/review" });
+      add({ n: cFreezeBks().length, tier: "wait", rank: 2, icon: "pause", key: "fzbk", text: "일시정지로 취소한 예약", go: "#/c/review/freeze" }); // v3.06
       add({ n: cShortReps().length, tier: "bad", rank: 2, icon: "clip", key: "short", text: "횟수가 모자란 수업", go: "#/c/short" }); // v2.99
       // v3.01: 퇴사 1건 = 한 줄. 딸린 회원·예약·멈춘 반복은 이 줄 안에 숫자로만 적고 다른 줄(담당 없는 회원·멈춘 반복)에서는 뺀다
       leavesOpen().forEach((l) => { const w = leaveLeft(l), t = tName(l.teacherId);
@@ -3729,14 +3659,14 @@
     return `<main class="screen no-tab landing">
       <div class="badge b-rose">${esc(DB.center.name)}</div>
       <h1 class="mt12">니짐내짐 <b>레슨 관리</b><br>어떤 화면으로 볼까요?</h1>
-      <p class="sub">PT·그룹수업의 판매 → 예약 → 수강 확인 → 정산.<br>체험용 데이터로 동작해요. 새로고침하면 처음 상태로 돌아가요.</p>
+      <p class="sub">PT·그룹수업의 예약 → 수강 확인 → 정산.<br>체험용 데이터로 동작해요. 새로고침하면 처음 상태로 돌아가요.</p>
       <button class="role-card" onclick="location.hash='#/m/home'">
         <span class="em">🙋</span><span><span class="rt">회원</span><span class="rd">예약 · 대기 · 취소 · 수강 확인</span></span><span class="arrow">›</span></button>
       <button class="role-card" onclick="location.hash='#/t/home'">
         <span class="em">💪</span><span><span class="rt">선생님</span><span class="rd">수업 개설·관리 · 일정·요청 · 수업 끝 보고 · 정산</span></span><span class="arrow">›</span></button>
       <button class="role-card" onclick="location.hash='#/c/home'">
-        <span class="em">🏢</span><span><span class="rt">센터 (사장·관리자)</span><span class="rd">상품·수업 개설 · 수업 그만하기 · 정책 · 예약 · 정산</span></span><span class="arrow">›</span></button>
-      <div class="demo-box"><span class="demo-cap">시연용이에요. 선생님·상품·수업이 아직 없는 센터를 보여줘요</span><button type="button" class="btn sm demo" onclick="App.demoNewCenter()">처음 연 센터 홈 보기</button></div>
+        <span class="em">🏢</span><span><span class="rt">센터 (사장·관리자)</span><span class="rd">수업 개설 · 수업 그만하기 · 정책 · 예약 · 정산</span></span><span class="arrow">›</span></button>
+      <div class="demo-box"><span class="demo-cap">시연용이에요. 선생님과 수업이 아직 없는 센터를 보여줘요</span><button type="button" class="btn sm demo" onclick="App.demoNewCenter()">처음 연 센터 홈 보기</button></div>
       ${calFlagsCardHtml()}
     </main>`;
   }
@@ -5578,7 +5508,7 @@
     // v2.61: «바로 확정» 선택은 «회원|멤버십» 키다 — 수업의 memberIds는 회원 id만 담는다.
     const memIds = U.fill === "assign" ? [...new Set(pkSelected("qk-member").map(pkMid))] : pkSelected("nc-mems");
     if (elig !== "pass" && !memIds.length) { toast(U.fill === "assign" ? "회원을 검색해 선택해 주세요." : "지정 회원을 1명 이상 선택해 주세요."); return null; }
-    if (elig !== "list" && !prodIds.length) { toast("사용 가능한 멤버십을 1개 이상 선택해 주세요."); return null; }
+    if (elig !== "list" && !prodIds.length && cProducts().length) { toast("사용 가능한 멤버십을 1개 이상 선택해 주세요."); return null; }
     // P2-2b 재검증: 선생님은 «지정 가능 회원 범위» 안의 회원만 (UI 필터만으론 부족 — 04 원칙)
     if (role === "t" && elig !== "pass") {
       const bad = memIds.filter((mid) => !inTScope(DB.me.teacher, mid));
@@ -5743,7 +5673,7 @@
     const noAuth = !isNew && role === "t" && !classAuth(teacher(DB.me.teacher)).ok;
     if (!isNew && !noAuth) {
       if (elig !== "pass" && !memIds.length) { toast("지정 회원을 1명 이상 선택해 주세요."); return; }
-      if (elig !== "list" && !prodIds.length) { toast("사용 가능한 멤버십을 1개 이상 선택해 주세요."); return; }
+      if (elig !== "list" && !prodIds.length && cProducts().length) { toast("사용 가능한 멤버십을 1개 이상 선택해 주세요."); return; }
       // P2-2b 재검증: 신규 추가만 범위 검사 (기존 지정 회원은 소급 없이 유지 — updateClass와 같은 규칙)
       if (role === "t" && elig !== "pass") {
         const bad = memIds.filter((mid) => !inTScope(DB.me.teacher, mid) && !(c.memberIds || []).includes(mid));
@@ -5981,23 +5911,21 @@
         <a class="slot tapable hf-tmr" href="#/c/classes"><span class="grow">${tmr.length ? `내일 ${tmr.length}개${top.length ? "" : ` · 첫 수업 ${t12(tmr[0].time)}`}` : "내일은 수업이 없어요"} · 전체 시간표</span><span class="chev" aria-hidden="true">›</span></a></div>`;
   }
   // 처음 연 센터 — 셋 중 하나라도 없으면 순서를 알려 주고, 셋 다 끝나면 저절로 사라진다
-  const cSetup = () => { const at = DB.affils.filter((a) => a.centerId === DB.center.id && a.role === "teacher"), seed = DB.centers[0].id;
-    return { t: at.some((a) => ["active", "left"].includes(a.status)), inv: at.some((a) => a.status === "invited"), on: at.some((a) => a.status === "active"),
-      p: DB.products.some((p) => (p.centerId || seed) === DB.center.id), c: DB.classes.some((c) => classCenter(c) === DB.center.id) }; };
+  const cSetup = () => { const at = DB.affils.filter((a) => a.centerId === DB.center.id && a.role === "teacher");
+    return { t: at.some((a) => ["active", "left"].includes(a.status)), inv: at.some((a) => a.status === "invited"), on: at.some((a) => a.status === "active"), c: DB.classes.some((c) => classCenter(c) === DB.center.id) }; };
   function cStepsHtml(s) {
     const step = (n, done, t, sub, go, wait) => { const inner = `<span class="st-n${done ? " ok" : ""}" aria-hidden="true">${done ? IC.check : n}</span><span class="tr-t">${t}<span class="tr-sub">${sub}</span></span>${done ? `<span class="badge b-green">끝</span>` : wait ? `<span class="badge b-gray">${wait}</span>` : ""}`;
       return go ? `<a class="todo-row" href="${go}">${inner}<span class="chev" aria-hidden="true">›</span></a>` : `<div class="todo-row st-lock">${inner}</div>`; };
-    return `<div class="sec-title">수업을 열려면 3가지만 하면 돼요</div>
+    return `<div class="sec-title">수업을 열려면 2가지만 하면 돼요</div>
       <div class="card flat todo-card st-card">${step(1, s.t, "선생님 초대", s.t ? "선생님이 있어요" : s.inv ? "초대를 보냈어요. 선생님이 앱에서 수락하면 끝나요" : "휴대폰 번호로 보내요", "#/c/teachers", s.inv && !s.t ? "수락 기다림" : "")}
-        ${step(2, s.p, "상품 준비", s.p ? "팔 수 있는 상품이 있어요" : "PT 10회 같은 멤버십을 만들어요", "#/c/products")}
-        ${step(3, s.c, "첫 수업 만들기", s.c ? "수업이 있어요" : s.on ? "요일과 시간을 정해요" : "선생님이 초대를 수락하면 열려요", s.c ? "#/c/classes/manage" : s.on ? "#/c/create" : "")}</div>
+        ${step(2, s.c, "첫 수업 만들기", s.c ? "수업이 있어요" : s.on ? "요일과 시간을 정해요" : "선생님이 초대를 수락하면 열려요", s.c ? "#/c/classes/manage" : s.on ? "#/c/create" : "")}</div>
       <a class="pend-link st-pol" href="#/c/policy">운영 정책은 기본값으로 시작 · <b>바꾸기 ›</b></a>`;
   }
   const cOftenHtml = () => `<div class="sec-title">자주 하는 일</div>
-      <div class="stat-grid"><a class="stat" href="#/c/create"><b>${ici("plus")}수업 만들기</b></a><a class="stat" href="#/c/products" onclick="App.landOn('sell')"><b>${ici("ticket")}멤버십 판매·등록</b></a></div>`;
-  const cRareHtml = () => `<nav class="rare" aria-label="가끔 쓰는 것"><a href="#/c/teachers">선생님 관리</a><a href="#/c/products">상품 만들기</a><button type="button" onclick="App.cConfGo('rec')">수강 확인 기록</button></nav>`;
+      <div class="stat-grid one"><a class="stat" href="#/c/create"><b>${ici("plus")}수업 만들기</b></a></div>`;
+  const cRareHtml = () => `<nav class="rare" aria-label="가끔 쓰는 것"><a href="#/c/teachers">선생님 관리</a><button type="button" onclick="App.cConfGo('rec')">수강 확인 기록</button></nav>`;
   function vCHome() {
-    const s = cSetup(), fresh = !(s.t && s.p && s.c), run = s.c; // run = 수업이 하나라도 있는 센터(보통 홈도 같이)
+    const s = cSetup(), fresh = !(s.t && s.c), run = s.c; // run = 수업이 하나라도 있는 센터(보통 홈도 같이)
     const todo = todoBlock("c");
     // v2.76 X7: 눌러도 반응 없는 «오늘 수업 N회»·«예약률 N%» 숫자 카드는 되살리지 않는다 — 여기 숫자는 누를 수 있는 목록의 제목이다
     return shell("c", DB.center.name, `
@@ -6027,7 +5955,7 @@
     return `<div class="card flat todo-card cf-card"><div class="todo-row cf-h">${av("m", m.id, "m")}<span class="tr-t">${esc(m.name)}<span class="tr-sub">전화 ${phTail(m)}</span></span>${tel ? `<a class="btn sm ghost" href="tel:${tel}">${ici("phone")}전화</a>` : ""}</div>
       ${nb.length ? `<a class="todo-row" href="#/c/slot/${nb[0].id}"><span class="ic">${IC.cal}</span><span class="tr-t">다음 예약 ${dayWord(nb[0].date)} ${t12(nb[0].time)}<span class="tr-sub">${seg([esc(clsTitle(nb[0].classId)), `${slotTeacherName(nb[0])} 선생님`, nb.length > 1 ? `외 ${nb.length - 1}건` : ""])}</span></span><span class="chev" aria-hidden="true">›</span></a>` : ""}
       ${on.map(pr).join("")}
-      ${!on.length ? `<a class="todo-row" href="#/c/products" onclick="App.landOn('sell')"><span class="ic">${IC.ticket}</span><span class="tr-t">쓰는 멤버십이 없어요<span class="tr-sub">멤버십 판매·등록</span></span><span class="chev" aria-hidden="true">›</span></a>` : ""}
+      ${!on.length ? `<div class="todo-row cf-none"><span class="ic">${IC.ticket}</span><span class="tr-t">쓰는 멤버십이 없어요</span></div>` : ""}
       ${end.length ? `<button type="button" class="todo-row cf-end" aria-expanded="${open}" onclick="App.cfEnd('${m.id}')"><span class="ic">${IC.receipt}</span><span class="tr-t">끝난 멤버십 ${end.length}개</span><span class="chev dn${open ? " up" : ""}" aria-hidden="true">›</span></button>${open ? end.map(pr).join("") : ""}` : ""}</div>`;
   }
   function cfOutHtml() {
@@ -6040,33 +5968,14 @@
     return shell("c", "회원 찾기", `<label class="mh-q cf-q"><span class="mh-q-ic">${IC.search}</span><input class="mh-q-in" id="cf-in" type="text" inputmode="search" enterkeyhint="search" autocomplete="off" placeholder="이름 또는 전화번호" aria-label="회원 이름 또는 전화번호" value="${esc(cfUI.q)}" oninput="App.cfQ(this.value)"><button type="button" class="mh-q-x" id="cf-x"${cfUI.q ? "" : " hidden"} aria-label="찾는 말 지우기" onclick="App.cfClear()">×</button></label>
       <div id="cf-out">${cfOutHtml()}</div>`, { back: true, backTo: "#/c/home" });
   }
-  // v2.9: 실구매가 → 회당 단가 스냅샷 미리보기 문구 (판매·등록 폼과 App.sellPreview가 공유)
-  // v2.65: 판매 폼의 결제수단 줄을 읽는다. 부가세 «포함» 센터는 칸 자체가 없으므로 null(=결제수단 미사용).
-  function sellPayments(total) {
-    if (!vatExcluded()) return null;
-    const rows = [];
-    const a1 = parseInt(gv("sell-pa1"), 10);
-    if (!isNaN(a1)) rows.push({ method: gv("sell-pm1") || "card", amount: Math.max(0, a1), cashReceipt: gv("sell-pm1") === "cash" ? gck("sell-pr1") : null });
-    const m2 = gv("sell-pm2");
-    if (m2) { const a2 = parseInt(gv("sell-pa2"), 10) || 0; if (a2 > 0) rows.push({ method: m2, amount: a2, cashReceipt: m2 === "cash" ? gck("sell-pr2") : null }); }
-    return rows.length ? rows : [{ method: "card", amount: total, cashReceipt: null }];
-  }
-  function sellUnitText(p, price) {
-    const unit = Math.floor((price || 0) / p.sessions);
-    const listUnit = Math.floor(p.price / p.sessions);
-    // v2.76 X4(E6): 계산식·원칙 3문장 → 결과 1줄
-    void listUnit;
-    return `회당 <b>${won(unit)}</b>${price && price < p.price ? ` · 할인 등록` : ""}`;
-  }
-  // v2.67 QA② C-9: 상품도 «우리 센터 것»만 관리·판매한다(센터 미기재 옛 상품은 운영 센터로 본다).
+  // v2.67 QA② C-9: 상품도 «우리 센터 것»만 다룬다(센터 미기재 옛 상품은 운영 센터로 본다).
   const prodCenter = (p) => (p && p.centerId) || DB.center.id;
   const cProducts = () => DB.products.filter((p) => prodCenter(p) === DB.center.id);
   // v2.71 E1 → v2.72 ③ (형 결정 10-25, E1 폐기): 상품↔수업 연결은 class.eligibleProductIds 한 곳이 진실(새 저장소 없음)인 건 그대로.
-  // 바뀐 것: 연결은 «레슨 메뉴»(수업 만들기 · 센터 홈/상품 카드의 «수업 연결하기»)에서 기존 상품을 골라 한다. 연결 없는 상품도 팔린다(실서비스 상품 설정·구매 화면 무변경) —
+  // 바뀐 것: 연결은 «레슨 메뉴»(수업 만들기 · 센터 홈의 «들을 수 있는 수업 고르기»)에서 기존 상품을 골라 한다. 연결 없는 상품도 팔린다(실서비스 상품 설정·구매 화면 무변경) —
   // 대신 센터 홈에 «수업에 연결 안 된 PT 상품 N개» 경고, 회원 카드엔 «수업 연결 대기». ⛔상품 폼에 «필수» 체크를 되살리지 마라.
   // 실서비스에서는 «상품 1개 = 기간 줄 여러 개»라 상품 단위로 고르면 그 상품의 기간 줄 전부가 연결된다(줄 단위 제외는 2차).
   const prodClasses = (p) => DB.classes.filter((c) => c.status !== "closed" && classCenter(c) === prodCenter(p) && (c.eligibleProductIds || []).includes(p.id));
-  const prodSellable = (p) => !!p; // v2.72 ③: 판매 여부는 실서비스 상품 설정이 정한다 — 레슨은 막지 않는다
   const prodUnlinked = (p) => prodClasses(p).length === 0;
   const unlinkedProducts = () => cProducts().filter(prodUnlinked);
   // v2.72 ⑤⑥: 결제방식·이용 인원 라벨 (실서비스 상품 설정 «결제방식 선택»·«그룹멤버십/1인멤버십» 대응 — 실서비스의 «그룹멤버십»은 여기서 «공유 멤버십»이라 부른다)
@@ -6083,77 +5992,7 @@
         <button type="button" class="btn sm primary" onclick="App.prodLinkAsk('${p.id}')">들을 수 있는 수업 고르기</button></div>`).join("")}
       <div class="hint mt8">새 수업을 만들면서 연결하려면 수업 만들기에서 이 상품을 고르세요.</div></div>`;
   }
-  const prodClassOpts = (p) => DB.classes.filter((c) => c.status !== "closed" && classCenter(c) === (p ? prodCenter(p) : DB.center.id));
-  // 새 상품 폼 — 시트(모달) 안에서 그린다(H10: 폼이 판매 폼 아래 맨 끝에 있어 첫 원장이 못 찾았다).
-  function newProductFormHtml() {
-    const copts = prodClassOpts(null);
-    return `<h3>새 상품 만들기</h3>
-      <div class="field"><label for="np-name">상품명</label><input type="text" id="np-name" placeholder="예: 그룹 10회 · PT 10회">
-        <div class="hint">종목 이름은 넣지 않아도 돼요 — 어떤 수업을 들을 수 있는지는 아래에서 골라요.</div></div>
-      <div class="field"><label>수업 종류 <span class="badge b-rose">필수</span></label><div class="seg" id="np-kind">
-        <button type="button" data-v="group" onclick="App.seg(this)">그룹수업</button>
-        <button type="button" data-v="private" onclick="App.seg(this)">개인수업 (1:1)</button></div>
-        <div class="hint">아직 고르지 않았어요. 1:1 상품이면 «개인수업»을 골라 주세요.</div></div>
-      <div class="field"><label>횟수 / 가격 (원)</label><div class="row">
-        <input type="number" id="np-sessions" placeholder="예: 10" min="1" style="width:100%"><input type="number" id="np-price" placeholder="예: 500000" min="0" style="width:100%"></div></div>
-      <div class="field"><label for="np-days">유효기간 (일)</label><input type="number" id="np-days" placeholder="예: 90" min="1">
-        <label class="check mt8"><input type="checkbox" id="np-nodays"> 유효기간 없음 — 횟수 소진 시까지</label></div>
-      ${/* v2.76 M10: 상품↔수업 연결 입구 4곳 → 상품 카드·홈 카드 2곳(이름 «들을 수 있는 수업»). 새 상품 창의 수업 체크칸은 뺐다 — 만든 뒤 상품 카드에서 고른다. */ ""}
-      <p class="muted small">들을 수 있는 수업을 고르면 회원이 바로 예약할 수 있어요 — 상품을 만든 뒤 상품 카드의 «들을 수 있는 수업 고르기»에서 골라 주세요.</p>
-      <div class="btn-row"><button type="button" class="btn ghost" onclick="App.closeModal()">닫기</button>
-        <button type="button" class="btn primary" onclick="App.createProduct()">상품 만들기</button></div>`;
-  }
-  function vCProducts() {
-    // v2.71 E1·H10: 판매 가능 = 수업에 연결된 상품만. 새 상품은 맨 위 버튼 → 시트.
-    const sellable = cProducts().filter(prodSellable);
-    const p0 = sellable[0];
-    const unlinkedN = unlinkedProducts().length;
-    return shell("c", "상품 (만들기·판매)", `
-      ${/* v2.76 X3(E2): 맨 위 «참고용 화면이에요…» 개발·시연용 안내 삭제(실서비스 대응은 handoff 문서에) */ ""}
-      <div class="cw2"><div>
-      <button class="btn primary" style="margin:4px 0 14px" onclick="App.newProductAsk()">${ici("plus")}새 상품 만들기</button>
-      <div class="sec-title" style="margin-top:4px">멤버십 상품 ${cProducts().length ? `<span class="muted small" style="font-weight:var(--fw-bold,600)">— ${cProducts().length}개${unlinkedN ? ` · <b style="color:var(--danger)">${unlinkedN}개는 아직 수업 연결이 없어요</b>` : ""}</span>` : ""}</div>
-      ${fltHtml("c-products", { dated: false, ph: "상품명 검색",
-        cats: [{ k: "all", label: "멤버십 상품", empty: "등록된 상품이 없어요. 위 «새 상품 만들기»로 만들어 주세요.", wrap: (rows) => `<div class="cards">${rows}</div>`,
-          items: cProducts().map((p) => { const pcs = prodClasses(p); return { txt: `${esc(p.name)} ${p.kind === "private" ? "개인" : "그룹"} ${p.sessions}회 ${pcs.map((c) => c.title).join(" ")}`, date: null,
-            html: `<div class="card${pcs.length ? "" : " prod-unlinked"}"><div class="row"><span class="grow"><b>${esc(p.name)}</b>
-              <div class="muted small mt4">${p.kind === "private" ? "개인" : "그룹"} · ${p.sessions}회 · ${p.validityDays ? p.validityDays + "일" : "기간 제한 없음"} · ${billingLabel(p)} · ${shareLabel(p)}</div>
-              <div class="muted small mt4">${pcs.length ? `들을 수 있는 수업: <b>${pcs.map((c) => esc(c.title)).join(" · ")}</b>` : `<span class="badge b-danger say">들을 수 있는 수업 없음</span> <span class="muted small">팔리지만 회원이 예약할 수업이 없어요</span>`}</div>
-              <button type="button" class="btn sm ghost mt8" onclick="App.prodLinkAsk('${p.id}')">${pcs.length ? "들을 수 있는 수업 바꾸기" : "들을 수 있는 수업 고르기"}</button></span>
-              <span style="text-align:right"><b>${won(p.salePrice != null && p.salePrice < p.price ? p.salePrice : p.price)}</b>${p.salePrice != null && p.salePrice < p.price ? `<div class="muted small"><s>${won(p.price)}</s> 이벤트 할인가</div>` : ""}</span></div></div>` }; }) }] })}
-      </div><div>
-      <div class="sec-title" data-land="sell">회원에게 멤버십 판매·등록</div>
-      ${/* v2.66 QA: 상품이 0개인 신규 센터에서 p0(첫 상품)를 그대로 읽어 화면 전체가 렌더 예외로 멎었다 —
-           «첫 상품 만들기»가 막혀 온보딩이 통째로 불가능했다. 팔 상품이 없으면 판매 패널 대신 다음 할 일을 보여준다. */ ""}
-      ${p0 ? `      <div class="card">
-        <div class="field"><label>회원</label>${pickerHtml("sell-mem", { multi: false, pool: centerMembers(DB.center.id), // v2.76 M11: 기본은 지금 멤버십이 있는 회원만, 나머지는 «다른 사람 찾기»
-          usable: (m) => passesOf(m.id).some((p) => passUsable(p) && passCenter(p) === DB.center.id), usableLabel: "지금 멤버십이 있는 회원" })}</div>
-        ${/* v2.77 (센터 I8): 상품이 미리 골라져 있어 다른 상품을 팔고도 PT 10회로 등록되던 것 — 비워 두고 고르게 + 등록 전 확인 창 */ ""}
-        <div class="field"><label for="sell-prod">상품</label><select id="sell-prod" onchange="App.sellProd(this.value)">
-          <option value="" selected>상품을 골라 주세요</option>
-          ${sellable.map((p) => `<option value="${p.id}">${esc(p.name)} · 정가 ${won(p.price)}</option>`).join("")}</select>
-          ${unlinkedN ? `<div class="hint">수업에 연결되지 않은 상품 ${unlinkedN}개도 팔 수는 있지만, 회원이 예약하려면 상품 카드의 «들을 수 있는 수업 고르기»가 필요해요.</div>` : ""}</div>
-        <div class="field"><label for="sell-price">실구매가 (원)</label><input type="number" id="sell-price" min="0" value="" placeholder="상품을 고르면 정가가 들어가요" oninput="App.sellPreview()">
-          <div class="hint" id="sell-unit">상품을 고르면 회당 금액이 보여요.</div></div>
-        ${/* v2.65: 부가세 «제외» 센터만 결제수단을 받는다 — «포함» 센터는 정산에 안 쓰므로 입력 부담을 없앤다(설계서① 2장). */ ""}
-        ${vatExcluded() ? `<div class="field"><label>결제수단</label>
-          <div class="row"><select id="sell-pm1" onchange="App.sellPreview()"><option value="card">카드</option><option value="cash">현금/계좌이체</option></select>
-            <input type="number" id="sell-pa1" min="0" value="" oninput="App.sellPreview()" style="width:100%"></div>
-          <label class="check mt4"><input type="checkbox" id="sell-pr1" onchange="App.sellPreview()"> 현금영수증 발행 (현금/계좌이체일 때)</label>
-          <div class="row mt8"><select id="sell-pm2" onchange="App.sellPreview()"><option value="">나눠서 결제 안 함</option><option value="card">카드</option><option value="cash">현금/계좌이체</option></select>
-            <input type="number" id="sell-pa2" min="0" value="0" oninput="App.sellPreview()" style="width:100%"></div>
-          <label class="check mt4"><input type="checkbox" id="sell-pr2" onchange="App.sellPreview()"> 두 번째 결제 현금영수증 발행</label>
-          <div class="hint" id="sell-pay"></div></div>` : ""}
-        <button class="btn primary" onclick="App.sellPass()">멤버십 등록</button>
-        <p class="muted small mt8">기본값은 정가예요. 프로모션·재등록 할인 등으로 실구매가가 다르면 그 금액을 입력해 주세요 —
-          <b>회당 단가는 실구매가 ÷ 총횟수</b>(원 단위 버림)로 계산돼 구매 시점 기준으로 저장되고, 정산도 이 단가로 집계돼요.</p>
-      </div>` : `<div class="card flat mb-empty"><div class="em">${IC.empty}</div>
-        <p class="muted mt8">아직 상품이 없어서 판매할 게 없어요.<br>위 «새 상품 만들기»로 첫 상품을 만들면 바로 여기서 회원에게 등록할 수 있어요.</p>
-        ${cProducts().length ? "" : `<button class="btn primary mt12" onclick="App.newProductAsk()">첫 상품 만들기</button>`}</div>`}
-      <p class="muted small">상품을 바꿔도 이미 판매된 멤버십은 산 때 조건 그대로예요.</p>
-      <button class="btn ghost" onclick="location.hash='#/c/passes'">판매된 멤버십 관리 (환불 · 일시정지 · 결제정보)&nbsp;›</button>
-      </div></div>`, { back: true });
-  }
+  const prodClassOpts = (p) => DB.classes.filter((c) => c.status !== "closed" && classCenter(c) === prodCenter(p));
   // ══════════ v2.65 대강 지정 패널 — 센터 회차 상세 (설계서① 3장 ③④) ══════════
   // 🔴권한: 센터 관리자만. 선생님 본인이 임의로 남에게 넘기면 그대로 급여가 옮겨간다 — 반드시 센터 승인 경로로.
   function subPanelHtml(s) {
@@ -6234,9 +6073,7 @@
       </div>`;
   }
 
-  // ══════════ v2.65 멤버십 관리 — 환불 · 일시정지 · 결제정보 (설계서② 2-6 진입점) ══════════
-  // 진입점: 설정 › 멤버십 관리. 지금까지 이 자리에는 «환불·이용정지는 호스트 앱(CRM)과 연동돼요»라는
-  // 위임 문구만 있었다(구 app.js:3297) — 센터가 정지 요청을 받으면 처리할 방법 자체가 없었다.
+  // 멤버십 상태 배지·결제수단 글(보기만) — 처리 화면은 v3.06 에서 없앰
   const passStBadge = (p) => {
     if (p.terminatedAt) return `<span class="badge b-gray">해지됨</span>`; // v2.84
     const st = passState(p);
@@ -6249,49 +6086,13 @@
     if (!pays.length) return "결제수단 미입력";
     return pays.map((pm) => `${PAY_METHOD[pm.method] || pm.method} ${won(pm.amount)}${pm.method === "cash" ? (pm.cashReceipt === true ? " · 현금영수증 발행" : pm.cashReceipt === false ? " · 미발행" : " · 발행 미정") : ""}`).join(" + ");
   };
-  // v2.65 환불·결제정보 수정·담당 교체 모달의 작업 상태 — 모달은 한 번에 하나만 열리므로 단일 슬롯으로 충분하다.
-  let rfUI = null;
-  let peUI = null;
-  let tcUI = null;
-  function vCPasses() {
-    // v2.67 QA② C-9 🔴: «회원이 우리 센터 소속인가»로만 걸러 다중 센터 회원의 «타센터 멤버십»이 섞여 들어왔고
-    // 상세에서 환불·일시정지까지 눌렸다. 두 조건을 AND — 우리 센터 멤버십 && 우리 센터 회원.
-    const all = DB.passes.filter((p) => passCenter(p) === DB.center.id && centerMemberSet(DB.center.id).has(p.memberId));
-    const row = (p) => {
-      const fz = openFreeze(p);
-      const rfs = refundsOf(p.id);
-      return `<div class="slot tapable" role="button" tabindex="0" onclick="location.hash='#/c/pass/${p.id}'">${av("m", p.memberId, "m")}
-        <span class="grow"><span class="t">${esc(memberName(p.memberId))} <span class="muted">${esc(p.name)}</span></span>
-          <div class="muted small">${seg([`잔여 ${p.remaining}회 / 총 ${p.total}회`, `회당 ${won(p.unitPrice)}`, p.expiresAt ? `${dlabel(p.expiresAt)}까지` : "기간 제한 없음"])}</div>
-          <div class="mt4">${passStBadge(p)}${fz ? `<span class="badge b-gray say">${esc(FREEZE_REASON[fz.reason] || fz.reason)} · ${dlabel(fz.from)}부터</span>` : ""}${rfs.length ? `<span class="badge b-blue say">환불 ${rfs.length}건</span>` : ""}${(p.payments || []).length > 1 ? `<span class="badge b-gray">분할결제</span>` : ""}</div></span>
-        <span class="chev" aria-hidden="true">›</span></div>`;
-    };
-    const frozenN = all.filter(isFrozen).length;
-    return shell("c", "판매된 멤버십 (환불·정지)", `
-      <div class="card flat"><div class="muted small">판매된 멤버십 <b>${all.length.toLocaleString("ko-KR")}건</b>${frozenN ? ` · 일시정지 <b>${frozenN}건</b>` : ""} · 환불 누적 ${(DB.refunds || []).filter((r) => !r.voidedAt).length}건</div></div>
-      ${(() => {
-        // 🔴2,600건 규모다 — html 을 «함수»로 넘겨 cap 이후에만 조립한다(위 fltOutHtml 참조).
-        const it = (p) => ({ txt: `${esc(memberName(p.memberId))} ${esc(p.name)}`, date: null, html: () => row(p) });
-        const W = (rows) => `<div class="card flat">${rows}</div>`;
-        return fltHtml("c-passes", { dated: false, ph: "회원 이름·멤버십 이름 검색", cap: 40, qAll: "all",
-          cats: [
-            { k: "frozen", label: "일시정지", empty: "일시정지 중인 멤버십이 없어요.", wrap: W, items: all.filter(isFrozen).map(it) },
-            { k: "refunded", label: "환불 이력", empty: "환불 이력이 없어요.", wrap: W, items: all.filter((p) => refundsOf(p.id).length).map(it) },
-            { k: "all", label: "전체", empty: "아직 판매된 멤버십이 없어요. 상품을 만들고 회원에게 등록하면 여기에 쌓여요.",
-              emptyCta: `<a class="btn primary mt12" href="#/c/products" onclick="App.landOn('sell')">멤버십 판매·등록 하러 가기</a>`, wrap: W, items: all.map(it) },
-          ],
-          // 처리할 것이 있으면 그 탭으로 착지 — 전체 목록은 «찾아 들어가는» 용도라 기본값으로 두지 않는다
-          initial: () => (all.some(isFrozen) ? "frozen" : all.some((p) => refundsOf(p.id).length) ? "refunded" : "all") });
-      })()}
-      <p class="muted small">멤버십을 누르면 환불·일시정지·결제정보를 처리해요. 실제 카드 취소·계좌 이체는 여기서 일어나지 않고 처리 내역만 기록돼요.</p>`, { back: true });
-  }
+  let tcUI = null; // 담당 교체 창의 작업 상태
   let cpSettleOpen = false; // v2.76 H6: 멤버십 상세 «정산 정보» 펼침 — 그 화면 안에서만
   // ═══════════════════════════════════════════════════════════════════════════════
   // [구역 v2.83] 1:1 레슨 «담당 선생님» 화면 (형 12-20 D안)
   //   센터: 할 일 «담당을 정해 주세요»(#/c/assign) · 멤버십 상세 «담당 선생님» 카드 · 선생님 고르기 창
   //   선생님: 오늘 탭 위 «내 회원 N명» → #/t/members (이용 중 / 끝난 회원, 보기만)
   //   회원(v2.94): 홈엔 정해짐·바뀜·배정 중일 때만 · 예약하기 위쪽 · 수업 상세 선생님 이름 → #/m/teacher/<멤버십 id>
-  //   ⛔판매·결제 화면은 손대지 않는다(형 12-20) — 판매 화면에 «담당 고르기» 칸 없음.
   // ═══════════════════════════════════════════════════════════════════════════════
   // 담당을 정해야 하는 멤버십 — 이 센터의 1:1 멤버십 중 쓸 수 있는(정지 포함) 것인데 담당이 없는 것
   const asgOpenState = (p) => ["active", "frozen"].includes(passState(p));
@@ -7101,23 +6902,22 @@
   let pdUI = null, pdLast = null;
   const pdTo = (p) => (p.expiresAt && p.expiresAt > DB.TODAY ? p.expiresAt : DB.TODAY);
   function passDemoHtml(p) {
-    if (!isLessonPass(p)) return "";
-    const st = passState(p), dead = !!p.terminatedAt;
+    const st = passState(p), dead = !!p.terminatedAt, one = isLessonPass(p); // v3.06: 그룹도 — 처리 카드를 없애 정지·해지 반응을 볼 자리가 여기뿐
     const b = (type, label, on, cls) => `<button type="button" class="btn sm demo pd-btn${cls ? " " + cls : ""}" ${on ? `onclick="App.pdAsk('${p.id}','${type}')"` : "disabled"}>${label}</button>`;
     const last = pdLast && pdLast.pid === p.id ? pdLast : null;
     const asgTxt = { kept: "담당 그대로", ended: "담당 끝(지난 담당으로)", revived: "지난 담당 되살림", inherited: "직전 담당 이어받음", none: "담당 없음 → 센터 할 일", "-": "담당 변화 없음" };
     return `<div class="sec-title">시연용: 상태 바꾸기 <span class="badge b-gray">시연용</span></div>
       <div class="demo-box pd-box">
-        <span class="demo-cap">시연용이에요. 실서비스에선 판매·결제·연장 쪽에서 이 변화가 들어와요. 여기선 바뀐 뒤에 담당·예약·화면이 어떻게 반응하는지만 봐요.</span>
+        <span class="demo-cap">시연용이에요. 실서비스에선 기존 센터관리자에서 이 변화가 들어와요. 여기선 바뀐 뒤에 담당·예약·화면이 어떻게 반응하는지만 봐요.</span>
         <div class="pd-grid">
           ${b("extend", "기간 추가", !dead && !!p.expiresAt)}${b("add", "횟수 추가", !dead)}
           ${b("expire", "만료", !dead && st !== "expired")}${b("exhaust", "소진", !dead && p.remaining > 0)}
           ${st === "frozen" ? b("unfreeze", "정지 풀림", !dead) : b("freeze", "일시정지", !dead && st === "active")}
           ${b("correct", "정정(줄임)", !dead && (p.remaining > 0 || !!p.expiresAt))}
-          ${b("terminate", "해지", !dead, "pd-danger")}${b("created", "새 멤버십 생김", true)}
+          ${dead ? b("restore", "해지 취소", true) : b("terminate", "해지", true, "pd-danger")}${one ? b("created", "새 멤버십 생김", true) : ""}
         </div>
         ${last ? `<div class="pd-last" role="status"><b>방금: ${PASS_EV[last.r.type]}</b>
-          <span>상태 ${PASS_ST_TXT[last.r.before]} → ${PASS_ST_TXT[last.r.after] || "해지"} · ${asgTxt[last.r.asg] || ""}${last.r.review ? ` · 정리 필요 예약 ${last.r.review}건` : ""}${last.r.cleared ? ` · 정리 필요 ${last.r.cleared}건 풀림` : ""}${last.r.canceled ? ` · 예약 ${last.r.canceled}건 취소` : ""}${last.r.dropWait ? ` · 대기 ${last.r.dropWait}건 빠짐` : ""}</span></div>` : ""}
+          <span>상태 ${PASS_ST_TXT[last.r.before]} → ${PASS_ST_TXT[last.r.after] || "해지"}${one ? ` · ${asgTxt[last.r.asg] || ""}` : ""}${last.r.review ? ` · 정리 필요 예약 ${last.r.review}건` : ""}${last.r.cleared ? ` · 정리 필요 ${last.r.cleared}건 풀림` : ""}${last.r.canceled ? ` · 예약 ${last.r.canceled}건 취소` : ""}${last.r.dropWait ? ` · 대기 ${last.r.dropWait}건 빠짐` : ""}${last.r.restored ? ` · 예약 ${last.r.restored}건 되살림` : ""}</span></div>` : ""}
       </div>`;
   }
   const PASS_ST_TXT = { active: "이용 중", frozen: "일시정지", expired: "기간 만료", exhausted: "횟수 소진" };
@@ -7127,7 +6927,7 @@
     const cur = teacher(assigneeOf(p));
     const curTxt = cur ? `${esc(cur.name)} 선생님` : "담당 없음";
     const chip = (k, v, label) => `<button type="button" class="chip${o[k] === v ? " on" : ""}" aria-pressed="${o[k] === v}" onclick="App.pdOpt('${k}',${JSON.stringify(v).replace(/"/g, "&quot;")})">${label}</button>`;
-    const box = (rows) => `<div class="sec-title sm">이렇게 반응해요</div><div class="card flat pd-eff">${rows.map(([k, v]) => `<div class="pd-eff-r"><span class="muted">${k}</span><b>${v}</b></div>`).join("")}</div>`;
+    const box = (rows) => `<div class="sec-title sm">이렇게 반응해요</div><div class="card flat pd-eff">${rows.filter(([k]) => k !== "담당" || isLessonPass(p)).map(([k, v]) => `<div class="pd-eff-r"><span class="muted">${k}</span><b>${v}</b></div>`).join("")}</div>`;
     const st = passState(p);
     const reviveTxt = () => { const last = lastClosedAsg(p);
       if (passOpenSt(st)) return `${curTxt} 그대로`;
@@ -7151,7 +6951,7 @@
     } else if (type === "freeze") {
       const to = addDays(DB.TODAY, 14);
       body = `<p class="muted small">오늘부터 <b>${dlabel(to)}</b>까지 14일 일시정지해요.</p>`;
-      eff = [["담당", `${curTxt} 그대로`], ["예약", "정지 기간엔 새 예약 막힘"], ["정지 기간 예약", (() => { const n = freezeBkList(p, to).length; return n ? `${n}건 취소 · 회원·선생님에게 알림(실제 정지 창에서는 하나씩 고름)` : "없음"; })()], ["선생님 회원 목록", `정지 중 ~${dlabel(to)} 표시`]];
+      eff = [["담당", `${curTxt} 그대로`], ["예약", "정지 기간엔 새 예약 막힘"], ["정지 기간 예약", (() => { const n = freezeBkList(p, to).length; return n ? `${n}건 취소 · 회원·선생님에게 알림. 센터 할 일에서 골라 되살릴 수 있음` : "없음"; })()], ["선생님 회원 목록", `정지 중 ~${dlabel(to)} 표시`]];
     } else if (type === "unfreeze") {
       body = `<p class="muted small">정지를 오늘 풀어요. 정지한 날 수만큼 만료일이 뒤로 밀려요.</p>`;
       eff = [["담당", `${curTxt} 그대로`], ["예약", "다시 예약 가능"], ["선생님 회원 목록", "정지 중 표시 지움"]];
@@ -7172,10 +6972,14 @@
       const all = futureBookingsOfPass(p);
       body = `<p class="muted small">환불·삭제로 멤버십을 없애요. 남은 횟수는 돌려주지 않아요(멤버십 자체가 없어짐).</p>`;
       eff = [["담당", cur ? `${esc(cur.name)} 선생님 → 끝(해지)` : "없음"], ["앞으로 잡힌 예약", all.length ? `${all.length}건 취소 · 회원·선생님에게 알림` : "없음"], ["화면", "회원·선생님 화면에서 빠짐"]];
+    } else if (type === "restore") {
+      const e = p.ended || { n: 0, bks: [] };
+      body = `<p class="muted small">해지나 환불을 되돌려요. ${e.n}회가 돌아와요.</p>`;
+      eff = [["담당", "해지 전 담당이 재직 중이면 되살림"], ["취소됐던 예약", e.bks.length ? `${e.bks.length}건 중 자리가 비어 있는 것만 되살림` : "없음"], ["못 되살린 예약", "센터·회원에게 다시 잡아 달라고 알림"]];
     } else if (type === "created") {
       const prevT = cur || teacher((lastClosedAsg(p) || {}).teacherId);
       title = "새 1:1 멤버십 생김"; go = "새 멤버십 만들기";
-      body = `<p class="muted small">${esc(memberName(p.memberId))} 회원에게 ${esc(p.name)} 상품이 한 장 더 생긴 것으로 해요. 판매 화면은 그대로 두고, 생긴 뒤의 반응만 봐요.</p>`;
+      body = `<p class="muted small">${esc(memberName(p.memberId))} 회원에게 ${esc(p.name)} 상품이 한 장 더 생긴 것으로 해요. 생긴 뒤의 반응만 봐요.</p>`;
       eff = [["담당", prevT ? (tActiveById(prevT.id, passCenter(p)) ? `직전 담당 ${esc(prevT.name)} 선생님 이어받음 + 센터 알림(바꿀 수 있어요)` : `직전 담당 ${esc(prevT.name)} 선생님 퇴사 → 담당 없음 + 센터 할 일`) : "담당 없음 → 센터 할 일에 담당 정하기로 올라감"]];
     }
     return `<div class="mh-sheet pd-sheet"><h3>${title} <span class="badge b-gray">시연용</span></h3>
@@ -7230,6 +7034,20 @@
             <button type="button" class="btn sm danger-ghost" onclick="App.rvCancelAsk('${b.id}')">예약 취소</button>
             ${p ? `<a class="btn sm ghost" href="#/c/pass/${p.id}">멤버십 ›</a>` : ""}</div></div>`; }).join("")}</div>`
         : `<div class="card flat mt12"><p class="muted">정리할 예약이 없어요.</p></div>`}`, { back: true, backTo: "#/c/home" });
+  }
+
+  // v3.06: 정지 창에서 하나씩 고르던 «취소·유지»를 센터 할 일로 옮김
+  function vCFreezeBks() {
+    const list = cFreezeBks();
+    return shell("c", "일시정지로 취소한 예약", `
+      <div class="banner">${icb("info")}<span>멤버십이 멈춘 동안 잡혀 있던 예약이에요. <b>모두 취소됐고 횟수는 그대로</b>예요. 그래도 하기로 한 수업만 다시 살려 주세요.</span></div>
+      ${list.length ? `<div class="cards mt12">${list.map(({ p, f, b, s }) => `<div class="card rv-card"><div class="row fp-row">${av("m", b.memberId, "m")}<span class="grow"><b>${esc(memberName(b.memberId))}</b> <span class="muted small">${esc(p.name)}</span></span><span class="badge b-gray">취소됨</span></div>
+          <div class="mt4"><b>${dlabel(s.date)} ${t12(s.time)}</b> <span class="muted small">${esc(clsTitle(s.classId))} · ${slotTeacherName(s)} 선생님</span></div>
+          <div class="muted small mt4">${dlabel(f.planTo)}까지 일시정지</div>
+          <div class="btn-row mt8"><button type="button" class="btn sm ghost" onclick="App.fzSeen('${b.id}')">취소로 두기</button>
+            <button type="button" class="btn sm primary" onclick="App.fzKeepOne('${b.id}')">수업 그대로 하기</button></div></div>`).join("")}</div>
+        ${list.length > 1 ? `<button type="button" class="btn ghost mt12" onclick="App.fzSeen()">${list.length}건 모두 취소로 두기</button>` : ""}`
+        : `<div class="card flat mt12"><p class="muted">일시정지로 취소한 예약이 없어요.</p></div>`}`, { back: true, backTo: "#/c/home" });
   }
 
   // ── 선생님 퇴사 정리 ──
@@ -7402,12 +7220,11 @@
     <span class="off-acts">${first ? `<button type="button" class="btn sm primary" onclick="App.tFirstBook('${a.id}')">첫 수업 잡기</button>` : ""}<button type="button" class="btn sm ${first ? "ghost" : "primary"}" onclick="App.tAlertAck('${a.id}')">확인했어요</button></span></span></div>`; };
   function vCPass(id) {
     const p = pass(id);
-    if (!p) return vCPasses();
+    if (!p) { location.replace("#/c/home"); return vCHome(); }
     // v2.67 QA② C-P3 🔴: 목록만 센터로 걸러 두고 상세 라우트엔 소유권 검사가 없어, ct1 직원이 ct2 멤버십의
-    // 환불·일시정지 버튼을 그대로 눌렀다. 목록 필터와 같은 조건을 상세에도 건다.
-    if (passCenter(p) !== DB.center.id) { toast(`${centerNameOf(passCenter(p))}에서 판매한 멤버십이라 여기서는 다룰 수 없어요.`); return vCPasses(); }
+    // 상세를 그대로 열었다. 그래서 상세에도 센터를 건다.
+    if (passCenter(p) !== DB.center.id) { toast(`${centerNameOf(passCenter(p))}에서 산 멤버십이라 여기서는 볼 수 없어요.`); location.replace("#/c/home"); return vCHome(); }
     const fz = openFreeze(p);
-    const rfs = (DB.refunds || []).filter((r) => r.passId === p.id);
     const fut = futureBookingsOfPass(p);
     const lines = DB.slines.filter((l) => l.passId === p.id && isLesson(l) && l.status !== "removed");
     const pushedN = lines.filter((l) => l.pushed).length;
@@ -7428,28 +7245,17 @@
 
       ${asgPassCardHtml(p)}
       ${(() => { const n = cReviewBks().filter((b) => b.passId === p.id).length; return n ? `<a class="banner warn lv-link" href="#/c/review">${icb("cal")}<span><b>정리 필요 예약 ${n}건</b><br>만료·정정으로 쓸 수 있는 범위 밖이 된 예약이에요 ›</span></a>` : ""; })()}
+      ${(() => { const n = cFreezeBks().filter((x) => x.p.id === p.id).length; return n ? `<a class="banner warn lv-link" href="#/c/review/freeze">${icb("cal")}<span><b>일시정지로 취소한 예약 ${n}건</b><br>그대로 할 수업이 있으면 골라서 되살려요 ›</span></a>` : ""; })()}
+      ${passRedo(p).length ? `<div class="banner warn">${icb("cal")}<span><b>다시 잡아야 할 예약 ${passRedo(p).length}건</b><br>${passRedo(p).map((b) => { const s = slot(b.slotId); return `${dlabel(s.date)} ${t12(s.time)} ${esc(clsTitle(s.classId))}`; }).join("<br>")}</span></div>` : ""}
       ${passDemoHtml(p)}
       ${fz ? `<div class="banner warn">${icb("pause")}<span><b>일시정지 중</b> · ${dlabel(fz.from)}부터 (예정 종료 ${dlabel(fz.planTo)})<br>
         사유: ${esc(FREEZE_REASON[fz.reason] || fz.reason)}${fz.memo ? ` (${esc(fz.memo)})` : ""}<br>
         정지 중에는 예약할 수 없고, <b>해제할 때 정지한 일수만큼 유효기간이 뒤로 밀려요.</b></span></div>` : ""}
 
-      <div class="sec-title">처리</div>
-      <div class="card">
-        <div class="btn-row rf-row">
-          ${passState(p) === "expired" || p.remaining <= 0 ? "" : fz
-            ? `<button class="btn primary" onclick="App.freezeEndAsk('${p.id}')">일시정지 해제</button>`
-            : `<button class="btn ghost" onclick="App.freezeAsk('${p.id}')">일시정지</button>`}
-          ${p.remaining > 0 && !fz ? `<button class="btn danger-ghost" onclick="App.refundAsk('${p.id}')">환불 <span class="b-sub">(일부 횟수만도 가능)</span></button>` : ""}
-          <button class="btn ghost" onclick="App.payEditAsk('${p.id}')">결제정보 수정</button>
-        </div>
-        ${fz ? `<div class="hint">정지 중에는 환불 처리를 막아 뒀어요. 먼저 정지를 해제한 뒤 환불해 주세요(정지 일수만큼 유효기간이 먼저 정리돼야 계산이 맞아요).</div>` : ""}
-        ${p.remaining <= 0 ? `<div class="hint">남은 횟수가 0회라 환불·정지할 것이 없어요. 이미 쓴 수업은 수업이 실제로 있었으므로 환불 대상이 아니에요.</div>` : ""}
-      </div>
-
       ${fut.length ? `<div class="sec-title">예정된 예약 ${fut.length}건</div>
       <div class="card flat">${fut.map((b) => { const s = slot(b.slotId); return `<div class="slot"><span class="grow"><b>${esc(clsTitle(s.classId))}</b>
         <div class="muted small">${dlabel(s.date)} ${t12(s.time)} · ${slotTeacherName(s)} 선생님</div></span></div>`; }).join("")}</div>
-      <p class="muted small">예약만으로는 횟수가 안 깎이고, 수업을 받아야 깎여요. 그래서 환불할 때 이 예약들을 같이 정리해야 해요.</p>` : ""}
+      <p class="muted small">예약만으로는 횟수가 안 깎이고, 수업을 받아야 깎여요.</p>` : ""}
 
       ${/* v2.76 H6(E16): 데스크 응대엔 남은 횟수·끝나는 날만 — 실구매가·단가·결제수단·정산 영향은 «정산 정보 ›» 안으로 */ ""}
       <button type="button" class="card card-tap rc-more cp-settle" aria-expanded="${cpSettleOpen}" onclick="App.cpSettle()"><span class="grow"><b>정산 정보</b> <span class="muted small">실구매가·단가·결제수단·정산 내역</span></span><span class="chev" aria-hidden="true">${cpSettleOpen ? "⌃" : "›"}</span></button>
@@ -7470,8 +7276,8 @@
         <div class="divider"></div>
         <div class="row" style="justify-content:space-between"><span class="muted">이 멤버십에서 생긴 정산 내역</span><b>${lines.length}건</b></div>
         <div class="row mt8" style="justify-content:space-between"><span class="muted">그중 급여 계산(샐리)으로 보낸 것 (잠금)</span><b>${pushedN}건</b></div>
-        <div class="hint"><b>환불은 정산에 영향을 주지 않아요.</b> 이미 진행한 ${p.total - p.remaining}회는 수업이 실제로 있었고 선생님은 일했으니 그대로 정산돼요. 남은 횟수만 되사드리는 거예요.
-          <br>결제수단을 <b>부분취소</b>하면 정산 기준 단가가 바뀌어요. 그때만 전송 완료분에 조정 한 줄이 붙어요.</div>
+        <div class="hint">이미 진행한 ${p.total - p.remaining}회는 멤버십이 바뀌어도 그대로 정산돼요.
+          <br>결제 금액이나 수단이 바뀌면 정산 기준 단가도 바뀌고, 이미 보낸 수업에는 조정 한 줄이 붙어요.</div>
       </div>` : ""}
 
       ${(p.freezes || []).length ? `<div class="sec-title">일시정지 이력</div>
@@ -7479,22 +7285,13 @@
         <b>${dlabel(f.from)} ~ ${f.endedAt ? dlabel(f.endedAt) : `${dlabel(f.planTo)} (예정)`}</b>
         <div class="muted small">${esc(FREEZE_REASON[f.reason] || f.reason)}${f.memo ? ` · ${esc(f.memo)}` : ""} · ${f.endedAt ? `${f.extendedDays}일 정지 · 유효기간 ${f.extendedDays}일 연장` : "진행 중"}</div></span>
         <span class="badge ${f.endedAt ? "b-gray" : "b-warn"}">${f.endedAt ? "종료" : "진행 중"}</span></div>`).join("")}</div>
-      <p class="muted small">올해 사용한 정지 일수 <b>${freezeUsedDays(p)}일</b> / 연 최대 ${(DB.policy.freezeMaxDays ?? FREEZE_MAX_DEFAULT)}일 (남은 ${freezeRemainDays(p)}일)</p>` : ""}
-
-      ${rfs.length ? `<div class="sec-title">환불 이력</div>
-      <div class="card flat">${rfs.slice().reverse().map((r) => `<div class="slot"><span class="grow">
-        <b>${r.kind === "full" ? "전체 해지" : "일부 횟수만 환불"} ${r.refundCount}회 · ${won(r.refundAmount)}</b>
-        <div class="muted small">${t12text(r.at)} · ${esc(REFUND_REASON[r.reason] || r.reason)} · ${esc(r.memo)}</div>
-        <div class="muted small">이용분 공제 ${r.usedCount}회 × ${won(r.deductUnitPrice)} (${r.deductBasis === "list" ? "정가 단가" : "실구매 단가"}) · 위약금 ${r.penaltyRate}% ${won(r.penaltyAmount)}${r.adjustAmount ? ` · 가감 ${won(r.adjustAmount)}` : ""}</div>
-        <div class="muted small">돌려드릴 방법: ${r.payouts.map((x) => `${PAY_METHOD[x.method] || x.method} ${won(x.amount)}`).join(" · ")}</div>
-        ${(r.redoBks || []).length ? `<div class="small mt4"><b>다시 잡아야 할 예약 ${r.redoBks.length}건</b> <span class="muted">${r.redoBks.map((id) => { const s = slot(DB.bookings.find((b) => b.id === id).slotId); return `${dlabel(s.date)} ${t12(s.time)} ${esc(clsTitle(s.classId))}`; }).join(" · ")}</span></div>` : ""}</span>
-        ${r.voidedAt ? `<span class="badge b-gray">취소됨</span>` : `<button class="btn sm ghost" onclick="App.refundVoidAsk('${r.id}')">환불 취소</button>`}</div>`).join("")}</div>` : ""}
+      <p class="muted small">올해 사용한 정지 일수 <b>${freezeUsedDays(p)}일</b></p>` : ""}
 
       <div class="sec-title">횟수 기록</div>
       <div class="card flat">${led.length ? led.map((x) => `<div class="slot"><span class="grow"><b>${ledgerLabel(x)}</b>
         <div class="muted small">${t12text(x.at)}${x.detail ? ` · ${t12text(esc(typeof x.detail === "string" ? x.detail : JSON.stringify(x.detail)))}` : ""}</div></span>
         <span class="badge say ${x.delta > 0 ? "b-green" : "b-gray"}">${x.delta > 0 ? "+" : ""}${x.delta}회</span></div>`).join("") : `<p class="muted">횟수 기록이 없어요.</p>`}</div>
-      <p class="muted small">잔여 수업은 기록 합계와 항상 같아요. 환불도 이 기록 한 줄로만 들어가요.</p>
+      <p class="muted small">남은 횟수는 이 기록을 모두 더한 값과 같아요.</p>
 
       ${aus.length ? `<div class="sec-title">처리 기록 (감사 로그)</div>
       <div class="card flat">${aus.map((a) => `<div class="slot"><span class="grow"><b>${esc(a.summary)}</b>
@@ -7885,8 +7682,9 @@
     const pool = DB.members.filter((m) => !m.staff && (inCtr(m.id) || selM.includes(m.id)) && (!scoped || inTScope(DB.me.teacher, m.id) || selM.includes(m.id)));
     return `
       <div class="field" id="${prefix}-prod-wrap"${mode === "list" ? ' style="display:none"' : ""}><label>이 수업을 들을 수 있는 상품</label>
+        ${cProducts().length ? "" : `<p class="muted small np-none">아직 상품이 없어요. 상품은 기존 센터관리자에서 만들어요. 수업을 먼저 만들고, 상품이 생기면 센터 홈에서 이 수업에 연결해 주세요.</p>`}
         <div class="chips" id="${prefix}-prods">${cProducts().map((p) => `<button class="chip${selP.includes(p.id) ? " on" : ""}" data-v="${p.id}" onclick="App.chip(this)">${esc(p.name)}</button>`).join("")}</div>
-        <div class="hint">고른 상품의 멤버십을 가진 회원만 예약할 수 있어요.${role === "c" ? ` <a href="#/c/products" style="font-weight:var(--fw-bold,700)">상품 관리 ›</a>` : ""}</div></div>
+        ${cProducts().length ? `<div class="hint">고른 상품의 멤버십을 가진 회원만 예약할 수 있어요.</div>` : ""}</div>
       <div class="field" id="${prefix}-mem-wrap"${mode === "pass" ? ' style="display:none"' : ""}><label>내가 고른 회원${scoped ? ' <span class="badge b-rose">내 지정범위 적용</span>' : ""}</label>
         ${(() => { // v2.76 M11·D15·E15: 기본은 «이 센터 멤버십이 있는 회원»만 + «다른 사람 찾기». 수정 화면은 «지정 N명 · 바꾸기 ›» 한 줄로 접어 둔다.
           const id = prefix + "-mems";
@@ -8862,37 +8660,6 @@
       </div>`;
       },
     },
-    // ══ v2.65 환불 · 일시정지 (설계서② 2장) ══
-    refund: {
-      title: "환불 · 일시정지",
-      sum: () => `이용분 공제 ${(DB.policy.refundDeductBasis || "sale") === "sale" ? "실구매 단가" : "정가 단가"} · 위약금 ${DB.policy.refundPenaltyRate || 0}% · 정지 연 최대 ${(DB.policy.freezeMaxDays ?? FREEZE_MAX_DEFAULT)}일`,
-      body: () => {
-        const P = DB.policy;
-        return `<div class="card flat">
-        <div class="toggle-row"><span><div class="tl">이용분 공제 기준</div><div class="td">이미 쓴 수업을 얼마로 쳐서 뺄지예요. 계산 화면에는 두 기준을 <b>둘 다</b> 보여주고 그때 고를 수 있어요.</div></span>
-          ${polSelect("App.setRefundBasis(this.value)", [["sale", "실구매 단가 (기본·권장)"], ["list", "정가 단가"]], P.refundDeductBasis || "sale")}</div>
-        <div class="toggle-row"><span><div class="tl">위약금 (%)</div><div class="td">실구매가 기준 · 0~10%</div></span>
-          <input type="number" min="0" max="10" step="0.1" value="${P.refundPenaltyRate || 0}" onchange="App.setRefundRate(this.value)" style="width:90px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:var(--fw-bold,700)"></div>
-        <div class="pol-basis muted small">
-          <div><b>실구매 단가</b> — 회원에게 유리하고 분쟁이 거의 없어요.</div>
-          <div class="mt4"><b>정가 단가</b> — 센터에 유리해요. 할인 등록자가 조기 해지하면 할인을 회수하는 효과가 있어요.</div>
-          <div class="mt4"><b>환불은 선생님 정산에 영향을 주지 않아요</b> — 이미 진행한 수업은 수업이 실제로 있었으니 그대로 정산돼요.</div>
-        </div>
-      </div>
-      <div class="sec-title">일시정지</div>
-      <div class="card flat">
-        <div class="toggle-row"><span><div class="tl">연 최대 정지 일수</div><div class="td">한 해에 이 멤버십으로 정지할 수 있는 총 일수예요</div></span>
-          <input type="number" min="0" value="${(P.freezeMaxDays ?? FREEZE_MAX_DEFAULT)}" onchange="App.setFreezeMax(this.value)" style="width:90px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:var(--fw-bold,700)"></div>
-        <div class="toggle-row"><span><div class="tl">최소 정지 단위 (일)</div><div class="td">이보다 짧게는 정지할 수 없어요</div></span>
-          <input type="number" min="1" value="${P.freezeMinDays ?? FREEZE_MIN_DEFAULT}" onchange="App.setFreezeMin(this.value)" style="width:90px;border:1px solid var(--border-strong);border-radius:10px;padding:8px 10px;text-align:right;font-weight:var(--fw-bold,700)"></div>
-        <div class="pol-basis muted small">
-          <div>정지 중에는 <b>예약할 수 없어요.</b> 해제하면 <b>실제 정지한 일수만큼 유효기간이 뒤로 밀려요</b> — 수업은 그대로 남아요.</div>
-          <div class="mt4">연장 기준은 «예정 종료일»이 아니라 <b>실제 해제일</b>이에요. 일찍 해제하면 그만큼만 연장돼요.</div>
-          <div class="mt4"><b>선생님 정산에는 영향이 0이에요</b> — 수업이 움직이지 않으니 정산 내역이 생기지도, 없어지지도 않아요.</div>
-        </div>
-      </div>`;
-      },
-    },
     // v2.42 B안(형 확정 08-21): «수업 관리» 최상단을 먹던 반복 설정 블록을 여기로 이관. 기능·상태·데이터 무변경 — 위치만 이동.
     recur: {
       title: "반복 수업 설정",
@@ -8901,7 +8668,7 @@
       foot: "",  // 정책 전용 안내문은 반복 설정엔 맞지 않고, 끄기 설명은 카드 안 hint와 중복된다
     },
   };
-  const POL_ORDER = ["booking", "cancel", "confirm", "authority", "scope", "settlement", "refund"];
+  const POL_ORDER = ["booking", "cancel", "confirm", "authority", "scope", "settlement"];
   // v2.43 ①(형 확정 08-23): «수업상품 관리»를 «수업 관리» 상단 ghost에서 여기 「운영」 그룹으로 이관 —
   // v2.42 반복 이관과 같은 패턴. 비정책 항목이 들어오며 제목도 «정책 설정»→«설정», 정책 안내문은 정책 그룹에만.
   function vCPolicy() {
@@ -8912,10 +8679,6 @@
       <div class="sec-title" style="margin-top:4px">운영</div>
       <div class="card flat">
         ${row("#/c/teachers", "선생님 관리", `재직 선생님 ${tAffils("active").length.toLocaleString("ko-KR")}명${tAffils("invited").length ? ` · 답 기다림 ${tAffils("invited").length}건` : ""}`)}
-        ${row("#/c/products", "상품 (만들기·판매)", `멤버십 상품 ${cProducts().length}개${unlinkedProducts().length ? ` (수업 연결 안 됨 ${unlinkedProducts().length}개)` : ""} · 새 상품 만들기 / 회원에게 판매·등록`)}
-        ${(() => { // v2.71 E3: 멤버십 관리 화면과 같은 기준(우리 센터 멤버십 AND 우리 센터 회원) — 요약 줄만 옛 기준이라 2,596≠2,595 로 어긋났다
-          const ps = DB.passes.filter((p) => passCenter(p) === DB.center.id && centerMemberSet(DB.center.id).has(p.memberId)); const fz = ps.filter(isFrozen).length;
-          return row("#/c/passes", "판매된 멤버십 (환불·정지)", `판매된 멤버십 ${ps.length.toLocaleString("ko-KR")}건${fz ? ` · 일시정지 ${fz}건` : ""}`); })()}
         ${row("#/c/policy/recur", POL_SECTIONS.recur.title, POL_SECTIONS.recur.sum())}
         ${/* v2.77 (센터 I13): 알바·매니저 계정을 만들려는 사람이 «선생님 관리» 맨 아래까지 가야 찾던 입구 — 운영 칸에 한 줄 */ ""}
         <a class="slot tapable pol-row" href="${STAFF_MGMT_URL}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">
@@ -9910,60 +9673,6 @@
       if (mw) mw.style.display = v === "pass" ? "none" : "";
     },
     chip(btn) { btn.classList.toggle("on"); },
-    // [SERVER] 회원 자가 구매 = PG 결제. 프론트 즉시 생성은 시늉 — 결제 성공 웹훅에서 서버가 멤버십을 만든다. settle_base 는 그 웹훅 tx 에서 NOT NULL 로 박는다(sellPass 와 동일).
-    buy(pid) {
-      if (buyLock) return; buyLock = true; setTimeout(() => { buyLock = false; }, 1200); // v2.58 QA: 더블탭 이중 결제 차단
-      const p = DB.products.find((x) => x.id === pid);
-      if (!p) return;
-      const id = nid("ps");
-      const exp = p.validityDays ? addDays(DB.TODAY, p.validityDays) : null;
-      // 회원 자가 구매 = 판매가 결제(이벤트 할인가 있으면 할인가) — 동일한 구매 시점 스냅샷 로직
-      const sale = p.salePrice != null && p.salePrice < p.price;
-      const pay = sale ? p.salePrice : p.price;
-      // v2.66 QA: centerId 를 안 박으면 다른 센터 상품을 사도 운영 센터(ct1) 멤버십으로 저장됐다 — 상품의 센터를 그대로 승계한다.
-      const np = { id, memberId: DB.me.member, centerId: passCenter(p), productId: p.id, name: p.name, kind: p.kind, total: p.sessions, unitPrice: Math.floor(pay / p.sessions), purchasePrice: pay, listPrice: p.price, expiresAt: exp, remaining: 0 };
-      // ⭐ v2.69 형 판단-1: 센터 판매(sellPass)와 «같은 계산식·같은 필드»로 구매 시점 1회 박는다.
-      // 안 박으면 passSettleBase 가 라이브 폴백을 타서, 센터가 나중에 vatMode 를 바꿀 때 «이미 판 권»의 정산 단가가 소급 변경된다.
-      // PG 결제라 payments 는 없다 — calcSettleBase 의 결제수단 없는 경로(purchasePrice 기준)가 그대로 정답이다.
-      np.settleBase = calcSettleBase(np).base;
-      // v2.72 ⑤⑥: 결제방식·이용 인원은 상품에서 승계(스냅샷). 구독은 1회차, 공유는 동반자 빈 목록으로 시작(동반자 목록은 실서비스 공유 멤버십 구성원 — 개발자 질문 Q11).
-      if (isSubBilling(p)) { np.billing = p.billing; np.cycleNo = 1; }
-      if (p.shared) { np.shared = true; np.companions = []; }
-      DB.passes.push(np);
-      applyLedger(np, p.sessions, "purchase", `${esc(p.name)} · ${won(pay)}${sale ? ` (정가 ${won(p.price)} · 이벤트 할인)` : ""}${isSubBilling(p) ? " · 1번째 결제" : ""}`);
-      passEvent(np, { type: "created" }); // v2.84 상태 변화 반응(직전 담당 이어받기·담당 없음) — 판매 화면은 그대로
-      // v2.76: 홈 멤버십 카드가 없어졌다 — 산 멤버십을 고른 상태로 예약 화면을 연다(실제 앱 «예약하기»와 같은 입구)
-      toast("구매 완료! 이 멤버십으로 바로 예약할 수 있어요 💪");
-      location.hash = mEntryHash(np);
-    },
-    // v2.9: 센터 수업권 판매·등록 — 실구매가 입력, unitPrice=floor(실구매가÷총횟수) 스냅샷 (05 문서)
-    sellProd(pid) {
-      const p = DB.products.find((x) => x.id === pid);
-      const priceEl = document.getElementById("sell-price");
-      const unitEl = document.getElementById("sell-unit");
-      if (!p) { if (priceEl) priceEl.value = ""; if (unitEl) unitEl.innerHTML = "상품을 고르면 회당 금액이 보여요."; return; }
-      if (priceEl) priceEl.value = p.price;
-      const pa1 = document.getElementById("sell-pa1"); if (pa1) pa1.value = p.price;
-      if (unitEl) unitEl.innerHTML = sellUnitText(p, p.price);
-      App.sellPreview();
-    },
-    sellPreview() {
-      const p = DB.products.find((x) => x.id === document.getElementById("sell-prod").value);
-      if (!p) return;
-      const price = Math.max(0, parseInt(document.getElementById("sell-price").value, 10) || 0);
-      const unitEl = document.getElementById("sell-unit");
-      if (unitEl) unitEl.innerHTML = sellUnitText(p, price);
-      // v2.65: 부가세 «제외» 센터에서만 «정산 기준 회당 단가» 미리보기를 띄운다(설계서① 2장 판매 화면).
-      const payEl = document.getElementById("sell-pay");
-      if (payEl) {
-        const pays = sellPayments(price);
-        const sum = paySum(pays);
-        const base = calcSettleBase({ total: p.sessions, unitPrice: Math.floor(price / p.sessions), purchasePrice: price }, pays).base;
-        payEl.innerHTML = sum !== price
-          ? `<b style="color:var(--danger)">결제수단 합계가 ${won(sum)}${joP(won(sum), "이라")} 실구매가와 ${won(Math.abs(price - sum))} 차이가 나요.</b>`
-          : `정산 기준 회당 <b>${won(base)}</b> (부가세 제외 기준). 선생님 정산액은 여기에 배분율을 곱해 계산돼요.`;
-      }
-    },
     // ══════════ v2.65 대강 지정 (설계서① 3장 ③) ══════════
     subAsk(sid) {
       const s = slot(sid);
@@ -10306,6 +10015,16 @@
       closeModal(); render();
       toast(`${r.member} 회원 수업을 끝냈어요. ${mode === "add" ? "1회 추가하고 뺐어요" : "횟수는 그대로예요"}${r.noshow ? "" : " · 선생님 정산에 들어갔어요"}.`);
     },
+    fzSeen(id) { const l = cFreezeBks().filter((x) => !id || x.b.id === id); l.forEach(({ f, b }) => { f.seen = (f.seen || []).concat(b.id); }); render(); toast(l.length > 1 ? `${l.length}건을 취소로 두었어요.` : "취소로 두었어요."); },
+    fzKeepOne(id) {
+      const x = cFreezeBks().find((y) => y.b.id === id); if (!x) { render(); return; }
+      const { p, f, b, s } = x;
+      if (!bkRevive(p, b)) { toast("그 사이 자리가 찼거나 시간이 겹쳐 되살릴 수 없어요."); return; }
+      f.canceled = f.canceled.filter((y) => y !== id); f.kept = (f.kept || []).concat(id);
+      alertPush(b.memberId, "freeze", "취소됐던 수업을 그대로 하기로 했어요", `${sLine(s)}<br>멤버십은 멈춰 있지만 이 수업은 예정대로 진행해요.`, { passId: p.id, slotId: s.id });
+      tTellSeat(b, s, "정지 중에도 진행");
+      render(); toast("예약을 되살렸어요. 회원과 선생님에게 알림이 갔어요.");
+    },
     rvKeep(id) { const b = DB.bookings.find((x) => x.id === id); if (!b || !b.review) return; b.review.done = "kept"; b.review.doneAt = stampOf(); render(); toast("그대로 두었어요. 예약은 예정대로 진행돼요."); },
     rvCancelAsk(id) {
       const b = DB.bookings.find((x) => x.id === id); if (!b) return; const s = slot(b.slotId);
@@ -10530,334 +10249,6 @@
         : "동의하지 않았어요. 이 수업의 앞으로 예약은 취소됐어요. 멤버십은 그대로 남아요.");
     },
 
-    // ══════════ v2.65 일시정지 (설계서② 2-8) ══════════
-    // 🔴정지는 회차를 움직이지 않으므로 정산 라인을 만들지 않는다 — freezeAssertNoSettle이 코드로 보증한다.
-    freezeAsk(pid) {
-      const p = pass(pid);
-      if (!p) return;
-      const min = DB.policy.freezeMinDays ?? FREEZE_MIN_DEFAULT;
-      const left = freezeRemainDays(p);
-      const to = addDays(DB.TODAY, Math.min(min, left) || min);
-      fzUI = { pid, to, keep: {} };
-      modal(`<h3>멤버십을 일시정지할까요?</h3>
-        ${faceWho("m", p.memberId, `<b>${esc(p.name)}</b> · ${esc(memberName(p.memberId))}`)}
-        <p>잔여 <b>${p.remaining}회</b> · 유효기간 <b>${p.expiresAt ? dlabel(p.expiresAt) : "기간 제한 없음"}</b></p>
-        <div class="field"><label>정지 시작</label><div class="dp-static">${ici("cal")}<b>${dlabel(DB.TODAY)}</b><span class="muted small">오늘</span></div>
-          <div class="hint">정지는 «오늘부터» 시작해요. 과거로 소급하면 그 사이 예약·수강 확인과 어긋나요.</div></div>
-        <div class="field"><label>정지 종료 (예정)</label>${dpHtml("fz-to", { value: to, min: addDays(DB.TODAY, min), max: addDays(DB.TODAY, left), inputId: "fz-to", onChange: "fzTo('{v}')", label: "정지 종료" })}
-          <div class="hint">최소 ${min}일 단위 · 올해 남은 정지 가능 일수 <b>${left}일</b> (연 최대 ${(DB.policy.freezeMaxDays ?? FREEZE_MAX_DEFAULT)}일 · 센터 설정)</div></div>
-        <div class="field"><label for="fz-reason">사유</label><select id="fz-reason">${Object.entries(FREEZE_REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
-        <div id="fz-bks">${fzBksHtml()}</div>
-        <div class="field"><label for="fz-memo">메모</label><input type="text" id="fz-memo" placeholder="예: 무릎 재활 기간"></div>
-        <div class="banner">${icb("info")}<span>정지 중에는 예약할 수 없어요. <b>해제할 때 실제 정지한 일수만큼 유효기간이 뒤로 밀려요</b> — 남은 횟수는 그대로예요.<br>
-          <b>선생님 정산에는 아무 영향이 없어요</b> (수업이 움직이지 않으니 정산 내역이 생기지도, 없어지지도 않아요).</span></div>
-        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
-        <button class="btn primary" onclick="App.freezeDo('${pid}')">일시정지</button></div>`);
-    },
-    fzTo(v) { if (!fzUI) return; fzUI.to = v; const el = document.getElementById("fz-bks"); if (el) el.innerHTML = fzBksHtml(); },
-    fzKeep(id, on, el) { if (!fzUI) return; fzUI.keep[id] = !!on; el.parentNode.querySelectorAll("button").forEach((b) => { b.classList.toggle("on", b === el); b.setAttribute("aria-checked", String(b === el)); }); },
-    freezeDo(pid) {
-      const p = pass(pid);
-      const to = gv("fz-to");
-      const res = freezeStart(p, to, gv("fz-reason"), gv("fz-memo"));
-      if (!res.ok) { toast(res.msg); return; }
-      const fb = freezeBks(p, to, fzUI && fzUI.pid === pid ? Object.keys(fzUI.keep).filter((k) => fzUI.keep[k]) : []);
-      fzUI = null;
-      alertPush(p.memberId, "freeze", "멤버십이 일시정지됐어요",
-        `<b>${esc(p.name)}</b> 멤버십이 ${dlabel(DB.TODAY)}부터 일시정지됐어요. 정지 중에는 예약할 수 없고, 해제하면 정지한 일수만큼 유효기간이 뒤로 밀려요.${fb.txt}`, { passId: p.id });
-      closeModal(); render();
-      toast(`${p.name} 일시정지 시작 — ${res.days}일 예정.${fb.out.length || fb.keeps.length ? ` 예약 ${fb.out.length}건 취소 · ${fb.keeps.length}건 유지.` : ""} 해제할 때 실제 정지 일수만큼 유효기간을 연장해요.`);
-    },
-    freezeEndAsk(pid) {
-      const p = pass(pid);
-      const f = openFreeze(p);
-      if (!p || !f) { toast("정지 중인 멤버십이 아니에요."); return; }
-      const used = Math.max(0, daysBetween(f.from, DB.TODAY));
-      modal(`<h3>일시정지를 해제할까요?</h3>
-        ${faceWho("m", p.memberId, `<b>${esc(p.name)}</b> · ${esc(memberName(p.memberId))}`)}
-        <p>${f.from} 부터 <b>${used}일</b> 정지했어요 ${f.planTo !== DB.TODAY ? `<span class="muted small">(예정 종료 ${f.planTo})</span>` : ""}</p>
-        <div class="card flat">
-          <div class="row" style="justify-content:space-between"><span class="muted">남은 횟수</span><b>${p.remaining}회 <span class="muted small">(그대로)</span></b></div>
-          <div class="row mt8" style="justify-content:space-between"><span class="muted">유효기간</span><b>${p.expiresAt ? `${dlabel(p.expiresAt)} → ${dlabel(addDays(p.expiresAt, used))}` : "기간 제한 없음 (변동 없음)"}</b></div>
-          <div class="row mt8" style="justify-content:space-between"><span class="muted">선생님 정산</span><b>영향 없음</b></div>
-        </div>
-        <div class="hint">연장 기준은 «예정 종료일»이 아니라 <b>실제 해제일</b>이에요 — 일찍 해제하면 그만큼만 연장돼요.</div>
-        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
-        <button class="btn primary" onclick="App.freezeEndDo('${pid}')">정지 해제</button></div>`);
-    },
-    freezeEndDo(pid) {
-      const p = pass(pid);
-      const res = freezeEnd(p);
-      if (!res.ok) { toast(res.msg); return; }
-      alertPush(p.memberId, "freeze_end", "멤버십 정지가 해제됐어요",
-        `<b>${esc(p.name)}</b> 정지가 해제됐어요 — 남은 <b>${p.remaining}회</b>는 그대로고, ${res.oldExpiresAt ? `유효기간이 <b>${res.newExpiresAt}</b>까지 ${res.days}일 늘어났어요.` : "기간 제한이 없는 멤버십이라 유효기간은 그대로예요."}`, { passId: p.id });
-      closeModal(); render();
-      toast(`정지 해제 — ${res.days}일 정지. 잔여 ${p.remaining}회 유지${res.oldExpiresAt ? ` · 유효기간 ${res.oldExpiresAt} → ${res.newExpiresAt}` : ""}.`);
-    },
-
-    // ══════════ v2.65 환불 3단계 (설계서② 2-6) ══════════
-    // 1단계 «지금 상태 확인» → 2단계 «계산» → 3단계 «확인». 되돌리기 어려운 작업이라 저장 전 숫자로 보여준다.
-    // v2.71 H12: 3단계(안내 → 계산 → 확인+사유 2번) → 2단계. 예약 정리 체크는 계산 위에, 공제 기준은 두 값이 갈릴 때만, 상세 사유는 «기타»일 때만 필수.
-    //   계산 규칙(refundCalc·refundDo)은 건드리지 않았다.
-    refundAsk(pid) {
-      const p = pass(pid);
-      if (!p) return;
-      rfUI = { pid, cancelBookings: true, count: p.remaining,
-        basis: DB.policy.refundDeductBasis || "sale", rate: DB.policy.refundPenaltyRate || 0, adjust: 0 };
-      App.refundRender();
-    },
-    refundRender() {
-      const p = pass(rfUI.pid);
-      const pid = p.id;
-      const fut = futureBookingsOfPass(p);
-      const used = p.total - p.remaining;
-      const calc = refundCalc(p, { deductBasis: rfUI.basis, penaltyRate: rfUI.rate, adjustAmount: rfUI.adjust });
-      const payouts = refundPayouts(p, calc.refundAmount);
-      const saleC = refundCalc(p, { deductBasis: "sale", penaltyRate: rfUI.rate, adjustAmount: rfUI.adjust });
-      const listC = refundCalc(p, { deductBasis: "list", penaltyRate: rfUI.rate, adjustAmount: rfUI.adjust });
-      const basisDiff = saleC.refundAmount !== listC.refundAmount; // 두 기준 값이 같으면 고를 게 없다 — 선택지를 숨긴다
-      modal(`<h3>환불 (전체 또는 일부 횟수) — ${esc(p.name)}</h3>
-        ${faceWho("m", p.memberId)}<p class="muted small">${dlabel(passBuyDate(p))} 구매 · 실구매가 <b>${won(p.purchasePrice != null ? p.purchasePrice : p.unitPrice * p.total)}</b>${p.listPrice != null && p.listPrice > (p.purchasePrice || 0) ? ` (정가 ${won(p.listPrice)} · 할인 구매)` : ""} · ${p.total}회 중 <b>${used}회 사용 · ${p.remaining}회 남음</b></p>
-        ${fut.length ? `<div class="banner warn" style="margin-bottom:6px">${icb("alert")}<span><b>앞으로 예정된 예약이 ${fut.length}건 있어요</b><br>${fut.map((b) => { const s = slot(b.slotId); return `${dlabel(s.date)} ${t12(s.time)} ${esc(clsTitle(s.classId))}`; }).join("<br>")}</span></div>
-          <label class="check"><input type="checkbox" id="rf-cancel"${rfUI.cancelBookings ? " checked" : ""} onchange="App.refundSet('cancelBookings', this.checked)"> 환불과 함께 이 예약도 취소할게요 <b>(권장)</b></label>
-          <div class="hint">예약만으로는 횟수가 안 깎이고, 수업을 받아야 깎여요. 예약을 남겨 두면 회원이 수업에 왔을 때 깎을 횟수가 없어 처리가 막혀요.</div>` : ""}
-        <div class="field"><label for="rf-cnt">환불할 횟수</label><input type="number" id="rf-cnt" min="1" max="${p.remaining}" value="${rfUI.count}" oninput="App.refundSet('count', this.value)">
-          <div class="hint">최대 ${p.remaining}회. ${p.remaining}회면 전체 해지, 그 미만이면 일부 횟수만 환불이에요.</div></div>
-        ${basisDiff ? `<div class="field"><label>이용분 공제 기준</label>
-          <label class="check"><input type="radio" name="rf-basis" value="sale" ${rfUI.basis === "sale" ? "checked" : ""} onchange="App.refundSet('basis','sale')">
-            실구매 단가 ${won(p.unitPrice)} × ${calc.usedCount}회 = <b>${won(saleC.usedDeductAmount)}</b> <span class="muted small">(권장 · 분쟁이 적어요)</span></label>
-          <label class="check mt4"><input type="radio" name="rf-basis" value="list" ${rfUI.basis === "list" ? "checked" : ""} onchange="App.refundSet('basis','list')">
-            정가 단가 ${won(passListUnit(p))} × ${calc.usedCount}회 = <b>${won(listC.usedDeductAmount)}</b></label>
-          <div class="hint">기준에 따라 환불액이 <b>${won(Math.abs(saleC.refundAmount - listC.refundAmount))}</b> 갈려요 — 어느 기준을 썼는지 환불 기록에 그대로 남아요.</div></div>` : ""}
-        <div class="field"><label for="rf-rate">위약금 (%)</label><input type="number" id="rf-rate" min="0" max="10" step="0.1" value="${rfUI.rate}" oninput="App.refundSet('rate', this.value)">
-          <div class="hint">= ${won(calc.penaltyAmount)} (실구매가 기준) · 센터 설정 기본값 ${DB.policy.refundPenaltyRate || 0}% · 상한 10%</div></div>
-        <div class="field"><label for="rf-adj">가감 (원)</label><input type="number" id="rf-adj" value="${rfUI.adjust}" oninput="App.refundSet('adjust', this.value)"></div>
-        <div class="card flat">
-          <div class="row" style="justify-content:space-between"><span class="muted">실구매가</span><b>${won(calc.purchase)}</b></div>
-          <div class="row mt8" style="justify-content:space-between"><span class="muted">이용분 공제 (${calc.usedCount}회)</span><b class="adj-minus">−${won(calc.usedDeductAmount)}</b></div>
-          <div class="row mt8" style="justify-content:space-between"><span class="muted">위약금 (${calc.rate}%)</span><b class="adj-minus">−${won(calc.penaltyAmount)}</b></div>
-          ${calc.adjustAmount ? `<div class="row mt8" style="justify-content:space-between"><span class="muted">가감</span><b>${adjSign(calc.adjustAmount)}</b></div>` : ""}
-          <div class="divider"></div>
-          <div class="row" style="justify-content:space-between"><b>환불액</b><b class="big">${won(calc.refundAmount)}</b></div>
-          ${/* v2.67 QA② B-3: 상한 없는 가감·0원 클램프가 «조용히» 지나가던 자리 — 넘치거나 잘린 금액을 말한다. */ ""}
-          ${calc.overPurchase ? `<div class="banner warn mt8">${icb("alert")}<span>환불액이 <b>실구매가보다 ${won(calc.overPurchase)} 많아요.</b> 가감 금액이 맞는지 다시 확인해 주세요.</span></div>` : ""}
-          ${calc.clampedBelowZero ? `<div class="banner warn mt8">${icb("info")}<span>공제·위약금이 환불액을 <b>${won(calc.clampedBelowZero)} 초과</b>해서 <b>0원</b>으로 처리돼요. 회원에게서 더 받지는 않아요.</span></div>` : ""}
-        </div>
-        <div class="sec-title sm">돌려드릴 방법</div>
-        <div class="card flat">${payouts.length ? payouts.map((x) => `<div class="row" style="justify-content:space-between"><span class="muted">${PAY_METHOD[x.method] || x.method}</span><b>${won(x.amount)}</b></div>`).join("") : `<p class="muted">환불액이 0원이에요.</p>`}
-          ${(p.payments || []).length > 1 ? `<div class="hint">분할결제한 비율대로 자동 배분했어요.</div>` : ""}</div>
-        <div class="banner">${icb("info")}<span><b>환불은 선생님 정산에 영향을 주지 않아요.</b> 이미 진행한 ${used}회는 수업이 실제로 있었으니 그대로 정산돼요 — 남은 횟수만 되사드리는 거예요.</span></div>
-        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">닫기</button>
-        <button class="btn ghost" onclick="App.freezeAsk('${pid}')">환불 대신 일시정지</button>
-        <button class="btn primary" onclick="App.refundStep3()">다음 · 확인</button></div>
-        <p class="muted small">«당분간 못 온다»는 요청이면 환불보다 일시정지가 회원에게 유리해요 — 정지한 일수만큼 유효기간이 늘어나고 횟수도 그대로 남아요.</p>`);
-    },
-    refundSet(k, v) {
-      const p = pass(rfUI.pid);
-      if (k === "count") rfUI.count = Math.max(1, Math.min(p.remaining, parseInt(v, 10) || 1));
-      // v2.67 QA② B-6: parseInt 라 9.9% 가 9% 로 조용히 절사됐다. 소수 1자리까지 반올림해 받는다(상한 10% 유지).
-      else if (k === "rate") rfUI.rate = Math.max(0, Math.min(10, Math.round((parseFloat(v) || 0) * 10) / 10));
-      else if (k === "adjust") rfUI.adjust = Math.round(parseFloat(v) || 0);
-      else if (k === "cancelBookings") rfUI.cancelBookings = !!v;
-      else rfUI[k] = v;
-      if (k === "cancelBookings") return; // 체크 하나로 전체를 다시 그리면 입력 포커스가 날아간다
-      App.refundRender();
-    },
-    refundStep3() {
-      const p = pass(rfUI.pid);
-      const calc = refundCalc(p, { deductBasis: rfUI.basis, penaltyRate: rfUI.rate, adjustAmount: rfUI.adjust });
-      const fut = rfUI.cancelBookings ? futureBookingsOfPass(p) : [];
-      modal(`<h3>이 환불을 처리할까요?</h3>
-        <p>환불액 <b>${won(calc.refundAmount)}</b> · <b>${rfUI.count}회</b> 환불 (잔여 ${p.remaining} → ${p.remaining - rfUI.count})<br>
-          ${fut.length ? `예약 <b>${fut.length}건</b> 함께 취소 · ` : ""}회원에게 알림 발송<br>
-          ${(() => { const up = DB.policy.waitlistPromote === "auto" ? fut.filter((b) => b.status === "booked").map((b) => ({ s: slot(b.slotId), w: waitBk(b.slotId)[0] })).filter((x) => x.w) : [];
-            return up.map((x) => `${dlabel(x.s.date)} ${t12(x.s.time)} 빈자리에 대기 1번 <b>${esc(memberName(x.w.memberId))}</b> 회원이 예약돼요<br>`).join(""); })()}
-          <b>선생님 정산에는 영향이 없어요</b> — 이미 진행한 ${calc.usedCount}회는 그대로 정산돼요.</p>
-        <div class="banner">${icb("info")}<span>실제 카드 취소·계좌 이체는 여기서 일어나지 않아요. 처리 내역만 기록되고, 실제 환급은 결제 시스템에서 진행해 주세요.</span></div>
-        <div class="field"><label for="rf-reason">사유</label><select id="rf-reason" onchange="document.getElementById('rf-memo-lab').textContent = this.value === 'other' ? '상세 사유 (기타는 필수)' : '상세 사유 (선택)'">${Object.entries(REFUND_REASON).map(([k, v]) => `<option value="${k}">${v}</option>`).join("")}</select></div>
-        <div class="field"><label for="rf-memo" id="rf-memo-lab">상세 사유 (선택)</label><input type="text" id="rf-memo" placeholder="예: 회원 이사로 인한 중도 해지"></div>
-        <div class="btn-row"><button class="btn ghost" onclick="App.refundRender()">‹ 뒤로</button>
-        <button class="btn primary" onclick="App.refundDo()">환불 처리</button></div>`);
-    },
-    refundDo() {
-      const p = pass(rfUI.pid);
-      const calc = refundCalc(p, { deductBasis: rfUI.basis, penaltyRate: rfUI.rate, adjustAmount: rfUI.adjust });
-      // v2.71 H12: 상세 사유는 «기타»일 때만 필수 — 다른 사유는 사유 이름이 기록에 남는다(refundDo 의 빈 메모 검사는 그대로 둔다)
-      const reason = gv("rf-reason");
-      const memo0 = clean(gv("rf-memo")).trim();
-      if (reason === "other" && !memo0) { toast("«기타» 사유는 상세 내용을 적어 주세요."); return; }
-      const res = refundDo(p, calc, { refundCount: rfUI.count, cancelBookings: rfUI.cancelBookings,
-        reason, memo: memo0 || REFUND_REASON[reason] || reason });
-      if (!res.ok) { toast(res.msg); return; }
-      closeModal(); render();
-      toast(`환불 처리 완료 — ${res.refund.refundCount}회 환불 · ${won(res.refund.refundAmount)}. 선생님 정산은 그대로예요.`);
-    },
-    refundVoidAsk(rid) {
-      const r = (DB.refunds || []).find((x) => x.id === rid);
-      if (!r) return;
-      modal(`<h3>이 환불을 취소(정정)할까요?</h3>
-        <p>${r.at} · ${r.refundCount}회 환불 · ${won(r.refundAmount)}</p>
-        ${(r.canceledBookingIds || []).length ? `<p>환불하면서 취소된 예약 ${r.canceledBookingIds.length}건은 <b>자리가 비어 있는 것만 되살려요.</b> 못 되살린 것은 «다시 잡아야 할 예약»으로 알려 드려요.</p>` : ""}
-        <div class="banner warn">${icb("alert")}<span>환불 기록을 <b>지우지 않아요</b> — «취소됨»으로 표시하고 반납한 ${r.refundCount}회를 되돌리는 기록 한 줄을 더해요.<br>실제 환급이 이미 나갔다면 결제 시스템에서도 함께 정정해 주세요.</span></div>
-        <div class="field"><label for="rv-reason">정정 사유 (필수)</label><input type="text" id="rv-reason" placeholder="예: 회원 요청 철회"></div>
-        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
-        <button class="btn primary" onclick="App.refundVoid('${rid}')">환불 취소</button></div>`);
-    },
-    refundVoid(rid) {
-      const r = (DB.refunds || []).find((x) => x.id === rid);
-      const reason = gv("rv-reason").trim();
-      if (!reason) { toast("정정 사유를 입력해 주세요."); return; }
-      const p = pass(r.passId);
-      const led = applyLedger(p, +r.refundCount, "admin_adjust", `환불 취소(정정) · ${reason}`);
-      if (!led.ok) { toast(led.msg); return; }
-      r.voidedAt = stampOf(); r.voidedBy = "center"; r.voidReason = reason;
-      const back = refundRestore(p, r);
-      audit("refund_void", `${esc(p.name)} 환불 취소(정정) — ${r.refundCount}회 복원`, { passId: p.id, refundId: r.id, reason });
-      closeModal(); render();
-      toast(`환불을 취소했어요 — ${r.refundCount}회를 되돌렸어요.${back.ok.length ? ` 예약 ${back.ok.length}건을 되살렸어요.` : ""}${back.no.length ? ` 다시 잡아야 할 예약이 ${back.no.length}건 있어요.` : ""} 기록은 «취소됨»으로 남아요.`);
-    },
-
-    // ══════════ v2.65 결제정보 수정 · 부분취소 (설계서② 2-7) ══════════
-    // 🔴환불과 «다른» 화면이다. 하나로 합치면 «환불했는데 왜 선생님 급여가 바뀌지?» 사고가 난다.
-    //   환불 = 회차를 되사줌·정산 무영향 / 부분취소 = settleBase 재계산·정산 영향 있음.
-    payEditAsk(pid) {
-      const p = pass(pid);
-      if (!p) return;
-      peUI = { pid, pays: (p.payments || []).map((x) => ({ ...x })), reduceSessions: false };
-      if (!peUI.pays.length) peUI.pays = [{ method: "card", amount: p.purchasePrice != null ? p.purchasePrice : p.unitPrice * p.total, cashReceipt: null }];
-      App.payEditRender();
-    },
-    payEditRender() {
-      const p = pass(peUI.pid);
-      const sum = paySum(peUI.pays);
-      const purchase = p.purchasePrice != null ? p.purchasePrice : p.unitPrice * p.total;
-      const newBase = calcSettleBase({ ...p, purchasePrice: sum, unitPrice: Math.floor(sum / p.total) }, peUI.pays).base;
-      const curBase = passSettleBase(p);
-      const im = settleImpact(p, newBase);
-      const changed = sum !== purchase || JSON.stringify(peUI.pays) !== JSON.stringify(p.payments || []);
-      const willSkip = smallSkip(im.delta, "payment_voided");
-      const ignore = (DB.policy.adjustPolicy || "adjust") === "ignore";
-      modal(`<h3>결제정보 수정 — ${esc(p.name)}</h3>
-        ${faceWho("m", p.memberId, `<span class="muted small">${esc(memberName(p.memberId))} · 실구매가 ${won(purchase)} · ${p.total}회</span>`)}
-        ${peUI.pays.map((pm, i) => `<div class="card flat pe-row">
-          <div class="field"><label>결제 ${i + 1}</label>
-            <select onchange="App.payEditSet(${i},'method',this.value)">${Object.entries(PAY_METHOD).map(([k, v]) => `<option value="${k}"${pm.method === k ? " selected" : ""}>${v}</option>`).join("")}</select></div>
-          <div class="field"><label>금액 (원)</label><input type="number" min="0" value="${pm.amount}" oninput="App.payEditSet(${i},'amount',this.value)"></div>
-          ${pm.method === "cash" && vatExcluded() ? `<div class="field"><label>현금영수증</label>
-            <select onchange="App.payEditSet(${i},'cashReceipt',this.value)">
-              <option value="null"${pm.cashReceipt == null ? " selected" : ""}>아직 미정</option>
-              <option value="true"${pm.cashReceipt === true ? " selected" : ""}>발행</option>
-              <option value="false"${pm.cashReceipt === false ? " selected" : ""}>미발행</option></select></div>` : ""}
-          <div class="btn-row"><button class="btn sm ghost" onclick="App.payEditVoid(${i})">이 결제 취소 (0원)</button>
-            ${peUI.pays.length > 1 ? `<button class="btn sm ghost" onclick="App.payEditDel(${i})">줄 삭제</button>` : ""}</div></div>`).join("")}
-        ${peUI.pays.length < 3 ? `<button class="btn ghost sm" onclick="App.payEditAdd()">+ 나눠서 결제</button>` : ""}
-        <div class="card flat mt12">
-          <div class="row" style="justify-content:space-between"><span class="muted">결제 총액</span><b>${won(purchase)} → ${won(sum)}</b></div>
-          <div class="row mt8" style="justify-content:space-between"><span class="muted">정산 기준 회당 단가</span><b>${won(curBase)} → ${won(newBase)}</b></div>
-        </div>
-        ${!vatExcluded() ? `<div class="hint">이 센터는 부가세 «포함» 계산이라 결제수단이 정산에 영향을 주지 않아요 — 결제 총액이 바뀌면 그만큼만 정산 기준 단가가 달라져요.</div>` : ""}
-        ${changed && im.locked.length ? `<div class="banner warn">${icb("alert")}<span><b>이미 급여 계산(샐리)으로 보낸 수업이 ${im.locked.length}건 있어요</b><br>
-          원본은 그대로 두고, 차액을 다음 정산에 «조정»으로 반영할게요.<br>
-          ${Object.entries(im.byT).map(([tid, d]) => `${esc((teacher(tid) || {}).name || tid)} <b>${adjSign(d)}</b>`).join("<br>")}
-          ${ignore ? `<br><b>센터 설정이 «확정분 차액 무시»라 조정 라인을 만들지 않아요</b> (이력에만 남아요).`
-            : willSkip ? `<br><b>소액 생략</b>: 차액 합계 ${adjSign(im.delta)}${joP(adjSign(im.delta), "이")} 임계값 ${won(DB.policy.smallAdjThreshold || 0)} 미만이라 조정 라인을 만들지 않아요 (이력에만 남아요).` : ""}</span></div>` : ""}
-        ${changed && im.live.length ? `<div class="banner">${icb("info")}<span>아직 안 보낸 수업 <b>${im.live.length}건</b>은 그 자리에서 새 단가로 다시 계산돼요.</span></div>` : ""}
-        ${changed ? `<label class="check"><input type="checkbox" id="pe-reduce" ${peUI.reduceSessions ? "checked" : ""} onchange="App.payEditSet(-1,'reduceSessions',this.checked)"> 횟수도 함께 줄일게요 (${p.total}회 → ${Math.max(1, Math.floor((sum / (purchase || 1)) * p.total))}회)</label>
-          <div class="hint">기본은 «횟수 그대로»예요 — 결제 정정만 하는 경우가 대부분이에요.</div>` : ""}
-        <div class="field"><label for="pe-memo">사유 (필수)</label><input type="text" id="pe-memo" placeholder="예: 카드 이중결제 취소"></div>
-        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">취소</button>
-        <button class="btn primary" onclick="App.payEditDo()"${changed ? "" : " disabled"}>${changed ? "이대로 저장" : "변경사항이 없어요"}</button></div>`);
-    },
-    payEditSet(i, k, v) {
-      if (i < 0) { peUI[k] = v; App.payEditRender(); return; }
-      const pm = peUI.pays[i];
-      if (k === "amount") pm.amount = Math.max(0, parseInt(v, 10) || 0);
-      else if (k === "cashReceipt") pm.cashReceipt = v === "null" ? null : v === "true";
-      else { pm.method = v; if (v === "card") pm.cashReceipt = null; }
-      App.payEditRender();
-    },
-    payEditAdd() { peUI.pays.push({ method: "cash", amount: 0, cashReceipt: null }); App.payEditRender(); },
-    payEditDel(i) { peUI.pays.splice(i, 1); App.payEditRender(); },
-    payEditVoid(i) { peUI.pays[i].amount = 0; App.payEditRender(); },
-    payEditDo() {
-      const p = pass(peUI.pid);
-      const memo = gv("pe-memo").trim();
-      if (!memo) { toast("사유를 입력해 주세요."); return; }
-      const sum = paySum(peUI.pays);
-      const purchase = p.purchasePrice != null ? p.purchasePrice : p.unitPrice * p.total;
-      const voided = sum < purchase;
-      const cashNow = peUI.pays.some((x) => x.method === "cash" && x.cashReceipt === true);
-      const cashBefore = (p.payments || []).some((x) => x.method === "cash" && x.cashReceipt === true);
-      const reason = voided ? "payment_voided" : cashNow !== cashBefore ? "cash_receipt_issued" : "payment_method_fixed";
-      // 🔴pass 본체는 «결제 구성»만 갱신한다 — 회원 기준 단가(unitPrice)·정가(listPrice)는 구매 시점 스냅샷이라 손대지 않는다.
-      //   단, «회차도 함께 줄이기»를 고른 경우엔 total이 줄므로 원장으로 회차를 빼야 한다(applyLedger 관문).
-      if (peUI.reduceSessions) {
-        const newTotal = Math.max(1, Math.floor((sum / (purchase || 1)) * p.total));
-        const cut = p.total - newTotal;
-        if (cut > 0) {
-          const led = applyLedger(p, -cut, "admin_adjust", `결제 부분취소로 횟수 줄이기 ${p.total}회 → ${newTotal}회 · ${memo}`);
-          if (!led.ok) { toast(led.msg + " (횟수 줄이기를 해제하고 다시 시도해 주세요)"); return; }
-          p.total = newTotal;
-        }
-      }
-      p.payments = peUI.pays.map((x) => ({ ...x }));
-      p.purchasePrice = sum;
-      const newBase = calcSettleBase({ ...p, unitPrice: Math.floor(sum / p.total) }, p.payments).base;
-      const res = applySettleBase(p, newBase, reason, memo);
-      closeModal(); render();
-      toast(`결제정보를 저장했어요 — 정산 기준 단가 ${won(res.oldBase)} → ${won(res.newBase)}${res.live.length ? ` · 미전송 ${res.live.length}건 재계산` : ""}${
-        res.made ? ` · 조정 라인 ${res.made}건 생성` : res.locked.length ? ` · 확정분 ${res.locked.length}건은 ${res.ignore ? "센터 설정에 따라 차액 무시" : res.skipped ? "소액 생략" : "변동 없음"}` : ""}.`);
-    },
-
-    // [SERVER] 센터 판매·등록. 폼 DOM 값은 표시용 — 서버 권위. 상품가·할인 한도·결제수단 합계를 서버가 검증하고 settle_base 를 박는다.
-    // v2.77 (센터 I8): 등록 전에 «누구에게 · 무엇을 · 얼마에»를 한 번 보여 주고 확인받는다
-    sellPass() {
-      const mid = pkSelected("sell-mem")[0];
-      if (!mid) { toast("회원을 먼저 골라 주세요."); return; }
-      const p = DB.products.find((x) => x.id === document.getElementById("sell-prod").value);
-      if (!p) { toast("상품을 골라 주세요."); return; }
-      const price = Math.max(0, parseInt(document.getElementById("sell-price").value, 10) || 0);
-      if (!price) { toast("실구매가를 입력해 주세요."); return; }
-      const pays = sellPayments(price);
-      if (pays && paySum(pays) !== price) { toast(`결제수단 합계가 실구매가와 달라요 — ${won(Math.abs(price - paySum(pays)))} 차이가 나요.`); return; }
-      const PM = { card: "카드", cash: "현금/계좌이체" };
-      modal(`<h3>${esc(memberName(mid))}님에게 ${esc(p.name)}${joP(p.name, "을")} 등록할까요?</h3>${faceWho("m", mid)}
-        <div class="card flat mt8"><div class="pd-row"><span class="grow">상품</span><b>${esc(p.name)} · ${p.sessions}회</b></div>
-          <div class="pd-row"><span class="grow">실구매가</span><b>${won(price)}</b></div>
-          <div class="pd-row"><span class="grow">회당</span><b>${won(Math.floor(price / p.sessions))}</b></div>
-          ${pays ? `<div class="pd-row"><span class="grow">결제</span><b>${pays.map((x) => `${PM[x.method] || x.method} ${won(x.amount)}`).join(" + ")}</b></div>` : ""}
-          <div class="pd-row"><span class="grow">쓸 수 있는 기간</span><b>${p.validityDays ? `${dlabel(addDays(DB.TODAY, p.validityDays))}까지` : "기간 제한 없음"}</b></div></div>
-        <p class="muted small mt8">등록하면 회원 멤버십에 바로 들어가요. 잘못 등록했으면 «판매된 멤버십»에서 환불로 정리해요.</p>
-        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">돌아가기</button>
-        <button class="btn primary" onclick="App.sellPassDo()">등록하기</button></div>`);
-    },
-    sellPassDo() {
-      const mid = pkSelected("sell-mem")[0];
-      if (!mid) { closeModal(); toast("회원을 먼저 골라 주세요."); return; }
-      const p = DB.products.find((x) => x.id === document.getElementById("sell-prod").value);
-      if (!p) { closeModal(); toast("상품을 골라 주세요."); return; }
-      const price = Math.max(0, parseInt(document.getElementById("sell-price").value, 10) || 0);
-      if (!price) { closeModal(); toast("실구매가를 입력해 주세요."); return; }
-      closeModal(true);
-      const id = nid("ps");
-      const exp = p.validityDays ? addDays(DB.TODAY, p.validityDays) : null;
-      const unit = Math.floor(price / p.sessions);
-      const pays = sellPayments(price);
-      if (pays && paySum(pays) !== price) { toast(`결제수단 합계가 실구매가와 달라요 — ${won(Math.abs(price - paySum(pays)))} 차이가 나요.`); return; }
-      const np = { id, memberId: mid, centerId: passCenter(p), productId: p.id, name: p.name, kind: p.kind, total: p.sessions, unitPrice: unit, purchasePrice: price, listPrice: p.price, expiresAt: exp, remaining: 0 };
-      if (isSubBilling(p)) { np.billing = p.billing; np.cycleNo = 1; } // v2.72 ⑤⑥
-      if (p.shared) { np.shared = true; np.companions = []; }
-      if (pays) np.payments = pays;
-      // ⭐ 정산 기준 단가는 «판매 시점 1회» 계산해 박는다 — 정산 라인은 이 값을 곱하기만 한다(설계서① 2장).
-      np.settleBase = calcSettleBase(np, pays).base;
-      const led = applyLedger(np, p.sessions, "purchase", `${esc(p.name)} · ${won(price)}${price < p.price ? ` (정가 ${won(p.price)} · 할인 등록)` : ""}`);
-      if (!led.ok) { toast("이 상품은 횟수가 잘못돼 등록할 수 없어요 — 상품을 확인해 주세요."); return; } // v2.58 QA: 원장 없는 멤버십 방지
-      DB.passes.push(np);
-      passEvent(np, { type: "created" }); // v2.84
-      delete pickers["sell-mem"];
-      render();
-      toast(`${memberName(mid)} 회원에게 ${p.name} 등록 완료 — 회당 ${won(unit)} 기준으로 저장했어요${np.settleBase !== unit ? ` (정산 기준 회당 ${won(np.settleBase)})` : ""}.`);
-    },
     book(slotId) {
       const s = slot(slotId);
       if (!s || s.status === "canceled") { toast("취소된 수업이라 예약할 수 없어요."); return; } // v2.58 QA
@@ -11091,7 +10482,6 @@
     },
     // v3.01: 홈의 줄을 누르면 그 화면의 그 칸·그 줄로 바로(cat = 칸, key = data-land)
     goLand(go, cat, key) { landTo = key || null; if (go === "#/m/book/mine") mLandCat = cat || null; else tRepCat = cat || null; location.hash = go; },
-    landOn(key) { landTo = key; }, // v3.02: 링크를 따라간 화면에서 그 칸으로 바로
     homeFold(k) { homeFold[k] = !homeFold[k]; render(); },
     cConfGo(cat) { cConfCat = cat; delete fltUI["c-confirms"]; closeModal(); if (location.hash === "#/c/confirms") render(); else location.hash = "#/c/confirms"; },
     csOpen(sel) { location.hash = "#/c/settlement"; csUI.sel = sel; },
@@ -12404,8 +11794,7 @@
       if (key.startsWith("c:") && arrUI && arrPass(cls(key.slice(2))).bad) { toast("고른 시간에는 이 멤버십을 쓸 수 없어요. 시간을 다시 골라 주세요."); return; }
       if (p) toast(`${p.name}${joP(p.name, "으로")} 바꿨어요. 예약하면 이 멤버십에서 차감돼요.`);
     },
-    newProductAsk() { modal(newProductFormHtml()); },
-    // v2.71 E1 → v2.72 ③: 기존 상품의 «들을 수 있는 수업» 연결/변경 — 레슨 메뉴의 주 경로(센터 홈 경고 카드·상품 카드에서 연다)
+    // v2.71 E1 → v2.72 ③: 기존 상품의 «들을 수 있는 수업» 연결/변경 — 레슨 메뉴의 주 경로(센터 홈 경고 카드에서 연다). 이미 연결된 상품은 수업 수정에서 바꾼다
     prodLinkAsk(pid) {
       const p = DB.products.find((x) => x.id === pid);
       if (!p) return;
@@ -12429,35 +11818,6 @@
       });
       closeModal(); render();
       toast(picked.length ? `${p.name}${joP(p.name, "은")} 이제 수업 ${picked.length}개에서 쓸 수 있어요.` : `${p.name}${joP(p.name, "은")} 연결된 수업이 없어요. 이 상품을 산 회원은 아직 예약할 수업이 없어요.`);
-    },
-    createProduct() {
-      // v2.58 QA: 조용한 기본값 대체 금지 — 이름 필수, 횟수·유효기간은 1 이상 정수, 가격은 0 이상 정수
-      const name = clean(document.getElementById("np-name").value).trim();
-      // v2.71 E2: 수업 종류는 미리 눌러 두지 않는다 — 안 고르면 막는다(«필라테스 1:1»이 그룹으로 만들어지던 사고)
-      const kindEl = document.querySelector("#np-kind .on");
-      const kind = kindEl ? kindEl.dataset.v : null;
-      const classIds = [...document.querySelectorAll("#np-classes input:checked")].map((el) => el.value);
-      const hasClasses = prodClassOpts(null).length > 0;
-      const sessions = Number(document.getElementById("np-sessions").value);
-      // v2.67 QA② D-4: Number("")===0 이라 «빈칸»이 «0원»으로 통과했다. 0원 상품(무료권)은 정상이므로
-      // 막을 것은 0 이 아니라 «빈칸»이다 — 빈 문자열을 NaN 으로 떨어뜨려 아래 정수 검사에 걸리게 한다.
-      const priceRaw = String(document.getElementById("np-price").value).trim();
-      const price = priceRaw === "" ? NaN : Number(priceRaw);
-      const noDays = document.getElementById("np-nodays").checked;
-      const days = noDays ? null : Number(document.getElementById("np-days").value);
-      if (!name) { toast("상품명을 입력해 주세요."); return; }
-      if (cProducts().some((p) => p.name === name)) { toast("같은 이름의 상품이 이미 있어요 — 이름을 다르게 해 주세요."); return; }
-      if (!kind) { toast("수업 종류(그룹수업 / 개인수업)를 골라 주세요."); return; }
-      if (!(Number.isInteger(sessions) && sessions >= 1)) { toast("횟수는 1회 이상 정수로 입력해 주세요."); return; }
-      if (!(Number.isInteger(price) && price >= 0)) { toast("가격은 0원 이상 정수로 입력해 주세요."); return; }
-      if (!noDays && !(Number.isInteger(days) && days >= 1)) { toast("유효기간은 1일 이상 정수로 입력하거나 «유효기간 없음»을 선택해 주세요."); return; }
-      void hasClasses; // v2.72 ③: 수업 체크는 «선택» — 연결 없이도 상품은 만들어지고 팔린다(실서비스 상품 설정 화면과 같은 동작)
-      const id = nid("pr");
-      DB.products.push({ id, centerId: DB.center.id, name, kind, sessions, price, validityDays: days });
-      classIds.forEach((cid) => { const c = cls(cid); if (c) (c.eligibleProductIds = c.eligibleProductIds || []).push(id); });
-      closeModal(); render();
-      toast(classIds.length ? `«${name}» 상품을 만들었어요 — 수업 ${classIds.length}개에서 쓸 수 있어요.`
-        : `«${name}» 상품을 만들었어요. 아직 연결된 수업이 없어요 — 상품 카드의 «들을 수 있는 수업 고르기»를 눌러 주세요.`);
     },
     // 시정①: 선생님의 수정·폐강 가드 — 본인 수업 + 권한 보유
     teachGuard(id, role) {
@@ -12486,7 +11846,7 @@
       const prodIds = [...document.querySelectorAll("#ec-prods .chip.on")].map((b) => b.dataset.v);
       const memIds = pkSelected("ec-mems");
       if (elig !== "pass" && !memIds.length) { toast("지정 회원을 1명 이상 선택해 주세요."); return; }
-      if (elig !== "list" && !prodIds.length) { toast("사용 가능한 멤버십을 1개 이상 선택해 주세요."); return; }
+      if (elig !== "list" && !prodIds.length && cProducts().length) { toast("사용 가능한 멤버십을 1개 이상 선택해 주세요."); return; }
       // P2-2b 재검증: 신규 추가만 범위 검사 (기존 지정 회원은 소급 없이 유지)
       if (role === "t" && elig !== "pass") {
         const bad = memIds.filter((mid) => !inTScope(DB.me.teacher, mid) && !(c.memberIds || []).includes(mid));
@@ -12966,16 +12326,12 @@
     // oninput 실시간 예시 — 저장 전에도 미리보기 갱신 (포커스 유지 위해 부분 갱신)
     previewNoshowPct(v) { const el = document.getElementById("nsPctPreview"); if (el) el.innerHTML = pctPreviewText(v); },
     setNoshowRewardPush(v) { DB.policy.noshowRewardPush = v; render(); toast(v === "auto" ? "결석(노쇼) 보상을 샐리로 자동 전송해요." : "샐리에서 수동 체크로 지급해요. 자동 전송에 포함되지 않아요."); },
-    // ── v2.65 정산 기준·조정·환불·일시정지 설정 ──
+    // ── v2.65 정산 기준·조정 설정 ──
     // ⚠️설정을 바꿔도 «이미 판 멤버십»의 settleBase 스냅샷은 흔들리지 않는다 — 앞으로 판 권부터 새 기준이다.
     setVatMode(v) { DB.policy.vatMode = v; render(); toast(v === "excluded" ? "부가세 제외 계산으로 바꿨어요. 앞으로 판매하는 멤버십부터 결제수단이 정산 기준 단가에 반영돼요. 이미 판 멤버십은 판매 당시 기준 그대로예요." : "부가세 포함 계산으로 바꿨어요. 앞으로 판매하는 멤버십부터 결제수단이 정산 기준 단가에 영향을 주지 않아요. 이미 판 멤버십은 판매 당시 기준 그대로예요."); },
     setAdjustPolicy(v) { DB.policy.adjustPolicy = v; render(); toast(v === "adjust" ? "확정분 차액을 다음 정산에 조정 라인으로 반영해요." : "확정분 차액을 반영하지 않아요. 감사 로그에는 그대로 남아요."); },
     setSmallAdjMode(v) { DB.policy.smallAdjMode = v; render(); toast(v === "asymmetric" ? "비대칭 생략으로 바꿨어요. 깎는 건 임계값 미만이면 생략하고, 주는 건 금액과 상관없이 항상 반영해요." : v === "symmetric" ? "대칭 생략으로 바꿨어요. 임계값 미만이면 깎는 것도 주는 것도 생략해요." : "생략 없이 1원이라도 조정 라인을 만들어요."); },
     setSmallAdjThreshold(v) { DB.policy.smallAdjThreshold = Math.max(0, parseInt(v, 10) || 0); render(); toast(`소액 생략 임계값을 ${won(DB.policy.smallAdjThreshold)}${joP(won(DB.policy.smallAdjThreshold), "으로")} 바꿨어요. 멤버십 1건 합계 기준이에요.`); },
-    setRefundBasis(v) { DB.policy.refundDeductBasis = v; render(); toast(v === "sale" ? "이용분을 «실구매 단가»로 공제해요 (기본값 · 분쟁이 적어요)." : "이용분을 «정가 단가»로 공제해요 — 할인 등록자가 조기 해지하면 할인을 회수하는 효과가 있어요."); },
-    setRefundRate(v) { DB.policy.refundPenaltyRate = Math.max(0, Math.min(10, Math.round((parseFloat(v) || 0) * 10) / 10)); render(); toast(`위약금 기본값을 ${DB.policy.refundPenaltyRate}%로 바꿨어요 — 환불 계산 화면에서 건별로 조정할 수 있어요.`); },
-    setFreezeMax(v) { DB.policy.freezeMaxDays = Math.max(0, parseInt(v, 10) || 0); render(); toast(`연 최대 정지 일수를 ${DB.policy.freezeMaxDays}일로 바꿨어요.`); },
-    setFreezeMin(v) { DB.policy.freezeMinDays = Math.max(1, parseInt(v, 10) || 1); render(); toast(`최소 정지 단위를 ${DB.policy.freezeMinDays}일로 바꿨어요.`); },
     // v2.7: 정책 화면 요약+편집·검색 (검색은 리스트 서브트리만 갱신 — 입력 포커스 유지)
     polOpen(k) { const U = polState(); U.open[k] = !U.open[k]; render(); },
     polQuery(k, v) {
@@ -13065,6 +12421,8 @@
   // v2.64 §4: 롤링 수동 트리거 — 실서비스 배치(매일 04:00 KST)가 호출하는 진입점이자 QA·인계용 훅이다.
   // 멱등이라 몇 번을 불러도 회차가 늘지 않는다. 사양 전문 = handoff/recur_batch_spec.md
   App.recurRollNow = (trigger) => recurRollAll(trigger || "manual");
+  // v3.06: 기존 서비스가 멤버십 상태를 바꾼 뒤 부르는 자리(연동·QA용). 화면에는 단추가 없다. 보낼 값 = handoff/pass_events_v306.md
+  App.passEvent = (pid, ev) => { const r = passEvent(pass(pid), ev); render(); return r; };
 
   // ── 라우터 ──
   // ═══════════════════════════════════════════════════════════════════════════════
@@ -13119,14 +12477,15 @@
     [/^#\/c\/assign$/, vCAssign], // v2.83 담당을 정해 주세요
     [/^#\/c\/short$/, vCShort], // v2.99 횟수가 모자란 수업
     [/^#\/c\/review$/, vCReview], // v2.84 정리 필요 예약
+    [/^#\/c\/review\/freeze$/, vCFreezeBks], // v3.06 일시정지로 취소한 예약
     [/^#\/c\/leave\/(.+)$/, vCLeave], // v2.84 퇴사 정리
     [/^#\/t\/leave\/(.+)$/, vTLeave], // v2.84 본인 퇴사
     [/^#\/c\/teachers$/, vCTeachers],
     [/^#\/c\/teacher\/(.+)$/, vCTeacher], // v2.76 H2
-    [/^#\/c\/products$/, vCProducts],
-    // v2.65: 판매된 멤버십의 환불·일시정지·결제정보 — 구 «호스트 앱(CRM)과 연동돼요» 위임 문구를 대체한다
+    // v3.06 (형 12-23): 상품·판매·환불·일시정지 처리는 기존 서비스에 있음 — 옛 주소는 센터 홈·설정으로
+    [/^#\/c\/(?:products|passes)(?:\/.*)?$/, () => { location.replace("#/c/home"); return vCHome(); }],
+    [/^#\/c\/policy\/refund$/, () => { location.replace("#/c/policy"); return vCPolicy(); }],
     [/^#\/c\/find$/, vCFind], // v3.01 회원 찾기
-    [/^#\/c\/passes$/, vCPasses],
     [/^#\/c\/pass\/(.+)$/, vCPass],
     // v2.43: 센터 «수업» 탭 세그도 해시에서 파생(#/c/classes=예약 현황 · #/c/classes/manage=수업 관리) — v2.37 문법.
     [/^#\/c\/classes$/, () => { cClsTab = "cal"; return vCClasses(); }],
