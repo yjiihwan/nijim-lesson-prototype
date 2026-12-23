@@ -1752,3 +1752,69 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .rb-n { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; }
 .rb-n > span { color: var(--text-muted); font-size: var(--fs-sub, 14px); white-space: nowrap; }
 .rb-w { white-space: nowrap; }
+
+/* ══ v3.01 홈 순서 · 할 일 숫자 · 회원 찾기 ══ */
+[data-land] { scroll-margin-top: 84px; }
+.todo-row .tr-t { overflow-wrap: anywhere; }
+.hb-today { color: var(--cta); }
+/* 선생님 홈 맨 위 «다음 수업» — 카드 전체가 누르는 곳 */
+.card.nx { padding: 0; overflow: hidden; }
+.nx-main { display: flex; align-items: center; gap: 12px; width: 100%; padding: 16px; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
+button.nx-main { cursor: pointer; }
+button.nx-main:active, .nx-req:active { background: var(--surface-sunken); }
+.nx-main .grow { flex: 1; min-width: 0; word-break: keep-all; overflow-wrap: anywhere; }
+.nx-t, .nx-m, .nx-s { display: block; }
+.nx-t { font-size: var(--fs-title); font-weight: var(--fw-bold); line-height: 1.35; }
+.nx-w { color: var(--cta); font-weight: var(--fw-bold); }
+.nx-m { margin-top: 4px; font-size: var(--fs-body); }
+.nx-s { margin-top: 2px; font-size: var(--fs-body); color: var(--text-muted); }
+.nx-main .chev { flex: none; font-size: var(--fs-title); font-weight: var(--fw-bold); color: var(--text-disabled); }
+.nx-req { display: block; width: 100%; min-height: 48px; padding: 12px 16px; border: 0; border-top: 1px solid var(--border); background: var(--surface-rose); font: inherit; font-size: var(--fs-body); color: var(--text); text-align: left; cursor: pointer; }
+.nx-req b { color: var(--cta); }
+/* 접는 한 줄(끝난 수업 · 남은 수업) */
+.slot.hf-head { min-height: 48px; border-bottom: 1px solid var(--border); border-radius: 0; font-size: var(--fs-body); color: var(--text-muted); }
+.slot.hf-head:last-child { border-bottom: 0; }
+.slot.hf-head b { color: var(--text); font-weight: var(--fw-bold); }
+.slot.hf-head:active { background: var(--surface-sunken); }
+.chev.dn { display: inline-flex; width: 20px; height: 20px; align-items: center; justify-content: center; overflow: hidden; transform: rotate(90deg); } .chev.dn.up { transform: rotate(-90deg); }
+.th-mem { margin-top: 16px; }
+.role-t a.btn + .todo-title { margin-top: 24px; }
+/* 센터 홈 «오늘 수업» — 휴대폰: 다음 수업 먼저, 나머지는 접기 / 넓은 화면: 시간순으로 다 펼침 */
+.card.flat.hf-list, .card.flat.hf-t { padding-block: 4px; }
+.hf-list { display: flex; flex-direction: column; }
+.hf-list > * { border-bottom: 1px solid var(--border); }
+.hf-list > :last-child { border-bottom: 0; }
+.hf-top { order: 0; } .hf-rest { order: 1; } .hf-past { order: 2; } .hf-list .hf-tmr { order: 3; border-radius: 0; color: var(--text); font-size: var(--fs-body); min-height: 48px; }
+.hf-none { margin: 0; padding: 14px 0; font-size: var(--fs-body); }
+.hf .hf-body { display: none; } .hf.on .hf-body { display: block; }
+.hf:not(.on) .hf-head { border-bottom: 0; }
+.slot.off .t { color: var(--text-muted); }
+.pc-only-b { display: none; }
+@media (min-width: 768px) {
+  .role-c .cw2.c-home { margin-top: 20px; }
+  .role-c .pc-only-b { display: block; } .role-c .mo-only-b { display: none; }
+  .role-c .hf:not(.many) .hf-head { display: none; } .role-c .hf:not(.many) .hf-body { display: block; }
+  .role-c .hf-past { order: 0; } .role-c .hf-top { order: 1; } .role-c .hf-rest { order: 2; }
+  .role-c .hf-rest.many .hf-head { display: none; } .role-c .hf-rest.many .hf-body { display: block; }
+}
+/* 자주 하는 일 2칸 + 가끔 쓰는 것 한 줄 */
+.stat-grid a.stat { display: flex; align-items: center; min-height: 52px; color: var(--text); font-size: var(--fs-body); word-break: keep-all; }
+.stat-grid a.stat b { font-weight: var(--fw-bold); }
+.stat-grid a.stat:active { transform: scale(.98); background: var(--surface-sunken); }
+.rare { display: flex; justify-content: space-between; gap: 4px; margin: 0 0 12px; }
+.rare > * { flex: 1 1 auto; min-height: 44px; display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; border: 0; background: none; font: inherit; font-size: var(--fs-sub); color: var(--text-muted); text-decoration: none; white-space: nowrap; cursor: pointer; }
+.rare > *:active { color: var(--text); }
+/* 처음 연 센터 3단계 */
+.st-n { flex: none; width: 28px; height: 28px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--border-strong); font-size: var(--fs-sub); font-weight: var(--fw-bold); color: var(--text); }
+.st-n.ok { border-color: transparent; background: var(--surface-sunken); color: var(--text-muted); } .st-n svg { width: 16px; height: 16px; }
+.st-lock { color: var(--text-muted); } .st-lock .st-n { color: var(--text-muted); } .todo-row.st-lock:active { transform: none; background: none; }
+.st-pol { display: block; color: var(--text-muted); font-size: var(--fs-body); } .st-pol b { color: var(--cta); }
+/* 회원 찾기 */
+button.mh-q.cf-open { width: 100%; font: inherit; font-size: var(--fs-body); color: var(--text); text-align: left; cursor: pointer; height: 48px; }
+.cf-open b { font-weight: var(--fw-bold); } .cf-open:active { background: var(--surface-sunken); }
+.cf-q { height: 48px; } .mh-q-x { position: relative; } .mh-q-x::before { content: ""; position: absolute; inset: -9px; }
+.cc-pre { margin-bottom: 12px; }
+.cf-hint { margin: 14px 2px 4px; font-size: var(--fs-body); }
+.cf-card { margin-top: 10px; } .cf-h:active { transform: none; background: none; }
+.cf-h .btn { width: auto; flex: none; } .cf-end { width: 100%; border: 0; border-bottom: 1px solid var(--border); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.cf-end:last-child { border-bottom: 0; }
