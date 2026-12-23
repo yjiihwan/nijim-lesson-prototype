@@ -1818,3 +1818,38 @@ button.mh-q.cf-open { width: 100%; font: inherit; font-size: var(--fs-body); col
 .cf-card { margin-top: 10px; } .cf-h:active { transform: none; background: none; }
 .cf-h .btn { width: auto; flex: none; } .cf-end { width: 100%; border: 0; border-bottom: 1px solid var(--border); background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .cf-end:last-child { border-bottom: 0; }
+
+/* ══ v3.02 편의·프로필 사진 다듬기 ══ */
+.nb { display: inline-block; max-width: 100%; }
+/* 창이 열리면 창 자체에 초점이 가는데(ESC·탭 이동용) 그 테두리가 붙박이 찾기 칸에 가려 양옆이 끊겨 보였다 → 창 자체엔 안 그린다(안쪽 버튼·칸의 초점 표시는 그대로) */
+.modal:focus, .modal:focus-visible { outline: none; }
+/* 회원 «내 예약» 목록 — 폭이 좁은 휴대폰(360)에선 얼굴을 작게, 배지 들여쓰기도 얼굴 폭에 맞춘다 */
+@media (max-width: 375px) {
+  .role-m :is(.slot > .av-m, .tl-item .av-m) { width: 28px; height: 28px; font-size: var(--fs-tag, 12px); }
+  .role-m .slot:has(> .av):has(> .badge) > .grow { flex-basis: calc(100% - 62px); }
+  .role-m .slot:has(> .av) > .grow + .badge:not(#_) { margin-left: 38px; }
+}
+/* 접어 둔 설명 */
+.fold-note { margin-top: 12px; } .fold-box { margin-bottom: 14px; } .fold-box .fold-note { margin-top: 0; }
+.shell .fold-note summary:not(#_) { min-height: 44px; flex-wrap: nowrap; } .fold-note[open] summary::before { transform: rotate(90deg); }
+.fold-b { padding: 0 12px 12px; word-break: keep-all; } .fold-b p { margin: 0; } .fold-b p + p { margin-top: 8px; }
+/* 거르기 칸 — 휴대폰은 한 줄, 누르면 펼침 */
+.cb-fsum { display: none; }
+.cb-fcar { flex: none; width: 18px; height: 18px; display: inline-flex; color: var(--text-muted); transition: transform .25s var(--ease-out); }
+@media (max-width: 767px) {
+  .cb-fsum { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 8px 14px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-body); font-weight: var(--fw-bold); text-align: left; }
+  .cb-fsum .grow { min-width: 0; overflow-wrap: anywhere; word-break: keep-all; } .cb-fsum.on { background: var(--surface-rose); border-color: var(--cta); color: var(--cta); }
+  .cb-filters:has(.cb-fsum):not(.open) > .cb-frow { display: none; } .cb-filters.open .cb-fcar { transform: rotate(180deg); }
+}
+/* 지난번과 같은 시간 */
+.arr-last { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; margin-bottom: 12px; padding: 10px 14px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--fs-body); text-align: left; transition: transform .12s var(--ease-out); }
+.arr-last:active, .tp-btn:active { transform: scale(.985); } .arr-last b { display: block; } .arr-last .arr-ck { flex: none; color: var(--cta); font-weight: var(--fw-bold); }
+.arr-last.on { background: var(--surface-rose); border-color: var(--cta); }
+/* 선생님 고르기 칸·창 */
+.tp-btn { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 9px 14px; border: 1px solid var(--border-strong); border-radius: 14px; background: var(--surface); color: var(--text); font: inherit; text-align: left; transition: transform .12s var(--ease-out); }
+.tp-btn.none { min-height: 56px; } .tp-btn .tp-go { flex: none; color: var(--cta); font-weight: var(--fw-bold); font-size: var(--fs-body); }
+.tp-busy { color: var(--danger); font-weight: var(--fw-bold); }
+@media (prefers-reduced-motion: reduce) { .cb-fcar, .arr-last, .tp-btn { transition: none; } }
+.arr-last > .grow, .cb-fsum > .grow { flex: 1; min-width: 0; }
+.tp-sheet .mh-grp.mt12 { margin-top: 18px; } .modal p + .field { margin-top: 14px; }
+@media (max-width: 767px) { .sally-min { flex-wrap: wrap; } .sally-min > .grow { flex: 1 1 100%; } }

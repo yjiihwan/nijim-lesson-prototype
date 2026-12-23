@@ -73,7 +73,7 @@
 - 권영호(gm1647) · 김민희(gm2585): 한 장에 같이 나온 서로 다른 사람입니다. https://burst.shopify.com/photos/couple-sitting-on-couch-with-coffees
 
 ## 이름·성별·원본 제목 대조 (31명)
-붙인 성별과 원본 제목이 어긋나는 사람: 0. 꼬리표(원본 페이지의 «also about»)는 읽은 곳만 견줬고, 접속 제한(429)으로 못 읽은 8곳은 제목과 얼굴만으로 확인했습니다: shopper-viewed-through-a-mirror, smiling-office-presentation, two-people-in-a-car-look-at-a-map-while-smiling, two-people-work-together-to-making-cookie, video-calling-family-and-friends-at-new-year, web-designer-starting-her-day, woman-works-at-her-desk-with-a-laptop, young-adult-with-bright-neon-lights.
+붙인 성별과 원본 제목이 어긋나는 사람: 0. 꼬리표(원본 페이지의 «also about»)는 읽은 곳만 견줬고, **사진 설명(꼬리표)으로 성별을 확인하지 못한 사람은 11명**입니다(앞 기록의 8명을 바로잡음). ① 접속 제한(429)으로 원본 페이지를 못 읽은 8명 — 김지은(m1)·이하늘(m3)·김민은(gm228)·남예빈(gm1406)·류지연(gm856)·박재호(gm2742)·백주담(gm89)·우소준(gm6) ② 제목에도 꼬리표에도 성별이 없던 3명 — 최민아(m4)·윤채영(gm2308)·신채율(gt4). 이 11명은 제목과 얼굴만 보고 정했습니다. 못 읽은 8곳: shopper-viewed-through-a-mirror, smiling-office-presentation, two-people-in-a-car-look-at-a-map-while-smiling, two-people-work-together-to-making-cookie, video-calling-family-and-friends-at-new-year, web-designer-starting-her-day, woman-works-at-her-desk-with-a-laptop, young-adult-with-bright-neon-lights.
 
 | id | 이름 | 붙인 성별 | 원본 제목 | 근거 |
 |---|---|---|---|---|
