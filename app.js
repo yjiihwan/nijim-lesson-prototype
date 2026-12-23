@@ -4068,7 +4068,7 @@
         </span>
         <span class="chev" aria-hidden="true">›</span></div>`;
     };
-    const arrangedHtml = `<div class="sec-title" id="mb-arr">선생님과 시간 정해서 하는 수업 <span class="muted small" style="font-weight:var(--fw-bold,600)">날짜와 상관없이 요청해요</span></div>
+    const arrangedHtml = `<div class="sec-title" id="mb-arr">선생님과 시간 정해서 하는 수업<br><span class="muted small" style="font-weight:var(--fw-bold,600)">날짜와 상관없이 원하는 시간을 요청해요</span></div>
       ${arranged.length ? arranged.map((c) => {
         const pend = mArrs().filter((a) => a.memberId === DB.me.member && a.classId === c.id && negoState(a) === "pending").length;
         const g0 = bookGuard(c, DB.me.member), ok = g0.ok;
