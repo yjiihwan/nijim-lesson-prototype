@@ -1,4 +1,5 @@
-/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.03 (2026-12-23 형 «추천대로ㄱ»): 화면 문구에서 겹화살 따옴표와 말을 잇는 긴 줄을 빼고 문장을 다듬음(기능 변화 없음). 새 문구에도 쓰지 않는다. 곧 없앨 판매·환불·일시정지 창은 그대로 둠
+/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.04 (2026-12-23 형 «이 회차 쉬기 버튼은 맨 아래로»): 수업 상세의 «이 회차 쉬기»를 화면 맨 끝으로(skipLastHtml). 동작·알림 그대로
+   v3.03 (2026-12-23 형 «추천대로ㄱ»): 화면 문구에서 겹화살 따옴표와 말을 잇는 긴 줄을 빼고 문장을 다듬음(기능 변화 없음). 새 문구에도 쓰지 않는다. 곧 없앨 판매·환불·일시정지 창은 그대로 둠
    v3.02 (2026-12-23 형 «모두 추천대로ㄱ» 검수 고치기 4/4 — 편의·프로필 사진): 이미 예약한 회원은 못 고름(ccTaken) · 긴 설명·거르기 칸 접기(foldNote·cbFiltersHtml)
         · 지난번과 같은 시간(arrLast) · 결석 이의 마감 이틀 전 할 일+알림(sweepNoshowDue) · 내역은 최근 쓴 멤버십 먼저(mhOrder) · 판매 칸으로 바로(landOn)
         · 담당 변경·대강은 얼굴 있는 «선생님 고르기» 창(tpHtml). 규칙 = handoff/ease_photo_v302.md
@@ -4928,9 +4929,6 @@
         <div class="mt8"><span class="badge ${done ? "b-gray" : "b-green"}">${done ? "종료" : live ? `수업 중 · ${endT(s)}까지` : "예정"}</span>
         <span class="badge ${priv ? "b-rose" : "b-blue"}">${priv ? "개인 1:1" : `그룹 · ${seats.length}/${c.capacity}명`}</span>${w.length ? `<span class="badge b-warn">대기 ${w.length}명</span>` : ""}${ov.length ? `<span class="badge b-danger say">시간 겹침 ${ov.length}건</span>` : ""}${recurBadge(s)}</div></div>
       ${recurSlotHtml(s, "t")}
-      ${/* v2.77 (형 12-16 «A안ㄱ»): 단발 회차(PT 등)도 «이 회차 쉬기» — 반복 회차와 같은 버튼·같은 창. 대강으로 맡은 회차는 담당 선생님 몫 */ ""}
-      ${!recurOf(s) && !subMine && c.teacherId === DB.me.teacher && s.status === "scheduled" && !isPast(s) ? `<div class="card"><div class="btn-row"><button class="btn sm ghost" onclick="App.recurSkipAsk('${s.id}','t')">이 회차 쉬기</button></div>
-        <div class="muted small mt4">이 날 하루만 쉬어요 · 예약한 회원과 센터에 알림이 가요</div></div>` : ""}
       ${ov.length ? `<div class="banner warn">${icb("alert")}<span>같은 시간대에 <b>${ov.map((o) => `${t12(o.time)} ${esc(clsTitle(o.classId))}${isMultiCenterTeacher() ? ` (${centerNameOf(slotCenter(o))})` : ""}`).join(", ")}</b> 수업이 함께 잡혀 있어요. 확인하고 진행해 주세요.</span></div>` : ""}
       <div class="sec-title">참석자</div>
       <div class="card flat">${seats.length ? seats.map((b) => {
@@ -4957,7 +4955,8 @@
         : `<div class="banner">${icb("clock")}<span>참석자가 없어 보고할 내용이 없는 수업이에요.</span></div>`)
         : live && unreported.length ? `<button class="btn ghost" onclick="App.reportAsk('${s.id}')">일찍 끝났어요 · 수업 끝 보고</button>
            <p class="muted small mt8" style="text-align:center">${endT(s)}에 끝나면 보고할 수업으로 알려 드려요.</p>`
-        : `<button class="btn ghost" disabled style="color:var(--text-disabled)">${live ? "예약한 회원이 없는 수업이에요" : "수업 종료 후 수업 끝 보고할 수 있어요"}</button>`}`, { back: true });
+        : `<button class="btn ghost" disabled style="color:var(--text-disabled)">${live ? "예약한 회원이 없는 수업이에요" : "수업 종료 후 수업 끝 보고할 수 있어요"}</button>`}
+      ${skipLastHtml(s, "t")}`, { back: true });
   }
   // B3: «회원 지정해서 바로 확정» — 회원 필터(센터 정책), 기존 회차 합류, 과거 차단(S-2)
   // v2.61: A안은 «고른 행이 곧 차감 대상»이라, 못 쓰는 멤버십 줄을 보여 주고 제출 때 거절하면 안 된다.
@@ -7939,6 +7938,11 @@
         <div class="btn-row mt8">${anchor ? `<button class="btn sm ghost" onclick="App.slotEditAsk('${anchor.id}','${role}')">요일·시간 바꾸기</button>` : ""}
           <a class="btn sm ghost" href="#/${role === "t" ? "t/settings/recur" : "c/policy/recur"}">반복 설정</a></div></div>`;
   }
+  // v3.04 (형 12-23): 드물게 쓰는 «이 회차 쉬기»는 수업 상세 맨 끝 — 단발·반복, 선생님·센터 모두 이 한 곳에서 그린다.
+  //   선생님은 담당 선생님만(대강으로 맡은 회차는 담당 선생님 몫). 지난·취소된 회차엔 없다.
+  const canSkipSlot = (sl, role) => sl.status === "scheduled" && !isPast(sl) && (role !== "t" || (cls(sl.classId) || {}).teacherId === DB.me.teacher);
+  const skipLastHtml = (sl, role) => canSkipSlot(sl, role) ? `<div class="card skip-last"><div class="btn-row"><button class="btn sm ghost" onclick="App.recurSkipAsk('${sl.id}','${role}')">이 회차 쉬기</button></div>${role === "t" ? `
+        <div class="muted small mt4">이 날 하루만 쉬어요 · 예약한 회원과 센터에 알림이 가요</div>` : ""}</div>` : "";
   // v2.28 ④⑤: 반복 회차의 예외 처리 블록 — 회차 상세(선생님·센터 공용)
   function recurSlotHtml(sl, role) {
     const r = recurOf(sl);
@@ -7952,12 +7956,10 @@
         <div class="row"><span class="grow"><b>🔁 매주 같은 시간 수업이에요</b>
           <div class="muted small mt4">${recurLabel(r)} · ${recurEndLabel(r)}${r.active ? "" : " · 지금은 중단됨"}</div>
           ${sl.detached ? `<div class="muted small mt4">이 수업만 따로 옮긴 수업이에요. 앞으로의 일괄 변경에 휩쓸리지 않아요.</div>` : ""}</span></div>
-        ${isHoli(sl.date) ? `<div class="hint mt8"><b>${esc(holiName(sl.date))}</b> 공휴일이지만 수업은 <b>그대로 진행</b>돼요. 쉬려면 '이 회차 쉬기'를 눌러 주세요.</div>` : ""}
+        ${isHoli(sl.date) ? `<div class="hint mt8"><b>${esc(holiName(sl.date))}</b> 공휴일이지만 수업은 <b>그대로 진행</b>돼요.${canSkipSlot(sl, role) ? " 쉬려면 맨 아래 '이 회차 쉬기'를 눌러 주세요." : ""}</div>` : ""}
         ${editable && notOwner ? `<div class="hint mt8">이 회차 쉬기·요일·시간 변경·반복 설정은 담당 <b>${esc(tName(c0.teacherId))} 선생님</b>만 할 수 있어요. 바꿔야 하면 담당 선생님이나 센터에 말해 주세요.</div>` : ""}
-        ${/* v2.76 X2·H5: 회차엔 «이 회차 쉬기»만(대강 지정은 아래 칸). 반복 전체를 바꾸는 «요일·시간 바꾸기·반복 설정»은 수업 상세로 옮겼고, 반복 설명 3줄은 뺐다. */ ""}
-        ${editable && !notOwner ? `<div class="btn-row mt8">
-          <button class="btn sm ghost" onclick="App.recurSkipAsk('${sl.id}','${role}')">이 회차 쉬기</button></div>
-          ${canClassManage(role, c0) ? `<a class="link-row mt8" href="#/${role}/class/${c0.id}">요일·시간 바꾸기·반복 설정은 수업 상세에서 ›</a>` : ""}` : ""}
+        ${/* v2.76 X2·H5: 회차엔 «이 회차 쉬기»만(v3.04 화면 맨 끝 skipLastHtml). 반복 전체를 바꾸는 «요일·시간 바꾸기·반복 설정»은 수업 상세로 옮겼고, 반복 설명 3줄은 뺐다. */ ""}
+        ${editable && !notOwner && canClassManage(role, c0) ? `<a class="link-row mt8" href="#/${role}/class/${c0.id}">요일·시간 바꾸기·반복 설정은 수업 상세에서 ›</a>` : ""}
       </div>`;
   }
   // v2.39 E: 수업 자체엔 날짜가 없다 — 기간 필터의 기준은 «앞으로 가장 가까운 회차»(없으면 마지막 회차)로 잡는다.
@@ -8227,7 +8229,6 @@
         return `<div class="banner">${icb("bell")}<span>${s.offBy === "teacher" ? `${esc(slotTeacherName(s))} 선생님이 쉬었어요 · ` : ""}회원 <b>${as.length}명</b>에게 알림이 갔어요 · <b>${acked}명</b> 확인했어요</span></div>`;
       })()}
       ${recurSlotHtml(s, "c")}
-      ${!recurOf(s) && s.status === "scheduled" && !isPast(s) ? `<div class="card"><div class="btn-row"><button class="btn sm ghost" onclick="App.recurSkipAsk('${s.id}','c')">이 회차 쉬기</button></div></div>` : ""}
       ${subPanelHtml(s)}
       ${ov.length ? `<div class="banner warn">${icb("alert")}<span>${slotTeacherName(s)} 선생님이 같은 시간대에 <b>${ov.map((o) => `${t12(o.time)} ${esc(clsTitle(o.classId))}`).join(", ")}</b> 수업도 맡고 있어요.</span></div>` : ""}
       <div class="sec-title">예약자</div>
@@ -8240,7 +8241,8 @@
       }).join("") : `<p class="muted">예약자가 없어요.</p>`}</div>
       ${w.length ? `<div class="sec-title">대기열</div><div class="card flat">${w.map((b) => `
         <div class="slot">${av("m", b.memberId, "s")}<span class="grow"><b>${esc(memberName(b.memberId))}</b></span><span class="badge b-warn">${offerOn(b) ? `답 기다림 · ${offerT(b)}까지` : `대기 ${b.pos}번`}</span>${DB.policy.waitlistPromote !== "auto" && !offerOn(b) && s.status === "scheduled" && !isPast(s) && seatHeld(s.id) < c.capacity ? `<button type="button" class="btn sm ghost" onclick="App.waitUp('${b.id}')">예약으로 올리기</button>` : ""}</div>`).join("")}</div>
-        <p class="muted small">자리가 나면 ${DB.policy.waitlistPromote === "auto" ? "순번대로 자동 확인돼요" : "센터가 직접 예약으로 올려요"}. 무료 취소 시간이 지난 수업은 회원에게 물어보고 좋다고 해야 예약돼요.</p>` : ""}`, { back: true });
+        <p class="muted small">자리가 나면 ${DB.policy.waitlistPromote === "auto" ? "순번대로 자동 확인돼요" : "센터가 직접 예약으로 올려요"}. 무료 취소 시간이 지난 수업은 회원에게 물어보고 좋다고 해야 예약돼요.</p>` : ""}
+      ${skipLastHtml(s, "c")}`, { back: true });
   }
   // v2.74 (센터 I4): «해야 할 일 › 보고 안 된 수업» — 선생님이 «수업 끝 보고»를 하면 여기서 빠진다
   function vCUnreported() {
