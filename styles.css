@@ -1206,6 +1206,13 @@ select { min-height: 44px; }
 .tone2 { background: #eaf7ee; border-color: #a8dcb8; } i.cg-dot.tone2 { background: #2f9e57; }
 .tone3 { background: #fff5e6; border-color: #f3cf96; } i.cg-dot.tone3 { background: #d98a12; }
 .tone4 { background: #f2efff; border-color: #c8bdf5; } i.cg-dot.tone4 { background: #6b55d8; }
+/* v3.07 구분색 6~10번째 — 바탕이 조금 더 진해 옅은 글자를 한 단계 진하게(대비 4.5:1 이상) */
+.tone5 { background: #cff3f0; border-color: #4fc4bf; } i.cg-dot.tone5 { background: #0aa3a8; }
+.tone6 { background: #f1f5c0; border-color: #b9c43a; } i.cg-dot.tone6 { background: #9aab00; }
+.tone7 { background: #fadafa; border-color: #e07fe6; } i.cg-dot.tone7 { background: #c22fd0; }
+.tone8 { background: #d3dff8; border-color: #7391d6; } i.cg-dot.tone8 { background: #1d3a8a; }
+.tone9 { background: #e9d9cc; border-color: #b08b6e; } i.cg-dot.tone9 { background: #6b4429; }
+.cg-blk:is(.tone5, .tone6, .tone7, .tone8, .tone9) { --text-muted: #565660; }
 i.cg-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; vertical-align: 0; border: 0; }
 .cb-chip i.cg-dot { margin-right: 6px; }
 @media (min-width: 1024px) { .cg-views { width: 240px; } }
@@ -1842,3 +1849,25 @@ button.mh-q.cf-open { width: 100%; font: inherit; font-size: var(--fs-body); col
 .arr-last > .grow, .cb-fsum > .grow { flex: 1; min-width: 0; }
 .tp-sheet .mh-grp.mt12 { margin-top: 18px; } .modal p + .field { margin-top: 14px; }
 @media (max-width: 767px) { .sally-min { flex-wrap: wrap; } .sally-min > .grow { flex: 1 1 100%; } }
+
+/* ══ v3.07 많으면 «검색해서 고르기» 한 칸 — 모양은 휴대폰 접힌 줄(.cb-fsum)과 같다. 창은 담당 선생님 고르기 창 그대로 */
+.fpk { flex: 0 1 280px; min-width: 0; display: flex; align-items: center; min-height: 44px; border: 1px solid var(--border-strong); border-radius: 12px; background: var(--surface); color: var(--text); }
+.fpk-b { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 42px; padding: 6px 12px 6px 14px; border: 0; background: none; color: inherit; font: inherit; font-size: var(--fs-body); font-weight: var(--fw-bold); text-align: left; cursor: pointer; }
+.fpk-n { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fpk-c { flex: none; font-size: var(--fs-body); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fpk-b .cb-fcar { margin-left: auto; }
+.cb-filters.open .fpk .cb-fcar { transform: none; } /* 접기 화살표만 돈다 */
+:is(.fpk-sheet .mh-q-in, #flt-q-c-classes)::-webkit-search-cancel-button { -webkit-appearance: none; width: 20px; height: 20px; border-radius: 50%; cursor: pointer; background: var(--border) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M6.5 6.5l7 7M13.5 6.5l-7 7' stroke='%236b6b73' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.fpk i.cg-dot, .fpk-r i.cg-dot { margin-right: 0; flex: none; }
+.fpk.on { background: var(--surface-rose); border-color: var(--cta); color: var(--cta); } .fpk.on .cb-fcar { color: inherit; }
+.fpk .mh-q-x { margin-right: 10px; }
+.fpk-row, .role-c .cb-frow.fpk-row { display: flex; flex-wrap: wrap; gap: 8px; padding-left: 0; }
+.fpk-row#tm-ctrs .fpk { flex: 1 1 100%; }
+.fpk-sheet .fpk-r[data-t=""] { margin-bottom: 8px; }
+@media (max-width: 767px) { .fpk { flex: 1 1 100%; } .cb-filters:has(.cb-fsum):not(.open) > .cb-frow.fpk-row { display: none; } }
+/* 일 보기 머리: 이름과 호칭은 늘 한 줄, 길면 이름만 말줄임 */
+.cg-wrap { --hcol: 58px; --tcol: 0px; }
+.cg-tn { display: flex; gap: 4px; white-space: nowrap; } .cg-tnm { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .cg-tn .hon { flex: none; }
+.cg-ch:has(.av) { min-width: 0; padding-inline: 4px; } .cg-ch:has(.av) .av { flex: none; }
+@media (min-width: 600px) { .cg-wrap { --tcol: 172px; } }
+@media (min-width: 768px) { .role-c .cg-wrap { --hcol: 76px; } }

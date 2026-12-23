@@ -1,4 +1,6 @@
-/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.06 (2026-12-24 형 «판매·환불·판매설정은 별도로 구현돼 있어 중복»): 판매·상품 만들기·환불·일시정지·결제정보 수정 화면과 처리를 없앰.
+/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.07 (2026-12-24 형 «10명까지는 지금처럼 버튼, 넘으면 추천대로»): 선생님·수업이 10을 넘거나 선생님 소속 센터가 3을 넘으면
+        버튼 줄 대신 «검색해서 고르는 창»(fpk*) · 일 보기 이름 한 줄 · 수업 관리 검색(cat.find) · 구분색 10가지(CG_TONES). 규칙 = handoff/many_items_v307.md
+   v3.06 (2026-12-24 형 «판매·환불·판매설정은 별도로 구현돼 있어 중복»): 판매·상품 만들기·환불·일시정지·결제정보 수정 화면과 처리를 없앰.
         기존 서비스가 상태를 바꾼 «뒤»의 반응만 passEvent 하나로 받는다(restore·payfix 추가, 정지로 취소한 예약은 센터 할 일 #/c/review/freeze). 받을 값 = handoff/pass_events_v306.md
    v3.05 (2026-12-24 형 «추천대로ㄱ»): 정원을 늘리면 앞으로의 회차마다 대기 순서대로 예약(updateClass → fillSeats → promoteWaitlist). 줄일 때는 답을 기다리는 자리도 셈. 규칙 = handoff/booking_rules_v299.md 7장
    v3.04 (2026-12-23 형 «이 회차 쉬기 버튼은 맨 아래로»): 수업 상세의 «이 회차 쉬기»를 화면 맨 끝으로(skipLastHtml). 동작·알림 그대로
@@ -3005,7 +3007,7 @@
       const [t0, y0] = d.hist[0], [t1, y1] = d.hist[d.hist.length - 1];
       const v = t1 > t0 ? ((y1 - y0) / (t1 - t0)) * 1000 : 0;
       if (ctl.y + project(v) > ctl.H * 0.42 && ctl.y > 0) {
-        sheetCtl = null;
+        sheetCtl = null; unlockBg(); sheetBack(ctl); // 끌어서 닫아도 뒤 화면 잠금을 푼다
         if (REDUCE.matches) { ctl.wrap.remove(); return; }
         ctl.anim = spring({ from: ctl.y, to: ctl.H, velocity: v, damping: 1, response: 0.28, onUpdate: ctl.set, onDone: () => ctl.wrap.remove() });
       } else {
@@ -3017,6 +3019,8 @@
     ctl.sheet.addEventListener("pointercancel", release);
   }
   let modalScrollY = 0;
+  // v3.07: 창을 연 칸으로 초점을 돌려준다(modal() 뒤에 sheetCtl.back = 선택자)
+  const sheetBack = (ctl) => { const el = ctl && ctl.back && document.querySelector(ctl.back); if (el) el.focus({ preventScroll: true }); };
   function unlockBg() {
     if (!document.body.classList.contains("modal-open")) return;
     document.documentElement.classList.remove("modal-open");
@@ -3031,6 +3035,7 @@
     ctl.anim && ctl.anim.stop();
     ctl.wrap.style.pointerEvents = "none"; // v2.58 QA: 닫히는 애니메이션 중 버튼 재클릭(이중 실행) 차단
     if (instant) { ctl.wrap.remove(); return; }
+    sheetBack(ctl);
     if (REDUCE.matches) {
       ctl.wrap.style.transition = "opacity .18s ease";
       ctl.wrap.style.opacity = "0";
@@ -6227,15 +6232,18 @@
   };
   // v2.88: 센터는 회원 소속이 아니라 «멤버십»(passCenter)으로 판정 — 두 센터에 멤버십이 있는 회원은 카드마다 자기 센터.
   // 탭마다 고를 수 있는 센터 = 지금 소속 센터(0명이어도) + 그 탭에 실제로 있는 센터(지난 소속). 1곳뿐이면 이름·고르기 없음.
-  function tMemCenters(list) {
-    const ids = [...new Set(myTeacherCenters().concat(list.map((x) => passCenter(x.p))))];
-    return ids.length > 1 ? ids : [];
-  }
+  const tMemIds = (list) => [...new Set(myTeacherCenters().concat(list.map((x) => passCenter(x.p))))];
   const tMemN = (list) => new Set(list.map((x) => x.p.memberId)).size;
   // 고른 센터가 그 탭에 없으면(지난 소속 센터 등) 그 탭은 «전체»로 본다 — 회원이 사라진 것처럼 보이지 않게
-  function tMemPick(list) {
-    const ids = tMemCenters(list), ctr = ids.includes(tMemCtr) ? tMemCtr : null;
+  function tMemPick(list, box) {
+    const raw = tMemIds(list), ids = box || raw.length > 1 ? raw : [], ctr = ids.includes(tMemCtr) ? tMemCtr : null;
     return { ids, ctr, list: ctr ? list.filter((x) => passCenter(x.p) === ctr) : list };
+  }
+  // v3.07: 버튼(3곳까지)이냐 한 칸이냐는 두 탭 센터를 합친 수로 정한다 — 탭을 바꿀 때 모양이 뒤바뀌지 않게
+  function tMemView() {
+    const { on, done } = tMyMembers(DB.me.teacher), box = tMemIds(on.concat(done)).length > PICK_MAX_CTR;
+    const pOn = tMemPick(on, box), pDone = tMemPick(done, box), isDone = tMemTab === "done";
+    return { box, pOn, pDone, all: isDone ? done : on, cur: isDone ? pDone : pOn };
   }
   // v2.98: 회원 한 명 = 한 묶음(멤버십이 여럿이면 그 안에 줄을 더한다). 다음 예약이 있는 회원 → 없는 회원 순서로 두 묶음.
   function tMemGroups(list, tab, showCtr) {
@@ -6254,10 +6262,7 @@
     return tab === "on" ? box("다음 예약이 있어요", rows.filter((r) => r.next)) + box("다음 예약이 없어요", rows.filter((r) => !r.next)) : box("", rows);
   }
   function vTMembers() {
-    const tid = DB.me.teacher;
-    const { on, done } = tMyMembers(tid);
-    const pOn = tMemPick(on), pDone = tMemPick(done);
-    const all = tMemTab === "done" ? done : on, cur = tMemTab === "done" ? pDone : pOn, list = cur.list;
+    const { box, pOn, pDone, all, cur } = tMemView(), list = cur.list;
     if (cur.ctr !== tMemCtr) tMemCtr = null;
     const cName = cur.ctr ? esc(centerNameOf(cur.ctr)) : "";
     const chip = (cid, label, n) => `<button type="button" class="chip" aria-pressed="${cur.ctr === cid}" onclick="App.tMemCtr('${cid || ""}')">${label} ${n}명</button>`.replace('class="chip"', `class="chip${cur.ctr === cid ? " on" : ""}"`);
@@ -6268,7 +6273,7 @@
       <p class="muted small mt8">${tMemTab === "on" ? `${cName ? `${cName}에서` : "센터가"} 나를 담당으로 정한 1:1 회원이에요(멤버십 ${list.length}개). 담당은 센터가 정하고 바꿔요.`
         : `${cName ? `${cName}에서 ` : ""}기간이 끝났거나 횟수를 다 썼거나 담당이 바뀐 회원이에요.`}</p>
       ${all.length > 6 ? `<div class="mh-q asg-find mt8"><span class="mh-q-ic">${IC.search}</span><input class="mh-q-in" type="search" autocomplete="off" placeholder="회원 이름 찾기" aria-label="회원 이름 찾기" value="${esc(tMemQ)}" oninput="App.tMemFind(this.value)"></div>` : ""}
-      ${cur.ids.length ? `<div class="chips tm-ctrs mt8" id="tm-ctrs" role="group" aria-label="센터별로 보기">${chip(null, "전체", tMemN(all))}${cur.ids.map((cid) => chip(cid, esc(centerNameOf(cid)), tMemN(all.filter((x) => passCenter(x.p) === cid)))).join("")}</div>` : ""}
+      ${box ? `<div class="fpk-row mt8" id="tm-ctrs">${fpkBoxHtml("tmC")}</div>` : cur.ids.length ? `<div class="chips tm-ctrs mt8" id="tm-ctrs" role="group" aria-label="센터별로 보기">${chip(null, "전체", tMemN(all))}${cur.ids.map((cid) => chip(cid, esc(centerNameOf(cid)), tMemN(all.filter((x) => passCenter(x.p) === cid)))).join("")}</div>` : ""}
       <div class="mt12" id="tm-list">${list.length ? tMemGroups(list, tMemTab, cur.ids.length > 0)
         : `<div class="card flat"><p class="muted">${cName ? (tMemTab === "on" ? `${cName}에는 아직 담당 회원이 없어요. 센터가 담당을 정하면 여기에 보여요.` : `${cName}에는 끝난 회원이 없어요.`)
           : tMemTab === "on" ? "아직 담당 회원이 없어요. 센터가 담당을 정하면 여기에 보여요." : "끝난 회원이 없어요."}</p></div>`}</div>
@@ -7510,10 +7515,13 @@
   const FLT_REVERSED = "기간이 뒤집혔어요. 시작일이 종료일보다 뒤예요. 두 날짜를 바꿔 골라 주세요.";
   const fltUI = {};
   const fltEsc = (s) => String(s == null ? "" : s).replaceAll('"', "&quot;");
+  // v3.07: 칸에 find 가 있으면 기간 없이 찾기 칸만 — 다른 칸(그만한 수업)에서 건 기간이 여기까지 따라오지 않게 기간은 «전체»로 본다
+  const fltFind = (st) => !!(fltCat(st) || {}).find;
+  const fltPer = (st) => (fltFind(st) ? "all" : st.period);
   function fltRange(st) {
-    if (st.period === "custom") return [st.from || "", st.to || ""];
+    if (fltPer(st) === "custom") return [st.from || "", st.to || ""];
     const T = DB.TODAY;
-    switch (st.period) {
+    switch (fltPer(st)) {
       case "p7": return [addDays(T, -7), T];
       case "p30": return [addDays(T, -30), T];
       case "p90": return [addDays(T, -90), T];
@@ -7534,13 +7542,13 @@
   }
   // v2.76 H1: 날짜가 있는 목록의 검색·기간은 «기록» 칩(rec) 안에서만 쓴다 — 첫 화면(할 일·앞으로)에서는 도구도, 거르기도 없다.
   //   날짜 없는 목록(dated:false — 소속 선생님·상품·판매 멤버십)은 검색칸 그대로.
-  const fltToolsOn = (st) => st.opts.dated === false || !!st.opts.rec || !!(fltCat(st) || {}).rec;
-  const fltActive = (st) => fltToolsOn(st) && (!!st.q.trim() || st.period !== "all");
+  const fltToolsOn = (st) => st.opts.dated === false || !!st.opts.rec || !!(fltCat(st) || {}).rec || fltFind(st);
+  const fltActive = (st) => fltToolsOn(st) && (!!st.q.trim() || fltPer(st) !== "all");
   const fltReversed = (st) => { const [f, t] = fltRange(st); return !!(f && t && f > t); };
   function fltMatch(st, it) {
     const q = st.q.trim().toLowerCase();
     if (q && !String(it.txt || "").toLowerCase().includes(q)) return false;
-    if (st.period === "all") return true;
+    if (fltPer(st) === "all") return true;
     const [from, to] = fltRange(st);
     if (!from && !to) return true;          // «직접 지정»인데 아직 안 골랐으면 거르지 않는다
     const d = it.date || "";
@@ -7561,14 +7569,14 @@
     const list = fltToolsOn(st) ? all.filter((it) => fltMatch(st, it)) : all;
     const rev = fltReversed(st);
     // v2.59: 기간을 걸면 «날짜 없는 항목»이 조용히 빠진다 — 몇 건이 빠졌는지 한 줄로 밝힌다
-    const undated = fltToolsOn(st) && st.period !== "all" ? all.filter((it) => !it.date).length : 0;
+    const undated = fltToolsOn(st) && fltPer(st) !== "all" ? all.filter((it) => !it.date).length : 0;
     const undatedNote = undated ? `<p class="muted small mt8">날짜가 없는 항목 ${undated.toLocaleString("ko-KR")}건은 전체 기간에서만 보여요.</p>` : "";
     if (!list.length) {
       return `<div class="card flat mb-empty"><div class="em">${IC.empty}</div>
-        <p class="muted mt8">${rev ? FLT_REVERSED : fltActive(st) ? FLT_NORESULT : (cat.empty || st.opts.empty || "아직 표시할 항목이 없어요.")}</p>
+        <p class="muted mt8">${rev ? FLT_REVERSED : fltActive(st) ? cat.none || FLT_NORESULT : (cat.empty || st.opts.empty || "아직 표시할 항목이 없어요.")}</p>
         ${/* v2.66 QA: «비어 있어요»만 있고 다음 행동이 없으면 막다른 길이다. 검색 결과가 0건인 경우는 제외(그땐 조건 지우기가 답). */ ""}
         ${!rev && !fltActive(st) && (cat.emptyCta || st.opts.emptyCta) ? (cat.emptyCta || st.opts.emptyCta) : ""}
-        ${fltActive(st) ? `<button class="btn ghost mt12" onclick="App.fltReset('${key}')">검색 조건 지우기</button>` : ""}</div>${undatedNote}`;
+        ${fltActive(st) ? `<button class="btn ghost mt12" onclick="App.fltReset('${key}')">${fltFind(st) ? "검색어 지우기" : "검색 조건 지우기"}</button>` : ""}</div>${undatedNote}`;
     }
     // ══ v2.65: 렌더 상한 + 지연 조립 ══
     // 멤버십 관리처럼 «수천 건»이 대상인 화면이 생겼다. 전건을 미리 문자열로 조립하면 화면이 통째로 멎는다
@@ -7600,7 +7608,7 @@
   function fltToolsHtml(key, st, opts) {
     if (!fltToolsOn(st)) return "";
     const input = `<input type="search" class="flt-q" id="flt-q-${key}" placeholder="${fltEsc(opts.ph || "검색")}" value="${fltEsc(st.q)}" oninput="App.fltQ('${key}', this.value)" autocomplete="off" aria-label="${fltEsc(opts.ph || "검색")}">`;
-    if (opts.dated === false) return `<div class="flt-tools">${input}</div>`;
+    if (opts.dated === false || fltFind(st)) return `<div class="flt-tools">${input}</div>`;
     const pl = (FLT_PERIODS.find(([k]) => k === st.period) || FLT_PERIODS[0])[1];
     const qOpen = st.qOpen || !!st.q;
     return `<div class="flt-tools flt-tools2">
@@ -7804,6 +7812,7 @@
         ${c.status === "closed" ? `<div class="muted small mt4">사유: ${esc(c.closedReason)}</div>` : ""}</span>
         ${auth.ok ? `<span class="arrow" style="color:var(--text-disabled)">›</span>` : ""}</div></${auth.ok ? "button" : "div"}>`;
     const clsIt = (c) => ({ txt: `${esc(c.title)} ${esc(tName(c.teacherId))} ${c.scheduleLabel} ${eligLabel(c)} ${c.status === "closed" ? "그만함" : ""}`, date: clsNextDate(c), html: card(c) });
+    const live = list.filter((c) => c.status !== "closed");
     return `
       ${isT ? (auth.ok
         ? `<div class="fold-box">${foldNote("수업 만들기·관리 권한이 있어요", `<b>${auth.via}</b><br>내 수업의 개설·수정·그만하기가 가능해요.`)}</div>`
@@ -7816,7 +7825,8 @@
       ${fltHtml(role + "-classes", { initial: isT && tClsInit === "closed" ? "closed" : "all", cats: [{ k: "all", label: isT ? "내 수업" : "수업 목록",
           empty: isT ? "담당 수업이 없어요. 수업 만들기로 첫 수업을 만들어 보세요." : "등록된 수업이 없어요.",
           wrap: (rows) => `<div class="cards">${rows}</div>`,   // 수업 카드 목록 — 센터 넓은 화면에선 그리드(.cards), 모바일에선 시각 무변경
-          items: list.filter((c) => c.status !== "closed").map(clsIt) }]
+          find: !isT && live.length > PICK_MAX, none: "찾는 수업이 없어요. 수업명이나 선생님 이름을 다시 확인해 주세요.", // v3.07: 센터 수업이 10개를 넘으면 위에 찾기 칸
+          items: live.map((c) => Object.assign(clsIt(c), isT ? {} : { txt: `${c.title} ${tName(c.teacherId)}` })) }]
           .concat(list.some((c) => c.status === "closed") ? [{ k: "closed", label: "그만한 수업", rec: true, wrap: (rows) => `<div class="cards">${rows}</div>`,
             empty: "그만한 수업이 없어요.", items: list.filter((c) => c.status === "closed").map(clsIt) }] : []),
         ph: "수업명·선생님 검색" })}
@@ -7965,7 +7975,7 @@
         <span class="cnt">${ss.length ? `${ss.length}건` : ""}</span></button>`;
     };
     const fchip = (label, on, fn) => `<button type="button" class="cb-chip${on ? " on" : ""}" onclick="${fn}">${label}</button>`;
-    const teachers = DB.teachers.filter((t) => DB.classes.some((c) => c.status !== "closed" && c.teacherId === t.id));
+    const teachers = cbTeachers();
     const item = (s) => {
       const c = cls(s.classId) || { title: "(삭제된 수업)", capacity: 0, duration: DEFAULT_DURATION_MIN };
       const carry = carryBadge(s, sel); // v2.67 QA② A-6
@@ -8341,6 +8351,11 @@
   // S-5: 정산 = 라인 동적 집계. held 제외·멱등 전송·전송 후 이의 경고
   // v2.21 (형 지시 08-18): 상단 월간 캘린더(날짜별 회차 수·상태 점) + 날짜 탭 시 그 날 내역 리스트.
   // 선생님 필터 칩은 캘린더·날짜 리스트·하단 선생님 카드에 공통 적용. 캘린더 문법=센터 예약(v2.20)·회원 캘린더 공용.
+  const PICK_MAX = 10, PICK_MAX_CTR = 3; // v3.07: 이 수까지는 버튼, 넘으면 검색해서 고르는 창(«전체» 버튼은 안 센다)
+  // 그 달 정산 내역이 있는 선생님
+  const csTeachers = (ym) => { const inYm = (d) => (d || "").slice(0, 7) === ym;
+    return DB.teachers.filter((t) => cSlines().some((l) => l.status !== "removed" && l.teacherId === t.id && inYm(slineDate(l)))
+      || DB.reports.some((r) => r.status === "noshow_final" && rpHere(r) && noshowTeacher(r) === t.id && inYm(rpDate(r)))); };
   let csUI = { sel: null, teacher: "all", detail: false };
   function vCSettlement() {
     const sel = csUI.sel || (csUI.sel = DB.TODAY);
@@ -8400,9 +8415,8 @@
     const fchip = (label, on, fn) => `<button type="button" class="cb-chip${on ? " on" : ""}" onclick="${fn}">${label}</button>`;
     // v2.40: 칩도 선택한 달 기준 (요구 2). 단 «지금 선택된 선생님»은 그 달 내역이 없어도 칩을 남긴다 —
     //   칩이 사라지면 필터가 켜진 채 빈 화면만 보여 «고장»으로 읽힌다. 빈 상태 문구가 대신 설명한다.
-    const chipTeachers = DB.teachers.filter((t) => t.id === csUI.teacher
-      || cSlines().some((l) => l.status !== "removed" && l.teacherId === t.id && inYm(slineDate(l)))
-      || DB.reports.some((r) => r.status === "noshow_final" && rpHere(r) && noshowTeacher(r) === t.id && inYm(rpDate(r))));
+    const monthTs = csTeachers(ym), csBox = monthTs.length > PICK_MAX; // 버튼·칸은 그 달 선생님 수로만 정한다
+    const chipTeachers = DB.teachers.filter((t) => t.id === csUI.teacher || monthTs.includes(t));
     // ── 선택 날짜 내역 리스트 ──
     const lineItem = (l) => {
       const held = l.status === "held";
@@ -8470,7 +8484,7 @@
           : `<button class="btn primary mt12" disabled>급여 계산으로 보내기 <span class="b-sub">(샐리 연결이 필요해요)</span></button>
              <div class="muted small mt4">${sallyRequested() ? "연결 요청을 보냈어요. 운영팀이 연결하면 보낼 수 있어요." : "위 안내에서 연결 요청을 보내면 니짐 운영팀이 연결해 드려요."} 연결 없이 쓰려면 아래 엑셀로 내려받기를 쓰세요.</div>`) : ""}</div>
       <div class="cb-filters">
-        <div class="cb-frow"><span class="cb-flabel">선생님</span>${fchip("전체", csUI.teacher === "all", "App.csTeacher('all')")}${chipTeachers.map((t) => fchip(`${av("t", t.id, "s")}<span>${esc(t.name)}</span>`, csUI.teacher === t.id, `App.csTeacher('${t.id}')`).replace('class="cb-chip', `aria-label="${esc(t.name)} 선생님" class="fp-chip cb-chip`)).join("")}</div>
+        ${csBox ? `<div class="cb-frow fpk-row">${fpkBoxHtml("csT")}</div>` : `<div class="cb-frow"><span class="cb-flabel">선생님</span>${fchip("전체", csUI.teacher === "all", "App.csTeacher('all')")}${chipTeachers.map((t) => fchip(`${av("t", t.id, "s")}<span>${esc(t.name)}</span>`, csUI.teacher === t.id, `App.csTeacher('${t.id}')`).replace('class="cb-chip', `aria-label="${esc(t.name)} 선생님" class="fp-chip cb-chip`)).join("")}</div>`}
       </div>
       <div class="sec-title">선생님별 정산</div>
       ${per.map((x) => `<div class="card"><div class="row fp-row">${av("t", x.t.id, "m")}<span class="grow"><b>${esc(x.t.name)} 선생님</b>
@@ -9185,8 +9199,19 @@
   const cgWeekPx = () => (cgWide() ? 52 : 30); // 주 보기에서 수업 없는 시간의 높이
   const CG_NOW_PX = 42; // 휴대폰에서 «지금»이 든 시간의 최소 높이 — 이보다 낮으면 위아래 시각이 둘 다 «지금» 표시에 가린다
   const cgY = (h) => `calc(var(--cg-h, ${CG_HOUR_PX}px) * ${h})`;
-  const CG_TONES = 5; // 선생님별 옅은 바탕 5가지 — 사방 같은 얇은 테두리만(한쪽 색 띠 없음)
-  const cgTone = (tid) => Math.max(0, DB.teachers.findIndex((t) => t.id === tid)) % CG_TONES;
+  const CG_TONES = 10; // 선생님별 옅은 바탕 10가지(v3.07, 앞 5가지는 그대로) — 사방 같은 얇은 테두리만(한쪽 색 띠 없음)
+  // v3.07: 색 번호는 «이 센터에서 수업을 맡은 순서»로 한 번만 정한다 — 수업 없는 선생님이 번호를 차지하면 10명 안에서도 색이 겹친다. 한 번 정한 번호는 안 바뀐다.
+  // [SERVER] 센터 소속 선생님 행에 tone_no 를 저장해 쓴다(handoff/many_items_v307.md 4장)
+  const cgToneNo = {};
+  function cgTone(tid) {
+    const m = (cgToneNo[DB.center.id] = cgToneNo[DB.center.id] || new Map());
+    if (!m.has(tid)) {
+      const mine = new Set(DB.classes.filter((c) => classCenter(c) === DB.center.id).map((c) => c.teacherId));
+      DB.teachers.forEach((t) => { if (mine.has(t.id) && !m.has(t.id)) m.set(t.id, m.size); });
+      if (!m.has(tid)) m.set(tid, m.size);
+    }
+    return m.get(tid) % CG_TONES;
+  }
   const cgMin = (t) => { const [h, mi] = String(t || "0:0").split(":").map(Number); return h * 60 + mi; };
   // 같은 칸 안에서 시간이 겹치는 수업은 나란히 — 겹치는 묶음마다 줄 수를 따로 센다
   function cgLanes(list) {
@@ -9203,17 +9228,55 @@
     if (group.length) flush();
     return items;
   }
+  // ══ v3.07 많으면 «검색해서 고르기» ══ 선생님·수업은 10까지, 센터는 3까지 버튼. 넘으면 한 칸 + 창(담당 선생님 고르기와 같은 창·같은 asgFilter).
+  //   버튼이냐 칸이냐는 거르기 «전» 개수로 정한다(고를 때마다 모양이 뒤바뀌지 않게).
+  const cbTeachers = () => DB.teachers.filter((t) => DB.classes.some((c) => c.status !== "closed" && c.teacherId === t.id));
+  const cbClasses = () => DB.classes.filter((c) => c.status !== "closed" && classCenter(c) === DB.center.id);
+  const fpkTeacher = (list, cur, set) => ({ title: "선생님 고르기", all: "선생님 전체", ph: "선생님 이름 찾기", none: "찾는 선생님이 없어요.", icon: "users", cur, set,
+    label: (id) => `<i class="cg-dot tone${cgTone(id)}"></i>${av("t", id, "s")}<span class="fpk-n">${esc(tName(id))} 선생님</span>`,
+    items: () => list().slice().sort((a, b) => a.name.localeCompare(b.name, "ko")).map((t) => ({ id: t.id, q: `${t.name} ${t.subject || ""}`, lead: `<i class="cg-dot tone${cgTone(t.id)}"></i>${av("t", t.id, "m")}`, nm: `${esc(t.name)} 선생님`, sub: esc(t.subject || "") })) });
+  const FPK = {
+    cbT: () => fpkTeacher(cbTeachers, cbUI.teacher === "all" ? "" : cbUI.teacher, (id) => { cbUI.teacher = id || "all"; }),
+    csT: () => fpkTeacher(() => csTeachers((csUI.sel || DB.TODAY).slice(0, 7)), csUI.teacher === "all" ? "" : csUI.teacher, (id) => { csUI.teacher = id || "all"; }),
+    cbC: () => ({ title: "수업 고르기", all: "수업 전체", ph: "수업명·선생님 이름 찾기", none: "찾는 수업이 없어요.", icon: "cal", cur: cbUI.cls === "all" ? "" : cbUI.cls, set: (id) => { cbUI.cls = id || "all"; },
+      label: (id) => `<span class="fpk-n">${esc(clsTitle(id))}</span>`,
+      items: () => cbClasses().slice().sort((a, b) => a.title.localeCompare(b.title, "ko", { numeric: true })).map((c) => ({ id: c.id, q: `${c.title} ${tName(c.teacherId)}`, lead: av("t", c.teacherId, "m"), nm: esc(c.title), sub: `${esc(tName(c.teacherId))} 선생님` })) }),
+    tmC: () => { const { all, cur } = tMemView(); const n = (cid) => tMemN(cid ? all.filter((x) => passCenter(x.p) === cid) : all);
+      return { title: "센터 고르기", all: "센터 전체", ph: "센터 이름 찾기", none: "찾는 센터가 없어요.", icon: "home", cur: cur.ctr || "", set: (id) => { tMemCtr = id || null; }, n: (id) => `${n(id)}명`,
+        label: (id) => `<span class="fpk-n">${esc(centerNameOf(id))}</span>`,
+        items: () => cur.ids.map((id) => ({ id, k: n(id), q: centerNameOf(id), lead: "", nm: esc(centerNameOf(id)), side: `${n(id)}명` })).sort((a, b) => b.k - a.k) }; }, // 회원 많은 순, 0명은 맨 아래
+  };
+  function fpkBoxHtml(kind) {
+    const f = FPK[kind](), on = !!f.cur;
+    return `<span class="fpk${on ? " on" : ""}"><button type="button" class="fpk-b" id="fpk-${kind}" aria-haspopup="dialog" onclick="App.fpkOpen('${kind}')">${on ? f.label(f.cur) : `<span class="fpk-n">${f.all}</span>`}${f.n ? `<span class="fpk-c">${f.n(f.cur)}</span>` : ""}<span class="cb-fcar" aria-hidden="true">${svgIc(`<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>`)}</span></button>${
+      on ? `<button type="button" class="mh-q-x" aria-label="${f.all}로 되돌리기" onclick="App.fpkPick('','${kind}')">×</button>` : ""}</span>`;
+  }
+  function fpkSheetHtml(kind) {
+    const f = FPK[kind]();
+    const row = (x) => `<button type="button" class="mh-row asg-row fpk-r${x.id === f.cur ? " on" : ""}" data-t="${x.id}" data-q="${esc((x.q || "").toLowerCase())}" role="radio" aria-checked="${x.id === f.cur}" onclick="App.fpkPick('${x.id}','${kind}')">
+      ${x.lead}<span class="mh-r-main"><span class="mh-r-nm">${x.nm}</span>${x.sub ? `<span class="mh-r-sub">${x.sub}</span>` : ""}</span>${x.side ? `<span class="fpk-c">${x.side}</span>` : ""}<span class="mh-r-side"><span class="asg-ck" aria-hidden="true"></span></span></button>`;
+    return `<div class="mh-sheet asg-sheet fpk-sheet"><h3>${f.title}</h3>
+      <div class="mh-q-wrap"><label class="mh-q"><span class="mh-q-ic">${IC.search}</span><input class="mh-q-in" id="asg-q" type="search" inputmode="search" autocomplete="off" placeholder="${f.ph}" oninput="App.asgFilter(this.value)" aria-label="${f.ph}"></label></div>
+      <div role="radiogroup" aria-label="${f.title}">${row({ id: "", q: "", lead: avIcon(f.icon, "m"), nm: f.all, side: f.n && f.n("") })}
+      <div class="mh-rows" data-g="same">${f.items().map(row).join("")}</div></div>
+      <p class="muted small mh-none" id="asg-none" hidden>${f.none}</p>
+      <div class="btn-row mt12"><button type="button" class="btn ghost" onclick="App.closeModal()">닫기</button></div></div>`;
+  }
   // v3.02: 일·주·월이 같은 칸을 쓴다. 휴대폰에선 «전체 선생님 · 전체 수업» 한 줄로 접어 두고(달력이 먼저 보이게), PC 는 늘 펼친 그대로.
   function cbFiltersHtml(teachers, dot) {
     const fchip = (label, on, fn, tone) => `<button type="button" class="cb-chip${on ? " on" : ""}" onclick="${fn}">${tone != null ? `<i class="cg-dot tone${tone}"></i>` : ""}${label}</button>`;
-    const tOn = cbUI.teacher !== "all", cOn = cbUI.cls !== "all";
+    const tOn = cbUI.teacher !== "all", cOn = cbUI.cls !== "all", classes = cbClasses();
+    const tBox = teachers.length > PICK_MAX, cBox = classes.length > PICK_MAX;
+    const tRow = tBox ? fpkBoxHtml("cbT") : `<div class="cb-frow"><span class="cb-flabel">선생님</span>${fchip("전체", !tOn, "App.cbTeacher('all')")}${teachers.map((t) => fchip(`${av("t", t.id, "s")}<span>${esc(t.name)}</span>`, cbUI.teacher === t.id, `App.cbTeacher('${t.id}')`, dot ? cgTone(t.id) : null).replace('class="cb-chip', `aria-label="${esc(t.name)} 선생님" class="fp-chip cb-chip`)).join("")}</div>`;
+    const cRow = cBox ? fpkBoxHtml("cbC") : `<div class="cb-frow"><span class="cb-flabel">수업</span>${fchip("전체", !cOn, "App.cbClass('all')")}${classes.map((c) => fchip(esc(c.title), cbUI.cls === c.id, `App.cbClass('${c.id}')`)).join("")}</div>`;
+    const box = (h) => `<div class="cb-frow fpk-row">${h}</div>`;
     return `<div class="cb-filters${cbUI.open ? " open" : ""}">
       <button type="button" class="cb-fsum${tOn || cOn ? " on" : ""}" aria-expanded="${!!cbUI.open}" onclick="App.cbFold(this)"><span class="grow">${tOn ? `${esc(tName(cbUI.teacher))} 선생님` : "전체 선생님"} · ${cOn ? esc(clsTitle(cbUI.cls)) : "전체 수업"}</span><span class="cb-fcar" aria-hidden="true">${svgIc(`<path d="m6.5 9.5 5.5 5.5 5.5-5.5"/>`)}</span></button>
-      <div class="cb-frow"><span class="cb-flabel">선생님</span>${fchip("전체", !tOn, "App.cbTeacher('all')")}${teachers.map((t) => fchip(`${av("t", t.id, "s")}<span>${esc(t.name)}</span>`, cbUI.teacher === t.id, `App.cbTeacher('${t.id}')`, dot ? cgTone(t.id) : null).replace('class="cb-chip', `aria-label="${esc(t.name)} 선생님" class="fp-chip cb-chip`)).join("")}</div>
-      <div class="cb-frow"><span class="cb-flabel">수업</span>${fchip("전체", !cOn, "App.cbClass('all')")}${DB.classes.filter((c) => c.status !== "closed" && classCenter(c) === DB.center.id).map((c) => fchip(esc(c.title), cbUI.cls === c.id, `App.cbClass('${c.id}')`)).join("")}</div>
+      ${tBox && cBox ? box(tRow + cRow) : `${tBox ? box(tRow) : tRow}
+      ${cBox ? box(cRow) : cRow}`}
     </div>`;
   }
-  const cgFiltersHtml = () => cbFiltersHtml(DB.teachers.filter((t) => DB.classes.some((c) => c.status !== "closed" && c.teacherId === t.id)), true);
+  const cgFiltersHtml = () => cbFiltersHtml(cbTeachers(), true);
   function cgViewSegHtml(view) {
     const b = (k, l) => `<button type="button" role="tab" aria-selected="${view === k}" class="${view === k ? "on" : ""}" onclick="App.ccView('${k}')">${l}</button>`;
     return `<div class="seg cg-views" role="tablist" aria-label="보기">${b("day", "일")}${b("week", "주")}${b("month", "월")}</div>`;
@@ -9225,7 +9288,7 @@
     const inView = cbSlots({ withOff: true }).filter((s) => days.includes(s.date));
     // 일 보기 = 선생님별 칸, 주 보기 = 요일별 칸
     const cols = view === "day"
-      ? [...new Set(inView.map(slotTeacher))].map((tid) => ({ key: tid, head: `<i class="cg-dot tone${cgTone(tid)}"></i>${av("t", tid, "s")}<span class="cg-tn">${honT({ name: tName(tid) })}</span>`, list: inView.filter((s) => slotTeacher(s) === tid) }))
+      ? [...new Set(inView.map(slotTeacher))].map((tid) => ({ key: tid, head: `<i class="cg-dot tone${cgTone(tid)}"></i>${av("t", tid, "s")}<span class="cg-tn" title="${esc(tName(tid))} 선생님"><span class="cg-tnm">${esc(tName(tid))}</span><span class="hon">선생님</span></span>`, list: inView.filter((s) => slotTeacher(s) === tid) }))
       : days.map((d) => {
           return { key: d, d, head: `<span class="cg-dw">${DOW[calDow(d)]}</span><span class="cg-dn">${Number(d.slice(8))}</span>${isHoli(d) ? `<span class="cg-holi">${esc(holiName(d))}</span>` : ""}`, list: inView.filter((s) => s.date === d) }; });
     let h0 = 7, h1 = 21;
@@ -9234,6 +9297,7 @@
     const wk = view === "week";
     // 일 보기: 겹친 수업이 있는 선생님 칸은 그만큼 넓게 — 나란히 놓인 두 수업도 글자가 잘리지 않는다
     const lanes = cols.map((c) => Math.max(1, ...cgLanes(c.list).map((x) => x.n)));
+    const colMin = (n) => `max(var(--tcol), var(--lane) * ${n})`; // v3.07: 이름과 호칭이 한 줄에 들어가는 폭 밑으로는 좁아지지 않는다
     const hours = Array.from({ length: h1 - h0 }, (_, i) => h0 + i);
     const blk = (x) => {
       const s = x.s; const c = cls(s.classId) || { title: "(삭제된 수업)", capacity: 0 };
@@ -9265,7 +9329,7 @@
           ${days.includes(DB.TODAY) ? "" : `<button type="button" class="lc-today" onclick="App.cbDay('${DB.TODAY}')">오늘로</button>`}
           <span class="cg-sum muted small">수업 ${inView.filter((s) => s.status !== "canceled").length}건${inView.some((s) => s.status === "canceled") ? ` · 쉬어요·취소 ${inView.filter((s) => s.status === "canceled").length}건` : ""}</span>
         </div>
-        ${cols.length ? `<div class="cg-scroll"><div class="cg-wrap" style="${wk ? `--lanes:7;--cg-cols:repeat(7, minmax(var(--lane), 1fr))` : `--lanes:${lanes.reduce((a, n) => a + n, 0)};--cg-cols:${lanes.map((n) => `minmax(calc(var(--lane) * ${n}), ${n}fr)`).join(" ")}`}">
+        ${cols.length ? `<div class="cg-scroll"><div class="cg-wrap" style="${wk ? `--lanes:7;--cg-cols:repeat(7, minmax(var(--lane), 1fr))` : `min-width:calc(var(--hcol) + ${lanes.map(colMin).join(" + ")});--cg-cols:${lanes.map((n) => `minmax(${colMin(n)}, ${n}fr)`).join(" ")}`}">
           <div class="cg-colhead"><span></span>${cols.map((c) => `<button type="button" class="cg-ch${c.d === DB.TODAY ? " today" : ""}${c.d && c.d === sel && view === "week" ? " on" : ""}" ${c.d ? `onclick="App.cgDay('${c.d}')" aria-label="${calLabel(c.d)} 일 보기"` : "disabled"}>${c.head}</button>`).join("")}</div>
           <div class="cg-body${wk ? " wk" : ""}" data-h0="${h0}" data-h1="${h1}" style="height:${cgY(h1 - h0)}">
             <div class="cg-hours">${hours.map((h) => `<span data-min="${h * 60}" style="top:${cgY(h - h0)}">${t12(`${String(h).padStart(2, "0")}:00`).replace(":00", "시")}</span>`).join("")}${nowOn ? `<b class="cg-nowt" data-min="${nowMin}" style="top:${cgY((nowMin - h0 * 60) / 60)}">${kstTimeOf(NOW).replace(/^0/, "")}</b>` : ""}</div>
@@ -9919,6 +9983,16 @@
       ["same", "other"].forEach((g) => { const vis = [...document.querySelectorAll(`.mh-rows[data-g="${g}"] .asg-row`)].some((el) => !el.hidden);
         document.querySelectorAll(`[data-g="${g}"]`).forEach((el) => (el.hidden = !vis)); });
       const none = document.getElementById("asg-none"); if (none) none.hidden = !!any;
+    },
+    fpkOpen(kind) { modal(fpkSheetHtml(kind)); sheetCtl.back = `#fpk-${kind}`; },
+    // 고르면 바로 걸러진다. 화면을 새로 그려도 창은 그대로 남겨 두고 미끄러져 내려가게 한다.
+    fpkPick(id, kind) {
+      const ctl = sheetCtl, body = ctl && ctl.wrap.querySelector(".modal-body"), top = body ? body.scrollTop : 0;
+      FPK[kind]().set(id); render();
+      if (ctl) { $app.appendChild(ctl.wrap); body.scrollTop = top; ctl.wrap.style.pointerEvents = "none";
+        // 새로 그린 화면이 한 번 칠해진 뒤에 내려가기 시작한다 — 그리는 시간 때문에 첫 움직임이 건너뛰지 않게
+        requestAnimationFrame(() => requestAnimationFrame(() => { if (sheetCtl === ctl) closeModal(); })); }
+      else { const el = document.getElementById(`fpk-${kind}`); if (el) el.focus({ preventScroll: true }); }
     },
     asgMove() {
       if (!asgUI) return;
