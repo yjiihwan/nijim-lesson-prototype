@@ -3472,7 +3472,7 @@
   const mArrAnswered = () => DB.arranges.filter((a) => a.memberId === DB.me.member && !a.seen && ["accepted", "declined"].includes(a.status));
   const markArrSeen = () => mArrAnswered().forEach((a) => { a.seen = true; (DB.alerts || []).forEach((x) => { if (x.negoId === a.id && x.memberId === a.memberId) x.seen = true; }); });
   // 홈 «새 소식» 한 줄 — 할 일 줄에 이미 있는 것(쉬기 확인·담당 확인·결석·대기 자리·요청 답)은 두 번 세지 않는다
-  const newsRow = (role, list) => ({ n: list.length, tier: "wait", rank: role === "m" ? 5 : 0, icon: "bell", key: "alerts", info: true, text: list.length > 1 ? "새 알림이 있어요" : list.length ? plainT(list[0].title) : "", go: `#/${role}/alerts` });
+  const newsRow = (role, list) => ({ n: list.length, tier: "wait", rank: role === "m" ? 5 : 0, icon: "bell", key: "alerts", info: true, text: list.length ? (list.length > 1 ? "새 알림 · " : "") + plainT((list.find((a) => /cancel|closed|_off$/.test(a.kind)) || list[0]).title) : "", go: `#/${role}/alerts` });
   // 완료 보고가 필요한 종료 회차 — 시각이 지났고 아직 보고 안 된 좌석이 남아 있는 회차 (U20)
   const slotNeedsReport = (s) => isOver(s) && s.status !== "canceled" && DB.bookings.some((b) => b.slotId === s.id && b.status === "booked");
   // v2.74 (센터 I4): 이 센터의 지난 수업 중 선생님 «수업 끝 보고»가 아직 없는 것
