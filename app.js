@@ -5278,7 +5278,7 @@
       const pCtr = pid ? passCenter(pass(pid)) : cCtr;
       if (pCtr !== cCtr) { errs.push(`<b>${esc(m.name)}</b>: «${centerNameOf(pCtr)}» 멤버십이라 «${centerNameOf(cCtr)}» 수업엔 쓸 수 없어요.`); continue; }
       const g = bookGuard(c, mid, { date: joinId ? (slot(joinId) || {}).date : U.date, role, passId: pid });
-      if (!g.ok) { errs.push(`<b>${esc(m.name)}</b>: ${g.msg}`); continue; }
+      if (!g.ok) { const nm = esc(m.name); errs.push(g.msg.startsWith(nm) ? `<b>${nm}</b>${g.msg.slice(nm.length)}` : `<b>${nm}</b>: ${g.msg}`); continue; }
       passOf[mid] = g.pass;
     }
     // v2.99: 한 멤버십을 여러 명이 함께 쓰면(가족 공유) 한 명씩은 괜찮아도 합치면 남은 횟수를 넘을 수 있다
