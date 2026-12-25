@@ -1,4 +1,6 @@
-/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.07 (2026-12-24 형 «10명까지는 지금처럼 버튼, 넘으면 추천대로»): 선생님·수업이 10을 넘거나 선생님 소속 센터가 3을 넘으면
+/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.08 (2026-12-26 형 12-23 A안 «타임라인만 남기고 더 직관적이고 예쁘게»): 수업 만들기 1단계에서 «시간 직접 고르기» 칸을 없애고
+        새벽·오전·오후·저녁 버튼을 타임라인 위로(ccBandsHtml·ccTlHtml·ccEvHtml·App.ccBand). 수업은 한 덩어리 + 회원 얼굴, 카드 안 스크롤 없음. 규칙 = handoff/create_timeline_v308.md
+   v3.07 (2026-12-24 형 «10명까지는 지금처럼 버튼, 넘으면 추천대로»): 선생님·수업이 10을 넘거나 선생님 소속 센터가 3을 넘으면
         버튼 줄 대신 «검색해서 고르는 창»(fpk*) · 일 보기 이름 한 줄 · 수업 관리 검색(cat.find) · 구분색 10가지(CG_TONES). 규칙 = handoff/many_items_v307.md
    v3.06 (2026-12-24 형 «판매·환불·판매설정은 별도로 구현돼 있어 중복»): 판매·상품 만들기·환불·일시정지·결제정보 수정 화면과 처리를 없앰.
         기존 서비스가 상태를 바꾼 «뒤»의 반응만 passEvent 하나로 받는다(restore·payfix 추가, 정지로 취소한 예약은 센터 할 일 #/c/review/freeze). 받을 값 = handoff/pass_events_v306.md
@@ -5081,7 +5083,7 @@
     }
     return rows;
   }
-  // v2.62: 카드를 처음 열었을 때 보이는 위치 — 그 날 첫 기존 수업, 없으면 오전 8시.
+  // v2.62: 처음 열었을 때 보이는 자리(v3.08부터는 이 자리가 든 시간대) — 그 날 첫 기존 수업, 없으면 오전 8시.
   // 그 칸이 이미 지났으면(오늘) 지나지 않은 첫 칸으로 내려, 열자마자 «지난 시간»만 보이는 일이 없게 한다.
   function ccTlAnchor(role, date, picked) {
     const rows = ccRows(role, date);
@@ -5277,6 +5279,68 @@
     DB.slots.forEach((x) => { const c = cls(x.classId); if (c && x.date >= from) n[c.teacherId] = (n[c.teacherId] || 0) + 1; });
     return tOpts.slice().sort((a, b) => (n[b.id] || 0) - (n[a.id] || 0)).slice(0, 5);
   }
+  // ═══ v3.08 (12-23 형 A안) 수업 만들기 타임라인 — 규칙 = handoff/create_timeline_v308.md ═══
+  // 시간대 버튼(새벽·오전·오후·저녁) 하나가 12칸을 보여 준다. 경계·이름은 spHtml 과 같은 SP_TABS.
+  // 줄(.cc-row)이 누르는 칸이고, 수업 덩어리(.cc-ev)는 그 위에 얹힌 그림이다(눌림은 아래 줄이 받는다) → 수업 한가운데 시간도 고를 수 있다.
+  // ⛔덩어리에 onclick 을 달거나 pointer-events 를 켜지 마라 — 09-15 «48칸 모두 고를 수 있어야 한다»가 깨진다.
+  const CC_TK = 5, CC_SLOT_TK = 30 / CC_TK; // 세로 한 눈금 = 5분(10분·20분에 시작하는 수업도 제자리에)
+  // U.band = 사람이 누른 시간대 { k, d(그때 보던 날) }. 다른 날로 옮겨도 유지하되, 고른 시간이 있는 날이거나 그 시간대가 다 지난 날이면 처음 규칙으로.
+  function ccBandOf(role, date, picked) {
+    const b = ccState(role).band;
+    if (b) {
+      const from = SP_TABS.find((x) => x[0] === b.k)[2];
+      if (b.d === date || (!picked && !ccPastAt(date, m2hm(from + 11 * 30)))) return b.k;
+    }
+    return spTabOf(ccTlAnchor(role, date, picked));
+  }
+  // 칸 상태 — 빈칸 수·모양·누를 때 결과가 어긋나지 않게 전부 spCell(ccPick 과 같은 겹침 판정) 하나로 센다.
+  const ccCell = (role, date, t) => spCell({ teacherId: ccTeacherId(role), duration: ccDuration(role) }, date, t);
+  const ccBandTimes = (k) => { const from = SP_TABS.find((x) => x[0] === k)[2]; return Array.from({ length: 12 }, (_, i) => m2hm(from + i * 30)); };
+  function ccBandsHtml(role, date, band) {
+    const i = SP_TABS.findIndex((x) => x[0] === band);
+    return `<div class="cc-bands" role="tablist" aria-label="시간대" style="--i:${i}"><span class="cc-thumb" aria-hidden="true"></span>${SP_TABS.map(([k, name]) => {
+      const cs = ccBandTimes(k).map((t) => ccCell(role, date, t)), n = cs.filter((c) => !c.past && !c.busy).length;
+      return `<button type="button" role="tab" class="cc-band${k === band ? " on" : ""}" data-band="${k}" aria-selected="${k === band}" aria-controls="cc-tl" onclick="App.ccBand('${role}','${k}')">${name}<i>${n ? `빈칸 ${n}` : cs.every((c) => c.past) ? "지남" : "빈칸 없음"}</i></button>`;
+    }).join("")}</div>`;
+  }
+  // 수업 덩어리 속: 1:1 = 얼굴 + 이름 먼저, 여럿 = 수업명 먼저 + 얼굴 4명까지 겹쳐서 +숫자. 사진 제한은 av() 안의 mFaceOk 한 곳.
+  function ccEvHtml(s, date, style, cl) {
+    const c = cls(s.classId), ids = seatBk(s.id).map((b) => b.memberId), one = ids.length === 1 && c.kind !== "group";
+    const when = `<span class="cc-ew">${slotSpanLabel(s).split("\u2013").map((x, i) => `<span class="nb">${i ? "\u2013" : ""}${x}</span>`).join("")}</span>`, carry = s.date !== date ? CARRY_BADGE : "";
+    const ctr = tCtrTxt(slotCenter(s)).replace(/ · $/, ""), ctrH = ctr ? `<span class="cc-ec">${ctr}</span>` : "";
+    const nm = (id) => esc(memberName(id));
+    const faces = ids.length ? `<span class="cc-fs">${ids.slice(0, 4).map((id) => av("m", id, "s")).join("")}${ids.length > 4 ? `<span class="av av-s cc-more">+${ids.length - 4}</span>` : ""}</span>` : "";
+    const body = one
+      ? `${av("m", ids[0], cl.includes("half") ? "s" : "m")}<span class="cc-et"><b>${nm(ids[0])}</b><span class="cc-en">${esc(c.title)}</span>${when}${ctrH}${carry}</span>`
+      : `<span class="cc-et"><b>${esc(c.title)}</b>${when}${ctrH}${carry}<span class="cc-who">${faces}<span>${ids.length ? `${nm(ids[0])}${ids.length > 1 ? ` <span class="nb">외 ${ids.length - 1}명</span>` : ""}` : "예약자 없음"}</span></span></span>`;
+    return `<div class="cc-ev${one ? " one" : ""}${cl}" data-s="${s.id}"${style ? ` style="${style}"` : ""}>${body}</div>`;
+  }
+  function ccTlHtml(role, date, band, picked) {
+    const from = SP_TABS.find((x) => x[0] === band)[2], to = from + 12 * 30;
+    const durOf = (s) => (cls(s.classId) || {}).duration || DEFAULT_DURATION_MIN;
+    // 이 시간대에 조금이라도 걸치는 수업은 모두 보인다(앞 시간대·전날에서 넘어온 것도). 덩어리는 시간대 안쪽만큼, 시각 글자는 실제 시작~끝.
+    const evs = ccDaySlots(role, date).map((s) => { const a = dayMin(s, date); return { s, a, z: a + durOf(s) }; }).filter((e) => e.a < to && e.z > from);
+    // 겹치는 수업끼리 묶는다: 동시에 2개까지는 나란히, 3개부터는 좁아서 글자가 깨지니 한 묶음에 시간 순으로 쌓는다.
+    const groups = [];
+    evs.forEach((e) => { const g = groups[groups.length - 1]; if (g && e.a < g.z) { g.es.push(e); g.z = Math.max(g.z, e.z); } else groups.push({ es: [e], z: e.z }); });
+    const line = (m) => Math.max(0, Math.min(12 * CC_SLOT_TK, m));
+    const rowOf = (a, z) => `${line(Math.floor((a - from) / CC_TK)) + 1}/${line(Math.ceil((z - from) / CC_TK)) + 1}`;
+    const evHtml = groups.map((g) => {
+      if (g.es.length === 1) return ccEvHtml(g.es[0].s, date, `grid-row:${rowOf(g.es[0].a, g.es[0].z)}`, "");
+      const ends = [];
+      g.es.forEach((e) => { let k = ends.findIndex((z) => z <= e.a); if (k < 0) k = ends.length; ends[k] = e.z; e.col = k; });
+      if (ends.length === 2) return g.es.map((e) => ccEvHtml(e.s, date, `grid-row:${rowOf(e.a, e.z)};grid-column:${e.col + 2}`, " half")).join("");
+      return `<div class="cc-evs" style="grid-row:${rowOf(g.es[0].a, g.z)}">${g.es.map((e) => ccEvHtml(e.s, date, "", "")).join("")}</div>`;
+    }).join("");
+    const cells = ccBandTimes(band).map((t, i) => {
+      const m = from + i * 30, on = evs.filter((e) => e.a < m + 30 && e.z > m), c = ccCell(role, date, t);
+      const st = c.past ? "past" : on.length ? "busy" : c.busy ? "near" : "free", sel = picked === t;
+      const say = c.past ? "지난 시간" : on.length ? `수업 있음 · ${on.map((e) => `${esc(clsTitle(e.s.classId))} ${attendeeNames(e.s.id).join(", ") || "예약자 없음"}`).join(" · ")}` : c.busy ? "뒤 수업과 겹침" : "비어 있음";
+      return { tk: c.past && !on.length ? 5 : 8, html: `<button type="button" class="cc-row ${st}${sel ? " on" : ""}" style="grid-row:${i * CC_SLOT_TK + 1}/span ${CC_SLOT_TK}" data-t="${t}"${c.past ? " disabled" : ""} onclick="App.ccPick('${role}','${t}')" aria-pressed="${sel}" aria-label="${t12(t)} · ${say}${sel ? " · 고른 시간" : ""}">
+        <span class="cc-rt">${t12(t)}</span><span class="cc-rb">${sel ? `고른 시간${IC.check}` : st === "free" ? IC.plus : st === "near" ? "뒤 수업과 겹쳐요" : ""}</span></button>` };
+    });
+    return `<div class="cc-tl" id="cc-tl" role="tabpanel" aria-label="${dlabel(date)} ${SP_TABS.find((x) => x[0] === band)[1]} 타임라인" style="grid-template-rows:${cells.map((c) => `repeat(${CC_SLOT_TK},minmax(${c.tk}px,auto))`).join(" ")}">${cells.map((c) => c.html).join("")}${evHtml}</div>`;
+  }
   // ── 1단계 «언제 할까요?» — 일정 탭 주간 스트립(mb-cal) 재사용 + 그 날 타임라인 ──
   function vCcWhen(role) {
     const r = role === "c" ? "c" : "t";
@@ -5285,17 +5349,15 @@
     const days = Array.from({ length: 7 }, (_, i) => addDays(mbWeekStart(sel), i));
     const selDt = new Date(sel + "T12:00:00+09:00");
     // v2.63 (형 확정 09-15 A안): 센터(원장)는 «누구 일정을 기준으로 볼지»를 시간보다 먼저 고른다.
-    // 고르기 전에는 타임라인·시간 직접 입력·기존 회차 붙이기를 모두 내린다(기준 없는 빈칸 방지).
+    // 고르기 전에는 타임라인·기존 회차 붙이기를 모두 내린다(기준 없는 빈칸 방지).
     const needT = r === "c";
     const chosenT = ccChosenT(r);
     const ready = ccWhenReady(r);
     const tOpts = needT ? ccTeacherOpts() : [];
-    const tid = ready ? ccTeacherId(r) : null;
     const onDay = (d) => (ready ? ccDaySlots(r, d) : []); // v2.67 QA② A-6
-    const rows = ready ? ccRows(r, sel) : [];
     const picked = ready && U.picked && U.date === sel ? U.time : null;
     const joinN = ready ? ccJoinable(r).length : 0;
-    const dayS = ready ? onDay(sel) : [];
+    const band = ready ? ccBandOf(r, sel, picked) : null;
     // 기준 선생님 칸 — 선생님 계정에는 아예 렌더하지 않는다(자기 일정 하나뿐).
     const tPickHtml = !needT ? "" : !tOpts.length
       ? `<div class="banner warn">${icb("alert")}<span>이 센터에 <b>활동 중인 선생님</b>이 없어요. 먼저 센터의 선생님 관리에서 선생님을 초대해 주세요.</span></div>`
@@ -5311,35 +5373,10 @@
                «누구 기준인지»는 타임라인 제목(«○○ 선생님 기준»)이, 그 날 수업 수는 타임라인이 그대로 보여 준다. */ ""}
         </div>
       </div>`;
-    const rowHtml = (row) => {
-      const on = picked === row.t;
-      const busy = row.on.length > 0;
-      let body;
-      if (row.head) {
-        const c = cls(row.head.classId), who = attendeeNames(row.head.id);
-        body = `<b>${esc(c.title)} <span class="cc-span">${slotSpanLabel(row.head)}</span></b><i>${tCtrTxt(slotCenter(row.head))}${who.length ? esc(who.join(", ")) : "예약자 없음"}</i>`;
-      } else if (busy) body = `<span class="cc-cont">이어지는 수업</span>`;
-      else if (row.past) body = `<span class="cc-past">지난 시간</span>`;
-      else body = `<span class="cc-free">비어 있음</span>`;
-      const cl = ["cc-row", row.past ? "past" : busy ? "busy" : "free", on ? "on" : ""].filter(Boolean).join(" ");
-      return `<button type="button" class="${cl}" data-t="${row.t}"${row.past ? " disabled" : ""} onclick="App.ccPick('${r}','${row.t}')"
-        aria-label="${t12(row.t)} ${row.past ? "지난 시간" : busy ? "수업 있음" : "비어 있음"}"><span class="cc-rt">${t12(row.t)}</span>
-        <span class="cc-rb">${body}${on ? ` <span class="cc-on">선택됨</span>` : ""}</span></button>`;
-    };
-    // v2.71 H7b: 오늘은 «지난 시간» 칸이, 다른 날은 새벽 0~6시 칸이 먼저 26줄 깔리던 문제 — 접어 두고 한 번에 펼친다.
-    // 48칸 전부 고를 수 있다는 09-15 결정은 그대로다(접힌 칸도 «펼치기» 한 번이면 고를 수 있다).
-    const EARLY = 6 * 60;
-    const foldable = (row) => row.past || hm2m(row.t) < EARLY;
-    const showAll = !!U.showAllRows || (picked && hm2m(picked) < EARLY);
-    const folded = showAll ? [] : rows.filter(foldable);
-    const shownRows = showAll ? rows : rows.filter((x) => !foldable(x));
-    const foldBtn = folded.length ? `<button type="button" class="cc-fold" onclick="App.ccShowAll('${r}')">${folded.some((x) => x.past) ? `지난 시간 ${folded.filter((x) => x.past).length}칸` : ""}${folded.some((x) => x.past) && folded.some((x) => !x.past) ? " · " : ""}${folded.some((x) => !x.past) ? `새벽 0~6시 ${folded.filter((x) => !x.past).length}칸` : ""} 펼치기</button>` : "";
     return shell(r, "수업 만들기", `
       ${ccStepsHtml(1)}
       ${ccPre ? `<div class="banner cc-pre">${icb("users")}<span><b>${esc(memberName(pkMid(ccPre)))} 회원 첫 수업</b><br>시간을 고르면 다음 단계에 이 회원이 골라져 있어요.</span></div>` : ""}
-      <p class="muted" style="margin-bottom:12px">${needT
-        ? "<b>기준 선생님</b>을 먼저 고르고 <b>언제 할지</b> 골라요. 지난 일시는 안 돼요."
-        : "먼저 <b>언제 할지</b> 골라요. 내 주간 일정에서 빈 시간을 확인하고 고르면 돼요. 지난 일시로는 만들 수 없어요."}</p>
+      <p class="muted" style="margin-bottom:12px">${needT ? "<b>기준 선생님</b>을 고른 다음 날짜와 시간을 골라 주세요." : "날짜를 고르고 <b>비어 있는 시간</b>을 눌러 주세요."}</p>
       ${tPickHtml}
       ${calOn(r) ? calMonthHtml({ fn: "cc", sel, count: (d) => onDay(d).filter((x) => x.date === d).length, dots: (d) => { const ss = onDay(d); return [...(ss.length ? ["av"] : []), ...(ss.some((x) => slotOverlaps(x).length) ? ["ov"] : []), ...(ss.some(slotNeedsReport) ? ["rp"] : [])]; },
           legend: `<span><i class="av"></i>수업 있음</span><span><i class="ov"></i>시간 겹침</span><span><i class="rp"></i>보고 필요</span>` }) : `<div class="card mb-cal">
@@ -5360,21 +5397,16 @@
       <div class="sec-title">${dlabel(sel)} 타임라인${sel === DB.TODAY ? ' <span class="badge b-rose">오늘</span>' : ""}${
         chosenT ? ` <span class="cc-basis">${esc(chosenT.name)} 선생님 기준</span>` : ""}</div>
       ${ready
-        ? `<div class="card flat cc-tl-card" data-anchor="${showAll ? ccTlAnchor(r, sel, picked) : (picked || "")}">${foldBtn}<div class="cc-tl" id="cc-tl">${shownRows.map(rowHtml).join("")}</div>${shownRows.length ? "" : `<p class="muted small" style="padding:12px">오늘은 남은 시간이 없어요. 다른 날짜를 골라 주세요.</p>`}</div>`
+        ? `${ccBandsHtml(r, sel, band)}<div class="card flat cc-tl-card">${ccTlHtml(r, sel, band, picked)}</div>`
         : `<div class="card flat cc-tl-empty" id="cc-tl-empty">${icb("cal")}
             <b>선생님을 먼저 고르세요</b>
-            <p class="muted small">위에서 기준 선생님을 고르면 그 선생님의 하루 일정이 여기에 나와요. 누구 일정인지 모르는 채로 빈칸을 고르지 않게 하려는 거예요.</p>
+            <p class="muted small">기준 선생님을 고르면 그 선생님의 하루 일정이 여기에 나와요.</p>
           </div>`}
-      ${ready ? `<div class="card">
-        <div class="field" style="margin-bottom:0"><label>시간 직접 고르기</label>
-          ${spHtml("cc" + r, { noDate: true, date: sel, time: picked || "", teacherId: tid, duration: ccDuration(r), onPick: `App.ccPick('${r}','{t}')` })}
-          <div class="hint">${dlabel(sel)} 30분 단위예요. 누르면 바로 골라지고 위 타임라인에도 표시돼요. 그다음 아래 다음 버튼을 누르세요.</div></div>
-      </div>` : ""}
       ${joinN ? `<button class="btn ghost" onclick="App.ccUseSlotAsk('${r}')">기존 수업에 붙이기 (${joinN}개)</button>
         <p class="muted small mt4" style="text-align:center">이미 잡아 둔 수업에 회원만 더 넣을 때 써요. 날짜·시간은 그 수업 일정을 따라요.${chosenT ? ` ${esc(chosenT.name)} 선생님 수업만 보여요.` : ""}</p>` : ""}
-      <div class="cc-next">
+      <div class="cc-next${picked ? " go" : ""}">
         <div class="cc-next-lab">${picked ? `<i>고른 시간</i><b>${dlabel(sel)} ${t12(picked)}</b>`
-          : ready ? `<span class="muted">타임라인에서 시간을 골라 주세요</span>`
+          : ready ? `<span class="muted">시간을 골라 주세요</span>`
           : `<span class="muted">선생님을 먼저 골라 주세요</span>`}</div>
         <button class="btn primary" onclick="App.ccNext('${r}')"${picked ? "" : " disabled"}>다음</button>
       </div>`, { back: true });
@@ -11353,7 +11385,7 @@
       U.tSel = t ? t.id : null;
       if (t) U.teacherId = t.id;
       // 기준이 바뀌면 고른 시간은 무효다 — 그 선생님 일정으로 다시 확인해야 한다(다른 사람 빈칸이 그대로 넘어가는 사고 방지).
-      U.picked = false; U.useSlot = false;
+      U.picked = false; U.useSlot = false; U.band = null;
       // 2단계 수업 목록도 그 선생님 것만 남으므로, 남의 수업이 선택된 채면 첫 수업(없으면 새 수업)으로 되돌린다.
       const list = ccClasses(role);
       if (!list.some((c) => c.id === U.classId)) {
@@ -11375,14 +11407,23 @@
       if (!ccWhenReady(role)) { toast("기준 선생님을 먼저 골라 주세요."); return; }
       const d = U.wkSel || DB.TODAY;
       if (ccPastAt(d, t)) { ccPastAsk(); return; }
-      const go = () => { U.date = d; U.time = t; U.picked = true; U.useSlot = false; U.slotSel = "new";
+      const go = () => { U.date = d; U.time = t; U.picked = true; U.useSlot = false; U.slotSel = "new"; U.band = { k: spTabOf(t), d };
         if (!U.wdaysTouched) U.wdays = [dowOf(d)]; // 반복 요일 기본값은 «고른 날짜의 요일»을 따른다(구 ccDate와 같은 규칙)
         render(); };
       const hits = overlapSlots(ccTeacherId(role), d, t, ccDuration(role), []);
       if (hits.length) { overlapAsk(hits, go, { goLabel: "그래도 만들기", askText: "그래도 만들까요?" }); return; }
       go();
     },
-    ccShowAll(role) { ccState(role).showAllRows = true; render(); },
+    // v3.08 시간대 바꾸기 — 고른 시간·보던 위치는 그대로, 시간대 줄과 타임라인만 바꾼다(화면을 다시 그리면 선택 표시가 미끄러지지 못한다)
+    ccBand(role, k) {
+      const U = ccState(role), d = U.wkSel || DB.TODAY, bar = $app.querySelector(".cc-bands"), tl = document.getElementById("cc-tl");
+      if (!bar || !tl) return;
+      U.band = { k, d };
+      bar.style.setProperty("--i", SP_TABS.findIndex((x) => x[0] === k));
+      bar.querySelectorAll(".cc-band").forEach((b) => { const on = b.dataset.band === k; b.classList.toggle("on", on); b.setAttribute("aria-selected", on); });
+      tl.outerHTML = ccTlHtml(role, d, k, U.picked && U.date === d ? U.time : null);
+      document.getElementById("cc-tl").classList.add("in");
+    },
     // ── v2.75 M1 «빈 시간 고르기»·날짜 고르기 — 부품 안만 다시 그린다(열린 창·다른 입력값은 그대로) ──
     spDay(key, d) { const S = SP[key]; if (!S) return; spPull(S);
       if ((S.min && d < S.min) || (S.max && d > S.max)) { toast("지난 날짜는 고를 수 없어요."); return; }
@@ -11430,7 +11471,7 @@
       if (!ccWhenReady(role)) { toast("기준 선생님을 먼저 골라 주세요."); return; }
       if (!U.picked) { toast("시간을 먼저 골라 주세요."); return; } U.step = "form"; render(); },
     // [변경] — 이미 입력한 값(수업 종류·회원 선택 등)은 ccUI·picker에 그대로 남는다. 화면만 1단계로 되돌린다.
-    ccBackWhen(role) { ccSync(); const U = ccState(role); U.wkSel = U.picked ? U.date : (U.wkSel || DB.TODAY); U.step = "when"; render(); },
+    ccBackWhen(role) { ccSync(); const U = ccState(role); U.wkSel = U.picked ? U.date : (U.wkSel || DB.TODAY); if (U.picked) U.band = null; U.step = "when"; render(); },
     // «기존 회차에 붙이기» — 1단계를 건너뛰고 2단계로. 날짜·시간은 그 회차 일정을 따른다.
     // v2.71 H7: «기존 회차에 붙이기»는 1단계 한 곳 — 누르면 회차 목록에서 고른다(2단계 «회차» 드롭다운은 없앴다)
     ccUseSlotAsk(role) {
@@ -12683,10 +12724,6 @@
     }
     const keepToasts = [...$app.querySelectorAll(".toast")]; // 화면 이동해도 토스트 유지
     const prevY = window.scrollY;
-    // v2.62: 1단계 타임라인(48칸)의 내부 스크롤 — 같은 화면 내 재렌더면 보던 위치를 유지하고,
-    // 화면에 처음 들어올 땐 data-anchor 칸(낮 시간대)이 맨 위에 오게 맞춘다.
-    const prevTlEl = $app.querySelector(".cc-tl-card[data-anchor]");
-    const prevTlTop = prevTlEl ? prevTlEl.scrollTop : null;
     // v2.10: 회원 화면 실서비스 앱 톤 → v2.25 ④ 선생님·센터도 같은 디자인 시스템(role-t/role-c)
     const roleSeg = h.split("/")[1];
     $app.classList.toggle("role-m", roleSeg === "m");
@@ -12699,11 +12736,6 @@
     window.scrollTo(0, h !== lastHash ? 0 : prevY);
     if (landTo) { const el = $app.querySelector(`[data-land="${landTo}"]`); landTo = null; if (el) el.scrollIntoView({ block: "start" }); }
     tRepCat = cConfCat = null;
-    const tlEl = $app.querySelector(".cc-tl-card[data-anchor]");
-    if (tlEl) {
-      if (prevTlTop != null && h === lastHash) tlEl.scrollTop = prevTlTop;
-      else { const ar = tlEl.querySelector(`.cc-row[data-t="${tlEl.dataset.anchor}"]`); tlEl.scrollTop = ar ? ar.offsetTop : 0; }
-    }
     // 화면 진입 모션은 해시 이동 시에만 — 같은 화면 내 상태 갱신엔 재생하지 않음
     if (h !== lastHash) {
       const sc = $app.querySelector(".screen");
