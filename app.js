@@ -1,4 +1,6 @@
-/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.08 (2026-12-26 형 12-23 A안 «타임라인만 남기고 더 직관적이고 예쁘게»): 수업 만들기 1단계에서 «시간 직접 고르기» 칸을 없애고
+/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.09 (2026-12-26 형 12-23 «수업개설인데 수업수정기능이 들어간 꼴»): 수업 만들기의 «기존 수업에 붙이기»를 없애고 수업 상세 «회원 추가»(sa*)로 옮김.
+        검사·앉히기는 seatCheck·seatPut 한 벌(만들기와 같이 씀). «지난 수업 불러오기»·«이 수업 복사»(cp*) 신설. 규칙 = handoff/seat_add_copy_v309.md
+   v3.08 (2026-12-26 형 12-23 A안 «타임라인만 남기고 더 직관적이고 예쁘게»): 수업 만들기 1단계에서 «시간 직접 고르기» 칸을 없애고
         새벽·오전·오후·저녁 버튼을 타임라인 위로(ccBandsHtml·ccTlHtml·ccEvHtml·App.ccBand). 수업은 한 덩어리 + 회원 얼굴, 카드 안 스크롤 없음. 규칙 = handoff/create_timeline_v308.md
    v3.07 (2026-12-24 형 «10명까지는 지금처럼 버튼, 넘으면 추천대로»): 선생님·수업이 10을 넘거나 선생님 소속 센터가 3을 넘으면
         버튼 줄 대신 «검색해서 고르는 창»(fpk*) · 일 보기 이름 한 줄 · 수업 관리 검색(cat.find) · 구분색 10가지(CG_TONES). 규칙 = handoff/many_items_v307.md
@@ -7,7 +9,7 @@
    v3.05 (2026-12-24 형 «추천대로ㄱ»): 정원을 늘리면 앞으로의 회차마다 대기 순서대로 예약(updateClass → fillSeats → promoteWaitlist). 줄일 때는 답을 기다리는 자리도 셈. 규칙 = handoff/booking_rules_v299.md 7장
    v3.04 (2026-12-23 형 «이 회차 쉬기 버튼은 맨 아래로»): 수업 상세의 «이 회차 쉬기»를 화면 맨 끝으로(skipLastHtml). 동작·알림 그대로
    v3.03 (2026-12-23 형 «추천대로ㄱ»): 화면 문구에서 겹화살 따옴표와 말을 잇는 긴 줄을 빼고 문장을 다듬음(기능 변화 없음). 새 문구에도 쓰지 않는다.
-   v3.02 (2026-12-23 형 «모두 추천대로ㄱ» 검수 고치기 4/4 — 편의·프로필 사진): 이미 예약한 회원은 못 고름(ccTaken) · 긴 설명·거르기 칸 접기(foldNote·cbFiltersHtml)
+   v3.02 (2026-12-23 형 «모두 추천대로ㄱ» 검수 고치기 4/4 — 편의·프로필 사진): 이미 예약한 회원은 못 고름(takenAt) · 긴 설명·거르기 칸 접기(foldNote·cbFiltersHtml)
         · 지난번과 같은 시간(arrLast) · 결석 이의 마감 이틀 전 할 일+알림(sweepNoshowDue) · 내역은 최근 쓴 멤버십 먼저(mhOrder) · 판매 칸으로 바로(landOn)
         · 담당 변경·대강은 얼굴 있는 «선생님 고르기» 창(tpHtml). 규칙 = handoff/ease_photo_v302.md
    v3.01 (2026-12-23 형 «모두 추천대로ㄱ» 검수 고치기 3/4 — 홈 순서·할 일 숫자·찾기·글자): 홈 = 다음 수업/회원 찾기 먼저, 끝난 수업은 한 줄 접기(homeFold),
@@ -1415,12 +1417,12 @@
     return out.sort((x, y) => (x.a.date + x.a.time).localeCompare(y.a.date + y.a.time));
   }
   // 겹침 확인 모달 — [취소] / [그래도 진행]. 진행을 누르면 보류해 둔 동작을 그대로 실행한다.
-  let overlapPending = null;
+  let overlapPending = null; let overlapBack = null; // 겹침 창에서 취소하면 돌아갈 창
   // v2.33 D-2: 한 동작에서 «선생님 겹침»과 «회원 본인 겹침»이 동시에 걸려도 모달은 하나 — 사유만 함께 적는다.
   // opts.anon = 회원이 보는 화면. 다른 회원 이름·수업명을 적지 않고 시간 구간만 적는다(프라이버시).
   function overlapAsk(hits, onProceed, opts) {
     const o = opts || {}, mh = o.mHits || [], anon = !!o.anon;
-    overlapPending = onProceed;
+    overlapPending = onProceed; overlapBack = o.back || null;
     const tl = hits.map((s) => {
       const c = cls(s.classId);
       if (anon) return `선생님은 <b>${slotSpanLabel(s)}</b>에 이미 수업이 있어요.`;
@@ -4904,6 +4906,7 @@
               : `<span class="badge b-gray">회원 답 기다리는 중</span>`)
             : `<button class="btn sm ghost" onclick="App.propChangeAsk('${b.id}')">변경 제안</button>`) : ""}</div>`;
       }).join("") : `<p class="muted">참석자가 없어요.</p>`}
+      ${saRowHtml(s, "t")}
       ${w.length ? `<div class="fp-wait"><span class="muted">예약 대기 ${w.length}명</span>${w.slice().sort((x, y) => x.pos - y.pos).map((b) => `<span class="fp-in">${av("m", b.memberId, "s")}<span>${b.pos}번 ${esc(memberName(b.memberId))}${offerOn(b) ? " · 답 기다림" : ""}</span></span>`).join("")}</div>` : ""}
       ${!priv && !done && s.status === "scheduled" && !isPast(s) ? `<p class="muted small mt8">그룹수업은 수업 일정을 개별 회원에게 변경 제안할 수 없어요. 못 오는 회원은 <b>회원이 직접 예약을 취소</b>하거나 <b>센터에서 예약 취소</b>로 처리해 주세요. 수업 전체를 옮겨야 하면 센터에 요청해 주세요.</p>` : ""}</div>
       ${done ? (unreported.length
@@ -4914,6 +4917,7 @@
         : live && unreported.length ? `<button class="btn ghost" onclick="App.reportAsk('${s.id}')">일찍 끝났어요 · 수업 끝 보고</button>
            <p class="muted small mt8" style="text-align:center">${endT(s)}에 끝나면 보고할 수업으로 알려 드려요.</p>`
         : `<button class="btn ghost" disabled style="color:var(--text-disabled)">${live ? "예약한 회원이 없는 수업이에요" : "수업 종료 후 수업 끝 보고할 수 있어요"}</button>`}
+      ${cpBtnHtml(s, "t")}
       ${skipLastHtml(s, "t")}`, { back: true });
   }
   // B3: «회원 지정해서 바로 확정» — 회원 필터(센터 정책), 기존 회차 합류, 과거 차단(S-2)
@@ -4924,17 +4928,13 @@
   // [구역 17] 수업 만들기(2단계 · cc*)
   //   선생님·센터 공용. 1단계=언제, 2단계=누구와. 시각 의존 게이트 3종이 여기 걸린다.
   // ═══════════════════════════════════════════════════════════════════════════════
-  // v3.02: 이 수업(붙일 수업, 또는 같은 수업·같은 일시)에 이미 자리나 대기가 있는 회원 — 다 고르고 누른 뒤에야 막히지 않게 목록에서부터 못 고른다
-  function ccTaken(c) {
-    const U = ccUI || {}, join = U.slotSel && U.slotSel !== "new" ? slot(U.slotSel) : null;
-    const s = join || (U.slotSel === "new" || !U.slotSel ? DB.slots.find((x) => x.classId === c.id && x.date === U.date && x.time === U.time && x.status === "scheduled") : null);
-    return new Map(s ? DB.bookings.filter((b) => b.slotId === s.id && ACTIVE.includes(b.status)).map((b) => [b.memberId, b.status === "waitlisted" ? "이미 대기 중" : "이미 예약됨"]) : []);
-  }
+  // v3.09: 이미 자리나 대기가 있는 회원 — 다 고르고 누른 뒤에야 막히지 않게 목록에서부터 못 고른다
+  const takenAt = (s) => new Map(s ? DB.bookings.filter((b) => b.slotId === s.id && ACTIVE.includes(b.status)).map((b) => [b.memberId, b.status === "waitlisted" ? "이미 대기 중" : "이미 예약됨"]) : []);
+  const slotSame = (c, date, time) => DB.slots.find((x) => x.classId === c.id && x.date === date && x.time === time && x.status === "scheduled") || null;
   function qkPickScope(role, c) {
     const U = ccUI || {};
-    const joinDate = U.slotSel && U.slotSel !== "new" ? (slot(U.slotSel) || {}).date : null;
     return c
-      ? { eligFor: c, eligDate: joinDate || U.date || DB.TODAY, centerIds: [classCenter(c)], taken: ccTaken(c) }
+      ? { eligFor: c, eligDate: U.date || DB.TODAY, centerIds: [classCenter(c)], taken: takenAt(slotSame(c, U.date, U.time)) }
       : Object.assign({ centerIds: roleCenters(role) },
         // v2.83: 새 1:1 수업은 아직 DB에 없지만 담당 판정은 같다 — 만들 선생님 기준으로 담당 아닌 1:1 멤버십 줄을 미리 흐리게
         U.kind === "private" ? { lessonFor: { kind: "private", teacherId: role === "t" ? DB.me.teacher : (U.tSel || U.teacherId || null) } } : {});
@@ -4964,19 +4964,15 @@
     return list;
   }
   // 형 지적 08-17: 지정 확정도 그룹수업은 정원 한도 내 복수 선택 (1:1만 1명 제한 + 안내)
-  function qkLimitOf(c, slotSel) {
+  // v3.09: 이미 잡힌 수업에 지금 더 앉힐 수 있는 자리 — 예약 + 답을 기다리며 잡아 둔 자리 + 순서를 기다리는 대기자를 뺀다(대기자보다 먼저 앉히지 않게)
+  // [SERVER] 회원 추가 API 도 같은 셈으로, 수업을 잠근 뒤 다시 확인한다. 규칙 = handoff/seat_add_copy_v309.md
+  const seatsToAdd = (s, c) => Math.max(0, c.capacity - seatHeld(s.id) - waitBk(s.id).filter((b) => !offerOn(b)).length);
+  function qkLimitOf(c, s) { // s = 이미 잡힌 수업에 추가할 때만
     if (!c) return { max: 0, msg: "수업을 먼저 선택해 주세요." };
     if (c.kind === "private" || c.capacity === 1)
       return { max: 1, one: true, msg: `${esc(c.title)}${joP(c.title, "은")} 1:1 수업이라 회원을 1명만 선택할 수 있어요.` };
-    if (slotSel && slotSel !== "new") {
-      const remain = Math.max(0, c.capacity - seatHeld(slotSel));
-      return { max: remain, msg: `이 수업은 잔여 ${remain}석까지만 선택할 수 있어요 (정원 ${c.capacity}명).` };
-    }
+    if (s) { const n = seatsToAdd(s, c); return { max: n, msg: `남은 자리가 ${n}개라 ${n}명까지 고를 수 있어요.` }; }
     return { max: c.capacity, msg: `그룹수업은 정원(${c.capacity}명)까지 선택할 수 있어요.` };
-  }
-  function qkLimit() {
-    const cid = (document.getElementById("qk-class") || {}).value;
-    return qkLimitOf(cid ? cls(cid) : null, (document.getElementById("qk-slot") || {}).value);
   }
   const qkHintHtml = (lim) => lim.one
     ? `${ici("info")}<b>${lim.msg}</b>`
@@ -4989,9 +4985,10 @@
   let ccUI = null;
   // v2.63 (형 확정 09-15 A안 ⑤): 센터 역할은 1단계에서 고른 «기준 선생님»이 2단계 수업 목록의 기본 필터가 된다.
   // ⛔ccState()를 부르지 마라 — ccState가 이 함수를 부르므로 무한 재귀가 된다. ccUI를 직접 본다(null이면 무필터).
+  const ccMine = (role, c) => !!c && c.status !== "closed" && (role === "t" ? c.teacherId === DB.me.teacher && tActiveById(DB.me.teacher, classCenter(c)) : classCenter(c) === DB.center.id);
   const ccClasses = (role) => {
     // v2.99: 센터는 자기 센터 수업만, 선생님은 지금 소속된 센터의 내 수업만 — 다른 센터 수업에 만들어지던 문제
-    const base = DB.classes.filter((c) => c.status !== "closed" && (role === "t" ? c.teacherId === DB.me.teacher && tActiveById(DB.me.teacher, classCenter(c)) : classCenter(c) === DB.center.id));
+    const base = DB.classes.filter((c) => ccMine(role, c));
     const tid = role === "c" && ccUI && ccUI.role === "c" ? ccUI.tSel : null;
     return tid ? base.filter((c) => c.teacherId === tid) : base;
   };
@@ -4999,7 +4996,8 @@
     if (!ccUI || ccUI.role !== role) {
       const list = ccClasses(role);
       const first = list[0] || null;
-      ccUI = { role, fill: "assign", classId: first ? first.id : "new", slotSel: "new",
+      ccUI = { role, fill: "assign", classId: first ? first.id : "new",
+        copy: null, // v3.09 지난 수업 복사 { sid, at(회원을 채운 일시), keys, drop, out }
         // v2.60: 진입 첫 화면은 «1단계 — 언제 할까요?». 일시는 1단계에서 고른 뒤에야 «고름»(picked)이 된다.
         step: "when", wkSel: DB.TODAY, picked: false,
         // v2.63: 센터(원장)가 1단계 최상단에서 고르는 «기준 선생님». 선생님 계정은 항상 본인이라 쓰지 않는다.
@@ -5018,7 +5016,7 @@
     const val = (id) => { const el = document.getElementById(id); return el ? el.value : undefined; };
     const seg = (sel) => { const el = document.querySelector(sel); return el ? el.dataset.v : undefined; };
     const set = (k, v) => { if (v !== undefined) ccUI[k] = v; };
-    set("date", val("qk-date")); set("time", val("qk-time")); set("slotSel", val("qk-slot"));
+    set("date", val("qk-date")); set("time", val("qk-time"));
     set("title", val("nc-title")); set("teacherId", val("nc-teacher")); set("cap", val("nc-cap"));
     set("kind", seg("#nc-kind .on")); set("sched", seg("#nc-sched .on")); set("elig", seg("#nc-elig .on"));
     set("endDate", val("rp-end")); set("endMode", seg("#rp-endmode .on"));
@@ -5038,8 +5036,7 @@
       capacity: kind === "private" ? 1 : Math.max(1, parseInt(U.cap, 10) || 6) };
   }
   function ccLimit() {
-    if (!ccUI) return qkLimit();
-    return qkLimitOf(ccDraftClass(ccUI.role), ccUI.classId === "new" ? "new" : ccUI.slotSel);
+    return ccUI ? qkLimitOf(ccDraftClass(ccUI.role)) : { max: 0, msg: "수업을 먼저 선택해 주세요." };
   }
   // ══ v2.60 (형 확정 09-15 SPEC — «일정 먼저, 내용 나중» 2단계) ══
   // 선생님은 자기 주간 일정에서 빈 시간을 찾은 뒤 수업을 잡는다. 그 순서대로 1단계(언제)→2단계(내용)로 나눈다.
@@ -5252,25 +5249,151 @@
     tmp.innerHTML = dpHtml(key).trim();
     el.replaceWith(tmp.firstChild);
   }
-  // «기존 회차에 붙이기»로 고를 수 있는 회차 — 내 수업의 앞으로 남은 자리 있는 회차
-  function ccJoinable(role) {
-    const out = [];
-    ccClasses(role).forEach((c) => DB.slots.forEach((x) => {
-      if (x.classId === c.id && x.status === "scheduled" && !isPast(x) && seatHeld(x.id) < c.capacity) out.push({ c, s: x });
-    }));
-    return out.sort((a, b) => (a.s.date + a.s.time).localeCompare(b.s.date + b.s.time));
+  // ═══ v3.09 (형 12-23) 지난 수업 복사 — 규칙 = handoff/seat_add_copy_v309.md ═══
+  //   수업 종류·시간·회원만 가져온다. 저장은 «만들기»를 누를 때 ccAssign·ccOpen 이 한다(여기서는 ccUI 만 채움). 반복은 켜지 않는다.
+  const CP_SEAT = [...SEAT, "noshow_final", "restored"]; // 취소(canceled)·늦은 취소(forfeited)·그만한 수업(class_closed)·대기는 뺀다
+  const cpSeats = (sid) => DB.bookings.filter((b) => b.slotId === sid && CP_SEAT.includes(b.status));
+  const cpCan = (s, role) => { const c = s && cls(s.classId); return !!s && s.status !== "canceled" && ccMine(role, c) && clsTeacherActive(c) && (role === "t" || ccTeacherOpts().some((t) => t.id === c.teacherId)); };
+  function cpList(role) {
+    const ids = new Set(ccClasses(role).map((c) => c.id));
+    return DB.slots.filter((s) => ids.has(s.classId) && (s.status === "done" || isOver(s)) && cpCan(s, role)).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  }
+  // 다음에 오는 같은 요일 — 원래 날짜보다 뒤이고 아직 지나지 않은 첫 날
+  function cpNextDate(s) { let d = addDays(s.date, 7); while (ccPastAt(d, s.time)) d = addDays(d, 7); return d; }
+  function cpWhy(b, c, date, g) {
+    if (g.gate) return "담당 선생님이 달라요";
+    if (c.eligibility === "list" && !(c.memberIds || []).includes(b.memberId)) return "이 수업의 지정 회원이 아니에요";
+    if (g.lapsed) return "수업 날짜 전에 멤버십이 끝나요";
+    if (g.spent || g.full) return g.full ? "남은 횟수를 모두 예약했어요" : "남은 횟수가 없어요";
+    const p = b.passId && pass(b.passId), st = p ? passState(p) : "";
+    return { expired: "멤버십 기간이 끝났어요", exhausted: "남은 횟수가 없어요", frozen: "멤버십이 일시정지 중이에요" }[st] || "이 수업에 쓸 멤버십이 없어요";
+  }
+  // 누구를 미리 골라 둘지 — 검사는 예약과 같은 bookGuard. prefer = 이미 고쳐 고른 멤버십, drop = 사람이 뺀 회원
+  function cpPlan(role, src, c, date, time, prefer, drop) {
+    const dup = slotSame(c, date, time), taken = takenAt(dup), pool = new Set(quickMembers(role).map((m) => m.id)), used = {}, keys = [], out = [];
+    const max = qkLimitOf(c, dup).max;
+    cpSeats(src.id).forEach((b) => {
+      const mid = b.memberId, no = (why) => out.push({ mid, why });
+      if (drop.has(mid) || keys.some((k) => pkMid(k) === mid)) return;
+      if (taken.has(mid)) return no(`그 시간 수업에 ${taken.get(mid)}`);
+      if (role === "t" && !inTScope(DB.me.teacher, mid)) return no("내가 지정할 수 있는 범위 밖이에요");
+      const o = { date, role }, room = (g) => g.ok && passFree(g.pass) > (used[g.pass.id] || 0);
+      const tries = [prefer[mid], b.passId, ...eligiblePasses(c, mid, date).map((p) => p.id)].filter(Boolean).map((pid) => bookGuard(c, mid, { ...o, passId: pid }));
+      const hit = tries.find(room);
+      if (!hit) return no(tries.some((g) => g.ok) ? "함께 쓰는 멤버십의 남은 횟수가 모자라요" : cpWhy(b, c, date, bookGuard(c, mid, o)));
+      if (!pool.has(mid)) return no("지금은 고를 수 있는 회원이 아니에요");
+      if (keys.length >= max) return no(dup ? "그 시간 수업에 남은 자리가 없어요" : "정원이 찼어요");
+      used[hit.pass.id] = (used[hit.pass.id] || 0) + 1; keys.push(pkKey(mid, hit.pass.id));
+    });
+    return { keys, out };
+  }
+  // 1단계 → 2단계로 갈 때 회원을 채운다. 날짜·시간을 바꾸고 다시 오면 다시 가려내되, 2단계에서 빼고 더한 것은 지킨다.
+  function cpFill(role) {
+    const U = ccUI, k = U && U.copy, c = k && cls(U.classId), src = k && slot(k.sid);
+    if (!k || !c || !src || k.at === `${U.date} ${U.time}`) return;
+    const st = pickers["qk-member"], cur = st ? [...st.sel] : [], from = new Set(cpSeats(src.id).map((b) => b.memberId));
+    k.keys.map(pkMid).filter((m) => !cur.some((x) => pkMid(x) === m)).forEach((m) => k.drop.add(m));
+    cur.forEach((x) => k.drop.delete(pkMid(x)));
+    const pl = cpPlan(role, src, c, U.date, U.time, Object.fromEntries(cur.map((x) => [pkMid(x), pkPid(x)])), k.drop);
+    Object.assign(k, { at: `${U.date} ${U.time}`, keys: pl.keys, out: pl.out });
+    pickers["qk-member"] = Object.assign(st || { query: "", prod: "", shown: PK_PAGE }, { hash: location.hash, sel: new Set([...pl.keys, ...cur.filter((x) => !from.has(pkMid(x)))]) });
+  }
+  function cpStart(role, s) {
+    const U = ccState(role), c = cls(s.classId), d = cpNextDate(s);
+    delete pickers["qk-member"]; delete pickers["nc-mems"];
+    Object.assign(U, { classId: c.id, elig: c.eligibility, fill: cpSeats(s.id).length || isPrivateClass(c) ? "assign" : "open", fillTouched: true, rep: false, repTouched: true, wdays: [dowOf(d)], wdaysTouched: false,
+      date: d, time: s.time, picked: true, wkSel: d, band: null, step: "when", copy: { sid: s.id, at: "", keys: [], drop: new Set(), out: [] } });
+  }
+  const cpWho = (s) => { const n = cpSeats(s.id).map((b) => memberName(b.memberId)); return n.length ? `${esc(n.slice(0, 3).join(", "))}${n.length > 3 ? ` 외 ${n.length - 3}명` : ""}` : "예약한 회원 없음"; };
+  // 복사한 일시에 이미 수업이 있으면 1단계에서 먼저 알린다(만들 때 한 번 더 확인)
+  function cpClash(role) {
+    const U = ccUI, c = cls(U.classId);
+    if (!U.picked || U.date !== U.wkSel || !c) return "";
+    if (slotSame(c, U.date, U.time)) return `${dlabel(U.date)} ${t12(U.time)}에 이 수업이 이미 있어요. ${isPrivateClass(c) ? "다른 시간을 골라 주세요." : "다른 시간을 고르거나, 그대로 가면 그 수업에 회원을 추가할 수 있어요."}`;
+    const hit = overlapSlots(ccTeacherId(role), U.date, U.time, c.duration, [])[0];
+    return hit ? `${dlabel(U.date)} ${t12(hit.time)}에 선생님의 다른 수업(${esc(clsTitle(hit.classId))})이 있어요. 다른 시간을 골라 주세요.` : "";
+  }
+  function cpTopHtml(role) {
+    if (ccPre || !ccWhenReady(role)) return ""; // 첫 수업 회원을 들고 온 길에는 다른 회원을 섞지 않는다
+    const k = ccUI.copy, s = k && slot(k.sid);
+    if (!s) return cpList(role).length ? `<button type="button" class="btn ghost cp-open" id="cp-open" onclick="App.cpAsk('${role}')">${ici("clock")}지난 수업 불러오기</button>` : "";
+    const bad = cpClash(role);
+    return `<div class="card cp-on">${avMany(cpSeats(s.id).map((b) => b.memberId))}<span class="grow"><b>${esc(clsTitle(s.classId))}</b><span class="cp-l">${dlabel(s.date)} ${t12(s.time)} 수업을 복사했어요</span></span>
+      <button type="button" class="btn sm ghost" onclick="App.cpClear('${role}')">복사 취소</button>
+      ${bad ? `<p class="cp-bad" role="status">${ici("alert")}<span>${bad}</span></p>` : ""}</div>`;
+  }
+  const CP_PAGE = 20;
+  function cpRowsHtml(role, n) {
+    const l = cpList(role);
+    return `${l.slice(0, n).map((s) => `<button type="button" class="mh-row" data-s="${s.id}" onclick="App.cpPick('${role}','${s.id}')">${avMany(cpSeats(s.id).map((b) => b.memberId))}<span class="mh-r-main"><span class="mh-r-nm">${dlabel(s.date)} ${t12(s.time)}</span><span class="mh-r-sub">${esc(clsTitle(s.classId))}${tCtrTxt(slotCenter(s)) ? ` · ${tCtrTxt(slotCenter(s)).replace(/ · $/, "")}` : ""}</span><span class="mh-r-sub">${cpWho(s)}</span></span></button>`).join("")}
+      ${l.length > n ? `<button type="button" class="btn ghost" onclick="App.cpMore('${role}',${n + CP_PAGE})">더 보기 (${n}/${l.length})</button>` : ""}`;
+  }
+  const cpOutHtml = (role) => { const k = ccUI.copy, st = pickers["qk-member"], out = k ? k.out.filter((x) => !(st && [...st.sel].some((y) => pkMid(y) === x.mid))) : [];
+    return out.length ? `<div class="cp-out" id="cp-out"><b>복사하면서 빠진 회원 ${out.length}명</b>${out.map((x) => `<div class="fp-row">${av("m", x.mid, "s")}<span class="grow">${esc(memberName(x.mid))} <span class="muted">${x.why}</span></span></div>`).join("")}</div>` : ""; };
+  const cpBtnHtml = (s, role) => cpCan(s, role) ? `<button type="button" class="btn ghost cp-btn" onclick="App.cpFrom('${role}','${s.id}')">이 수업 복사</button>` : "";
+  // ═══ v3.09 (형 12-23) 수업 상세 «회원 추가» ═══ 담당 선생님(대강이어도 원래 담당)과 센터만. 시작 전 수업만.
+  const saCan = (s, role) => { const c = s && cls(s.classId); return !!s && s.status === "scheduled" && !isPast(s) && ccMine(role, c) && clsTeacherActive(c); };
+  function saRowHtml(s, role) {
+    if (!saCan(s, role)) return "";
+    const c = cls(s.classId), n = seatsToAdd(s, c), free = c.capacity - seatHeld(s.id);
+    if (n) return `<button type="button" class="sa-row" id="sa-open" onclick="App.saAsk('${role}','${s.id}')"><span class="sa-plus" aria-hidden="true">${IC.plus}</span><b class="grow">회원 추가</b><span class="muted">남은 자리 ${n}</span></button>`;
+    return free > 0 ? `<p class="muted small mt8">빈자리 ${free}개는 대기 중인 회원 차례예요. ${role === "c" ? "아래 대기열에서 먼저 예약으로 올려 주세요." : "센터가 대기 순서대로 예약으로 올려요."}</p>` : "";
+  }
+  function saSheet(role, s) {
+    const c = cls(s.classId);
+    modal(`<div class="sa-sheet"><h3>회원 추가</h3><p class="muted">${esc(c.title)} · ${dlabel(s.date)} ${t12(s.time)} · <span class="nb">남은 자리 ${seatsToAdd(s, c)}</span></p>
+      <div id="sa-err" role="alert"></div>
+      ${pickerHtml("sa-member", Object.assign({ multi: true, byPass: true, pool: quickMembers(role), limit: () => qkLimitOf(c, s), eligFor: c, eligDate: s.date, centerIds: [classCenter(c)], taken: takenAt(s) }, tMineOpts(role)))}
+      <p class="muted mt8">예약하면 회원에게 바로 알림이 가요.</p>
+      <div class="btn-row"><button type="button" class="btn ghost" onclick="App.closeModal()">닫기</button><button type="button" class="btn primary" onclick="App.saGo('${role}','${s.id}')">예약하기</button></div></div>`);
+    sheetCtl.back = "#sa-open";
+  }
+  // 이미 있는 수업에 회원을 앉힐 때(회원 추가 · 같은 일시에 만들기)와 새 수업에 앉힐 때가 같이 쓰는 검사. ⛔두 벌로 나누지 마라.
+  //   전원이 통과해야 예약한다. s = 이미 있는 수업(없으면 새 수업)
+  function seatCheck(role, c, keys, s, date) {
+    const mids = [...new Set(keys.map(pkMid))], errs = [], passOf = {}, cCtr = classCenter(c);
+    for (const k of keys) {
+      const mid = pkMid(k), pid = pkPid(k);
+      const m = member(mid);
+      if (role === "t" && !inTScope(DB.me.teacher, mid)) { errs.push(`<b>${esc(m.name)}</b>: 내가 지정할 수 있는 범위 밖이에요. 센터에 범위 확대를 요청해 주세요.`); continue; }
+      // ① 고른 멤버십의 센터 ≠ 이 수업의 센터면 거절 — A센터 수업에 B센터 멤버십이 붙는 사고를 막는 유일한 지점
+      const pCtr = pid ? passCenter(pass(pid)) : cCtr;
+      if (pCtr !== cCtr) { errs.push(`<b>${esc(m.name)}</b>: ${centerNameOf(pCtr)} 멤버십이라 ${centerNameOf(cCtr)} 수업엔 쓸 수 없어요.`); continue; }
+      const g = bookGuard(c, mid, { date, role, passId: pid });
+      if (!g.ok) { const nm = esc(m.name); errs.push(g.msg.startsWith(nm) ? `<b>${nm}</b>${g.msg.slice(nm.length)}` : `<b>${nm}</b>: ${g.msg}`); continue; }
+      passOf[mid] = g.pass;
+    }
+    // v2.99: 한 멤버십을 여러 명이 함께 쓰면(가족 공유) 한 명씩은 괜찮아도 합치면 남은 횟수를 넘을 수 있다
+    const cnt = {};
+    Object.values(passOf).forEach((p) => { cnt[p.id] = (cnt[p.id] || 0) + 1; });
+    Object.keys(cnt).filter((pid) => cnt[pid] > passFree(pass(pid))).forEach((pid) => errs.push(`${esc(pass(pid).name)}: 새로 예약할 수 있는 횟수가 ${passFree(pass(pid))}회인데 ${cnt[pid]}명을 골랐어요.`));
+    if (s) {
+      const left = seatsToAdd(s, c), tk = takenAt(s);
+      if (mids.length > left) errs.push(`정원 초과: 남은 자리가 ${left}개인데 ${mids.length}명을 골랐어요.`);
+      mids.filter((mid) => tk.has(mid)).forEach((mid) => errs.push(`<b>${esc(memberName(mid))}</b>: 이미 이 수업에 예약이 있어요.`));
+    }
+    return { mids, errs, passOf };
+  }
+  // 자리에 앉히고 회원·담당 선생님에게 알린다
+  function seatPut(role, c, sl, r) {
+    for (const mid of r.mids) {
+      DB.bookings.push({ id: nid("bk"), slotId: sl.id, memberId: mid, passId: r.passOf[mid].id, status: "booked", policySnap: snapPolicy() });
+      // v2.65 §5-15: «회원 몰래 만드는 예약은 불가능해요»가 참이 되려면 실제 알림 레코드가 있어야 한다
+      alertPush(mid, "booking_confirmed", `${esc(c.title)} 예약됐어요`,
+        `센터가 <b>${dlabel(sl.date)} ${t12(sl.time)}</b> 수업을 예약했어요 · 담당 ${slotTeacherName(sl)} 선생님`,
+        { slotId: sl.id, classId: c.id });
+      tTellSeat({ memberId: mid }, sl, role === "c" ? "센터가 예약" : "");
+    }
+    return r.mids.length === 1 ? `${memberName(r.mids[0])} 회원` : `${memberName(r.mids[0])} 외 ${r.mids.length - 1}명`;
   }
   const ccStepsHtml = (n) => `<div class="cc-steps" aria-label="2단계 중 ${n}단계">
     <span class="${n === 1 ? "on" : ""}">1단계 · 언제 할까요?</span><span class="${n === 2 ? "on" : ""}">2단계 · 수업 내용</span></div>`;
   // 2단계 상단 요약 바 — 없앤 날짜·시간 입력을 대신한다. [변경]은 입력값을 유지한 채 1단계로 돌아간다.
   function ccSumHtml(role) {
     const U = ccState(role);
-    const c = U.classId === "new" ? null : cls(U.classId);
-    const joining = U.fill === "assign" && c && U.slotSel && U.slotSel !== "new" && slot(U.slotSel);
-    const txt = joining ? "기존 수업 사용 · 날짜·시간은 수업 일정을 따름"
-      : U.picked ? `${dlabel(U.date)} ${t12(U.time)}` : "날짜·시간을 아직 안 골랐어요";
+    const txt = U.picked ? `${dlabel(U.date)} ${t12(U.time)}` : "날짜·시간을 아직 안 골랐어요";
     return `<span class="grow"><i>언제</i><b>${txt}</b></span>
-      <button type="button" onclick="App.ccBackWhen('${role}')">${U.picked || joining ? "변경" : "고르기"}</button>`;
+      <button type="button" onclick="App.ccBackWhen('${role}')">${U.picked ? "변경" : "고르기"}</button>`;
   }
   // v2.77 센터 I11: 34명 목록 대신 최근 60일 수업 많은 선생님 5명을 먼저 칩으로.
   function ccTopTeachers(tOpts) {
@@ -5334,10 +5457,10 @@
     }).join("");
     const cells = ccBandTimes(band).map((t, i) => {
       const m = from + i * 30, on = evs.filter((e) => e.a < m + 30 && e.z > m), c = ccCell(role, date, t);
-      const st = c.past ? "past" : on.length ? "busy" : c.busy ? "near" : "free", sel = picked === t;
+      const st = c.past ? "past" : on.length ? "busy" : c.busy ? "near" : "free", sel = !!picked && m2hm(Math.floor(hm2m(picked) / 30) * 30) === t; // 10:20 처럼 칸 사이 시각을 복사해 오면 그 칸에 표시
       const say = c.past ? "지난 시간" : on.length ? `수업 있음 · ${on.map((e) => `${esc(clsTitle(e.s.classId))} ${attendeeNames(e.s.id).join(", ") || "예약자 없음"}`).join(" · ")}` : c.busy ? "뒤 수업과 겹침" : "비어 있음";
       return { tk: c.past && !on.length ? 5 : 8, html: `<button type="button" class="cc-row ${st}${sel ? " on" : ""}" style="grid-row:${i * CC_SLOT_TK + 1}/span ${CC_SLOT_TK}" data-t="${t}"${c.past ? " disabled" : ""} onclick="App.ccPick('${role}','${t}')" aria-pressed="${sel}" aria-label="${t12(t)} · ${say}${sel ? " · 고른 시간" : ""}">
-        <span class="cc-rt">${t12(t)}</span><span class="cc-rb">${sel ? `고른 시간${IC.check}` : st === "free" ? IC.plus : st === "near" ? "뒤 수업과 겹쳐요" : ""}</span></button>` };
+        <span class="cc-rt">${t12(t)}</span><span class="cc-rb">${sel ? `${picked === t ? "" : `${t12(picked)} `}고른 시간${IC.check}` : st === "free" ? IC.plus : st === "near" ? "뒤 수업과 겹쳐요" : ""}</span></button>` };
     });
     return `<div class="cc-tl" id="cc-tl" role="tabpanel" aria-label="${dlabel(date)} ${SP_TABS.find((x) => x[0] === band)[1]} 타임라인" style="grid-template-rows:${cells.map((c) => `repeat(${CC_SLOT_TK},minmax(${c.tk}px,auto))`).join(" ")}">${cells.map((c) => c.html).join("")}${evHtml}</div>`;
   }
@@ -5349,14 +5472,13 @@
     const days = Array.from({ length: 7 }, (_, i) => addDays(mbWeekStart(sel), i));
     const selDt = new Date(sel + "T12:00:00+09:00");
     // v2.63 (형 확정 09-15 A안): 센터(원장)는 «누구 일정을 기준으로 볼지»를 시간보다 먼저 고른다.
-    // 고르기 전에는 타임라인·기존 회차 붙이기를 모두 내린다(기준 없는 빈칸 방지).
+    // 고르기 전에는 타임라인을 내린다(기준 없는 빈칸 방지).
     const needT = r === "c";
     const chosenT = ccChosenT(r);
     const ready = ccWhenReady(r);
     const tOpts = needT ? ccTeacherOpts() : [];
     const onDay = (d) => (ready ? ccDaySlots(r, d) : []); // v2.67 QA② A-6
     const picked = ready && U.picked && U.date === sel ? U.time : null;
-    const joinN = ready ? ccJoinable(r).length : 0;
     const band = ready ? ccBandOf(r, sel, picked) : null;
     // 기준 선생님 칸 — 선생님 계정에는 아예 렌더하지 않는다(자기 일정 하나뿐).
     const tPickHtml = !needT ? "" : !tOpts.length
@@ -5378,6 +5500,7 @@
       ${ccPre ? `<div class="banner cc-pre">${icb("users")}<span><b>${esc(memberName(pkMid(ccPre)))} 회원 첫 수업</b><br>시간을 고르면 다음 단계에 이 회원이 골라져 있어요.</span></div>` : ""}
       <p class="muted" style="margin-bottom:12px">${needT ? "<b>기준 선생님</b>을 고른 다음 날짜와 시간을 골라 주세요." : "날짜를 고르고 <b>비어 있는 시간</b>을 눌러 주세요."}</p>
       ${tPickHtml}
+      ${cpTopHtml(r)}
       ${calOn(r) ? calMonthHtml({ fn: "cc", sel, count: (d) => onDay(d).filter((x) => x.date === d).length, dots: (d) => { const ss = onDay(d); return [...(ss.length ? ["av"] : []), ...(ss.some((x) => slotOverlaps(x).length) ? ["ov"] : []), ...(ss.some(slotNeedsReport) ? ["rp"] : [])]; },
           legend: `<span><i class="av"></i>수업 있음</span><span><i class="ov"></i>시간 겹침</span><span><i class="rp"></i>보고 필요</span>` }) : `<div class="card mb-cal">
         <div class="mb-head">
@@ -5402,8 +5525,6 @@
             <b>선생님을 먼저 고르세요</b>
             <p class="muted small">기준 선생님을 고르면 그 선생님의 하루 일정이 여기에 나와요.</p>
           </div>`}
-      ${joinN ? `<button class="btn ghost" onclick="App.ccUseSlotAsk('${r}')">기존 수업에 붙이기 (${joinN}개)</button>
-        <p class="muted small mt4" style="text-align:center">이미 잡아 둔 수업에 회원만 더 넣을 때 써요. 날짜·시간은 그 수업 일정을 따라요.${chosenT ? ` ${esc(chosenT.name)} 선생님 수업만 보여요.` : ""}</p>` : ""}
       <div class="cc-next${picked ? " go" : ""}">
         <div class="cc-next-lab">${picked ? `<i>고른 시간</i><b>${dlabel(sel)} ${t12(picked)}</b>`
           : ready ? `<span class="muted">시간을 골라 주세요</span>`
@@ -5430,7 +5551,7 @@
     const draft = ccDraftClass(r);
     const lim = ccLimit();
     // v2.74 (센터 I1·M3): 반복은 «자리 열어두고 신청 받기» 전용이라, 새 수업을 «매주 같은 시간»으로 고르면 사람이 직접 고르기 전까진 그쪽이 기본이다
-    if (isNew && U.sched === "fixed" && !U.fillTouched && U.fill !== "open" && !(U.slotSel && U.slotSel !== "new")) U.fill = "open";
+    if (isNew && U.sched === "fixed" && !U.fillTouched && U.fill !== "open") U.fill = "open";
     const repOk = ccRepOk(U, c);   // v2.28: 조율형 수업은 반복 대상이 아니라 토글 자체를 내린다
     // v2.74 (센터 I1·M3): 새 수업을 «매주 같은 시간»으로 만들면 반복이 기본으로 켜져 있다(사람이 직접 끈 경우만 꺼짐)
     if (repOk && isNew && U.sched === "fixed" && !U.repTouched && !U.rep) { U.rep = true; if (!U.wdaysTouched) U.wdays = [dowOf(U.date || DB.TODAY)]; }
@@ -5478,8 +5599,6 @@
           <button class="${U.sched === "fixed" ? "on" : ""}" data-v="fixed" onclick="App.ccSeg('${r}',this,'sched')">매주 같은 시간</button>
           <button class="${U.sched === "arranged" ? "on" : ""}" data-v="arranged" onclick="App.ccSeg('${r}',this,'sched')">회원과 일정 맞춤</button></div>
           <div class="hint">매주 같은 시간을 고르면 <b>자리 열어두고 신청 받기</b>와 아래 <b>반복이 바로 켜져</b> 앞으로 ${ROLL_WEEKS}주치 수업이 한 번에 생겨요. 개인 수업은 보통 회원과 일정을 맞춰요.</div></div>` : ""}
-        ${/* v2.71 H7: 2단계 «회차» 드롭다운 제거 — 같은 기능이 1단계 «기존 회차에 붙이기»에 있어 두 곳이었다. 상태(slotSel)는 1단계가 정한다. */ ""}
-        ${U.fill === "assign" && c && U.slotSel && U.slotSel !== "new" && slot(U.slotSel) ? `<div class="hint">기존 수업 <b>${dlabel(slot(U.slotSel).date)} ${t12(slot(U.slotSel).time)}</b>에 회원을 붙여요 (${seatCount(U.slotSel)}/${c.capacity}명). 다른 수업으로 바꾸려면 위 변경을 눌러 1단계에서 다시 골라 주세요.</div>` : ""}
       </div>
       <div class="sec-title">회원을 어떻게 채울까요?</div>
       <div class="card">
@@ -5490,6 +5609,7 @@
         <div class="divider"></div>
         ${U.fill === "assign" ? `
         <div class="field"><label>회원 <span class="badge b-gray say">${scopeLabel} · 센터 정책</span>${scoped ? ' <span class="badge b-rose">내 지정범위 적용</span>' : ""}</label>
+          ${cpOutHtml(r)}
           ${pickerHtml("qk-member", Object.assign({ multi: true, byPass: true, pool: quickMembers(r), limit: ccLimit, initial: ccPre ? [ccPre] : [] }, tMineOpts(r), qkPickScope(r, c)))}
           <div class="hint" id="qk-cap-hint">${qkHintHtml(lim)}</div>
           ${scoped ? `<div class="hint">센터가 설정한 내 지정 가능 회원 범위(${tScopeLabel(DB.me.teacher)}) 안의 회원만 보여요.</div>` : ""}</div>
@@ -5617,77 +5737,41 @@
   function ccAssign(role, c, isNew) {
     const U = ccUI;
     // v2.61 A안: 선택은 «회원|멤버십» 행이다 — 어느 권을 깎을지가 선택 시점에 이미 정해져 있다.
-    const keys = pkSelected("qk-member");
+    const keys = pkSelected("qk-member"), d = U.date, t = U.time;
     if (!keys.length) { toast("회원을 검색해 선택해 주세요."); return; }
-    const mids = [...new Set(keys.map(pkMid))];
-    const joinId = !isNew && U.slotSel && U.slotSel !== "new" ? U.slotSel : null;
-    const lim = qkLimitOf(c, joinId || "new");
-    if (mids.length > lim.max) { toast(lim.msg); return; }
-    const errs = [];
-    const passOf = {};
-    const cCtr = classCenter(c);
-    for (const k of keys) {
-      const mid = pkMid(k), pid = pkPid(k);
-      const m = member(mid);
-      if (role === "t" && !inTScope(DB.me.teacher, mid)) { errs.push(`<b>${esc(m.name)}</b>: 내가 지정할 수 있는 범위 밖이에요. 센터에 범위 확대를 요청해 주세요.`); continue; }
-      // ① 고른 멤버십의 센터 ≠ 이 수업의 센터면 거절 — A센터 수업에 B센터 멤버십이 붙는 사고를 막는 유일한 지점
-      const pCtr = pid ? passCenter(pass(pid)) : cCtr;
-      if (pCtr !== cCtr) { errs.push(`<b>${esc(m.name)}</b>: ${centerNameOf(pCtr)} 멤버십이라 ${centerNameOf(cCtr)} 수업엔 쓸 수 없어요.`); continue; }
-      const g = bookGuard(c, mid, { date: joinId ? (slot(joinId) || {}).date : U.date, role, passId: pid });
-      if (!g.ok) { const nm = esc(m.name); errs.push(g.msg.startsWith(nm) ? `<b>${nm}</b>${g.msg.slice(nm.length)}` : `<b>${nm}</b>: ${g.msg}`); continue; }
-      passOf[mid] = g.pass;
-    }
-    // v2.99: 한 멤버십을 여러 명이 함께 쓰면(가족 공유) 한 명씩은 괜찮아도 합치면 남은 횟수를 넘을 수 있다
-    const cnt = {};
-    Object.values(passOf).forEach((p) => { cnt[p.id] = (cnt[p.id] || 0) + 1; });
-    Object.keys(cnt).filter((pid) => cnt[pid] > passFree(pass(pid))).forEach((pid) => errs.push(`${esc(pass(pid).name)}: 새로 예약할 수 있는 횟수가 ${passFree(pass(pid))}회인데 ${cnt[pid]}명을 골랐어요.`));
-    let sl = null, d, t;
-    if (joinId) {
-      sl = slot(joinId);
-      if (seatHeld(sl.id) + mids.length > c.capacity) errs.push(`정원 초과: 잔여 ${Math.max(0, c.capacity - seatHeld(sl.id))}석인데 ${mids.length}명을 선택했어요.`);
-      for (const mid of mids) if (DB.bookings.some((b) => b.slotId === sl.id && b.memberId === mid && ACTIVE.includes(b.status))) errs.push(`<b>${esc(memberName(mid))}</b>: 이미 이 수업에 예약이 있어요.`);
-    } else {
-      d = U.date; t = U.time;
-      if (!d || !t) { toast("날짜와 시간을 입력해 주세요."); return; } // v2.58 QA: 기본값으로 조용히 만들지 않는다
-      if (new Date(`${d}T${t}:00+09:00`) <= NOW) { ccPastAsk(); return; }
-      if (!ccRecurCheck(U, c, d)) return;
-      // v2.58 QA: 같은 수업·같은 일시 회차가 이미 있으면 합류(1:1은 거부) — «새 일시로 만들기»로 중복 회차가 생기지 않게
-      const dup = !isNew && DB.slots.find((x) => x.classId === c.id && x.date === d && x.time === t && x.status === "scheduled");
-      if (dup) {
-        if (isPrivateClass(c)) { toast("그 시간엔 이 1:1 수업이 이미 잡혀 있어요. 다른 시간으로 잡아 주세요."); return; }
-        sl = dup;
-        if (seatHeld(sl.id) + mids.length > c.capacity) errs.push(`정원 초과: 그 시간 수업 잔여 ${Math.max(0, c.capacity - seatHeld(sl.id))}석인데 ${mids.length}명을 선택했어요.`);
-        for (const mid of mids) if (DB.bookings.some((b) => b.slotId === sl.id && b.memberId === mid && ACTIVE.includes(b.status))) errs.push(`<b>${esc(memberName(mid))}</b>: 이미 그 시간 수업에 예약이 있어요.`);
-      }
-    }
-    if (errs.length) {
-      modal(`<h3>예약할 수 없어요</h3><p>선택 인원 전원이 가능해야 예약돼요. 일부만 예약하지 않아요.</p>
-        <p class="mt8">${errs.join("<br>")}</p>
+    const lim = qkLimitOf(c);
+    if (new Set(keys.map(pkMid)).size > lim.max) { toast(lim.msg); return; }
+    if (!d || !t) { toast("날짜와 시간을 입력해 주세요."); return; } // v2.58 QA: 기본값으로 조용히 만들지 않는다
+    if (new Date(`${d}T${t}:00+09:00`) <= NOW) { ccPastAsk(); return; }
+    if (!ccRecurCheck(U, c, d)) return;
+    // v2.58 QA: 같은 수업·같은 일시 수업이 이미 있으면 또 만들지 않는다. 1:1은 거부, 여럿은 v3.09부터 물어보고 그 수업에 추가
+    const dup = isNew ? null : slotSame(c, d, t);
+    if (dup && isPrivateClass(c)) { toast("그 시간엔 이 1:1 수업이 이미 잡혀 있어요. 다른 시간으로 잡아 주세요."); return; }
+    const r = seatCheck(role, c, keys, dup, d);
+    if (r.errs.length) {
+      modal(`<h3>예약할 수 없어요</h3><p>${dup ? "그 시간에 이 수업이 이미 있어서 그 수업에 추가해야 해요. " : ""}선택 인원 전원이 가능해야 예약돼요. 일부만 예약하지 않아요.</p>
+        <p class="mt8">${r.errs.join("<br>")}</p>
         <div class="btn-row"><button class="btn primary" onclick="App.closeModal()">확인</button></div>`);
       return;
     }
     const finish = () => {
       if (isNew) DB.classes.push(c);
-      if (!sl) { sl = { id: nid("s"), classId: c.id, date: d, time: t, status: "scheduled", adhoc: true }; DB.slots.push(sl); }
-      for (const mid of mids) {
-        DB.bookings.push({ id: nid("bk"), slotId: sl.id, memberId: mid, passId: passOf[mid].id, status: "booked", policySnap: snapPolicy() });
-        // v2.65 §5-15: «회원 몰래 만드는 예약은 불가능해요»가 참이 되려면 실제 알림 레코드가 있어야 한다
-        alertPush(mid, "booking_confirmed", `${esc(c.title)} 예약됐어요`,
-          `센터가 <b>${dlabel(sl.date)} ${t12(sl.time)}</b> 수업을 예약했어요 · 담당 ${slotTeacherName(sl)} 선생님`,
-          { slotId: sl.id, classId: c.id });
-        tTellSeat({ memberId: mid }, sl, role === "c" ? "센터가 예약" : "");
-      }
-      const who = mids.length === 1 ? `${memberName(mids[0])} 회원` : `${memberName(mids[0])} 외 ${mids.length - 1}명`;
-      const rc = joinId ? null : ccMakeRecur(role, c, sl); // 기존 회차 합류엔 반복을 걸지 않는다
-      ccDone(role, `${who} ${dlabel(sl.date)} ${t12(sl.time)} 예약됨! 회원에게 알림을 보냈어요.${ccRecurMsg(rc)}`, sl.date);
+      const sl = dup || { id: nid("s"), classId: c.id, date: d, time: t, status: "scheduled", adhoc: true };
+      if (!dup) DB.slots.push(sl);
+      const who = seatPut(role, c, sl, r), rc = dup ? null : ccMakeRecur(role, c, sl);
+      ccDone(role, `${who} ${dlabel(d)} ${t12(t)} ${dup ? "수업에 추가했어요." : "예약됨!"} 회원에게 알림을 보냈어요.${ccRecurMsg(rc)}`, d);
     };
-    // v2.25 ②: 새 회차를 만들 때만 겹침 검사 — 기존 회차 합류는 이미 잡힌 시간이라 새 겹침이 안 생긴다.
-    const hits = sl ? [] : overlapSlots(c.teacherId, d, t, c.duration, []);
-    // v2.58 QA: 회원 본인 겹침도 예약·요청 경로와 같은 규칙으로 경고(차단 아님)
-    const at = sl ? [sl.date, sl.time] : [d, t];
-    const mh = mids.flatMap((mid) => memberBusyAt(mid, at[0], at[1], c.duration, []));
-    if (hits.length || mh.length) { overlapAsk(hits, finish, { mHits: mh }); return; }
-    finish();
+    const ask = () => {
+      const hits = dup ? [] : overlapSlots(c.teacherId, d, t, c.duration, []); // 이미 잡힌 시간에 추가하는 건 새 겹침이 아니다
+      const mh = r.mids.flatMap((mid) => memberBusyAt(mid, d, t, c.duration, [])); // 회원 본인 겹침은 경고만(차단 아님)
+      if (hits.length || mh.length) { overlapAsk(hits, finish, { mHits: mh }); return; }
+      finish();
+    };
+    if (!dup) { ask(); return; }
+    overlapPending = ask; overlapBack = null;
+    modal(`<h3>이 시간에 같은 수업이 이미 있어요</h3><p><b>${esc(c.title)}</b><br>${dlabel(d)} ${t12(t)} · 예약 ${seatCount(dup.id)}명 · 남은 자리 ${seatsToAdd(dup, c)}</p>
+      <p class="mt8">새로 만들지 않고, 고른 회원 ${r.mids.length}명을 이 수업에 추가할까요?</p>
+      <div class="btn-row"><button class="btn ghost" onclick="App.closeModal();App.ccBackWhen('${role}')">시간 바꾸기</button><button class="btn primary" onclick="App.overlapGo()">이 수업에 추가</button></div>`);
   }
   // v2.58 QA: 반복 설정 검증 — 종료일이 첫 회차보다 앞이거나, 첫 회차 요일이 반복 요일에 없으면 규칙이 어긋난 채 생긴다
   function ccRecurCheck(U, c, d) {
@@ -8099,10 +8183,12 @@
           <span class="badge ${bd.badge}">${bd.label}</span>
           ${cbMovable(b) ? `<button class="btn sm ghost" onclick="App.cbMoveAsk('${b.id}')">시간 바꾸기</button>` : ""}
           ${b.status === "booked" && s.status === "scheduled" && !isPast(s) ? `<button class="btn sm ghost" onclick="App.centerCancelAsk('${b.id}')">취소</button>` : ""}</div>`;
-      }).join("") : `<p class="muted">예약자가 없어요.</p>`}</div>
+      }).join("") : `<p class="muted">예약자가 없어요.</p>`}
+      ${saRowHtml(s, "c")}</div>
       ${w.length ? `<div class="sec-title">대기열</div><div class="card flat">${w.map((b) => `
         <div class="slot">${av("m", b.memberId, "s")}<span class="grow"><b>${esc(memberName(b.memberId))}</b></span><span class="badge b-warn">${offerOn(b) ? `답 기다림 · ${offerT(b)}까지` : `대기 ${b.pos}번`}</span>${DB.policy.waitlistPromote !== "auto" && !offerOn(b) && s.status === "scheduled" && !isPast(s) && seatHeld(s.id) < c.capacity ? `<button type="button" class="btn sm ghost" onclick="App.waitUp('${b.id}')">예약으로 올리기</button>` : ""}</div>`).join("")}</div>
         <p class="muted small">자리가 나면 ${DB.policy.waitlistPromote === "auto" ? "순번대로 자동 확인돼요" : "센터가 직접 예약으로 올려요"}. 무료 취소 시간이 지난 수업은 회원에게 물어보고 좋다고 해야 예약돼요.</p>` : ""}
+      ${cpBtnHtml(s, "c")}
       ${skipLastHtml(s, "c")}`, { back: true });
   }
   // v2.74 (센터 I4): «해야 할 일 › 보고 안 된 수업» — 선생님이 «수업 끝 보고»를 하면 여기서 빠진다
@@ -11332,23 +11418,12 @@
       const U = ccState(role);
       const before = U.classId;
       U.classId = v || "new";
-      U.slotSel = "new";
+      if (before !== U.classId) U.copy = null; // 고른 회원은 남긴다
       const c = U.classId === "new" ? null : cls(U.classId);
       U.elig = c ? c.eligibility : "pass";
       if (before !== U.classId) delete pickers["nc-mems"]; // 수업이 바뀌면 지정 회원은 그 수업 기준으로 다시
       App.ccTrim(role);
       render();
-    },
-    ccSlot(role, v) {
-      ccSync();
-      ccState(role).slotSel = v || "new";
-      // 회차 변경은 한도만 달라진다 — select를 통째로 새로 그리지 않고 힌트만 갱신(선택 흐름 유지)
-      App.ccTrim(role);
-      const h = document.getElementById("qk-cap-hint");
-      if (h) h.innerHTML = qkHintHtml(ccLimit());
-      const sm = document.getElementById("cc-sum"); // v2.60: «기존 회차 사용» 표기는 요약 바가 진다
-      if (sm) sm.innerHTML = ccSumHtml(role);
-      pkRefresh("qk-member");
     },
     ccFill(role, v) {
       ccSync();
@@ -11385,13 +11460,13 @@
       U.tSel = t ? t.id : null;
       if (t) U.teacherId = t.id;
       // 기준이 바뀌면 고른 시간은 무효다 — 그 선생님 일정으로 다시 확인해야 한다(다른 사람 빈칸이 그대로 넘어가는 사고 방지).
-      U.picked = false; U.useSlot = false; U.band = null;
+      U.picked = false; U.band = null;
+      if (U.copy) { U.copy = null; delete pickers["qk-member"]; } // 다른 선생님 수업을 복사해 온 회원은 두지 않는다
       // 2단계 수업 목록도 그 선생님 것만 남으므로, 남의 수업이 선택된 채면 첫 수업(없으면 새 수업)으로 되돌린다.
       const list = ccClasses(role);
       if (!list.some((c) => c.id === U.classId)) {
         U.classId = list[0] ? list[0].id : "new";
         U.elig = list[0] ? list[0].eligibility : "pass";
-        U.slotSel = "new";
         delete pickers["nc-mems"];
       }
       render();
@@ -11407,7 +11482,7 @@
       if (!ccWhenReady(role)) { toast("기준 선생님을 먼저 골라 주세요."); return; }
       const d = U.wkSel || DB.TODAY;
       if (ccPastAt(d, t)) { ccPastAsk(); return; }
-      const go = () => { U.date = d; U.time = t; U.picked = true; U.useSlot = false; U.slotSel = "new"; U.band = { k: spTabOf(t), d };
+      const go = () => { U.date = d; U.time = t; U.picked = true; U.band = { k: spTabOf(t), d };
         if (!U.wdaysTouched) U.wdays = [dowOf(d)]; // 반복 요일 기본값은 «고른 날짜의 요일»을 따른다(구 ccDate와 같은 규칙)
         render(); };
       const hits = overlapSlots(ccTeacherId(role), d, t, ccDuration(role), []);
@@ -11469,32 +11544,41 @@
         if (m && typeof App[m[1]] === "function") App[m[1]](...(m[2] ? m[2].split(",").map((x) => x.trim().replace(/^'(.*)'$/, "$1")) : [])); } },
     ccNext(role) { const U = ccState(role);
       if (!ccWhenReady(role)) { toast("기준 선생님을 먼저 골라 주세요."); return; }
-      if (!U.picked) { toast("시간을 먼저 골라 주세요."); return; } U.step = "form"; render(); },
+      if (!U.picked) { toast("시간을 먼저 골라 주세요."); return; } U.step = "form"; cpFill(role); render(); },
     // [변경] — 이미 입력한 값(수업 종류·회원 선택 등)은 ccUI·picker에 그대로 남는다. 화면만 1단계로 되돌린다.
     ccBackWhen(role) { ccSync(); const U = ccState(role); U.wkSel = U.picked ? U.date : (U.wkSel || DB.TODAY); if (U.picked) U.band = null; U.step = "when"; render(); },
-    // «기존 회차에 붙이기» — 1단계를 건너뛰고 2단계로. 날짜·시간은 그 회차 일정을 따른다.
-    // v2.71 H7: «기존 회차에 붙이기»는 1단계 한 곳 — 누르면 회차 목록에서 고른다(2단계 «회차» 드롭다운은 없앴다)
-    ccUseSlotAsk(role) {
-      if (!ccWhenReady(role)) { toast("기준 선생님을 먼저 골라 주세요."); return; }
-      const js = ccJoinable(role);
-      if (!js.length) { toast("붙일 수 있는 기존 수업이 없어요."); return; }
-      modal(`<h3>어느 수업에 붙일까요?</h3><p class="muted small">앞으로 남은, 자리가 있는 수업만 보여요. 고르면 그 수업 일정으로 2단계(회원 고르기)로 넘어가요.</p>
-        <div class="card flat" style="max-height:50vh;overflow:auto">${js.map((j) => `<button type="button" class="slot tapable" style="width:100%;text-align:left" onclick="App.ccUseSlot('${role}','${j.s.id}')">
-          <span class="time">${t12(j.s.time)}</span><span class="grow"><span class="t">${esc(j.c.title)}</span><div class="muted small">${dlabel(j.s.date)} · ${seatCount(j.s.id)}/${j.c.capacity}명</div></span><span class="chev" aria-hidden="true">›</span></button>`).join("")}</div>
-        <div class="btn-row"><button class="btn ghost" onclick="App.closeModal()">닫기</button></div>`);
+    // ── v3.09 지난 수업 복사 ──
+    cpAsk(role) {
+      if (!cpList(role).length) { toast("불러올 지난 수업이 없어요."); return; }
+      modal(`<div class="asg-sheet cp-sheet"><h3>지난 수업 불러오기</h3><p class="muted">수업 종류, 시간, 회원을 그대로 가져와요. 날짜는 바꿀 수 있어요.</p>
+        <div class="mh-rows" id="cp-rows">${cpRowsHtml(role, CP_PAGE)}</div>
+        <div class="btn-row mt12"><button type="button" class="btn ghost" onclick="App.closeModal()">닫기</button></div></div>`);
+      sheetCtl.back = "#cp-open";
     },
-    ccUseSlot(role, sid) {
-      if (!ccWhenReady(role)) { toast("기준 선생님을 먼저 골라 주세요."); return; }
-      const js = ccJoinable(role);
-      const j = (sid && js.find((x) => x.s.id === sid)) || js[0];
-      if (!j) { toast("붙일 수 있는 기존 수업이 없어요."); return; }
-      closeModal(true);
-      const U = ccState(role);
-      if (U.classId !== j.c.id) delete pickers["nc-mems"];
-      U.classId = j.c.id; U.elig = j.c.eligibility; U.fill = "assign"; U.slotSel = j.s.id;
-      U.useSlot = true; U.picked = false; U.step = "form";
-      App.ccTrim(role);
-      render();
+    cpMore(role, n) { const e = document.getElementById("cp-rows"); if (e) e.innerHTML = cpRowsHtml(role, n); },
+    cpPick(role, sid) { const s = slot(sid); if (!cpCan(s, role)) { toast("지금은 복사할 수 없는 수업이에요."); return; } closeModal(); cpStart(role, s); render(); },
+    cpClear(role) { const { tSel, wkSel } = ccState(role); delete pickers["qk-member"]; ccUI = null; if (tSel) App.ccTeacher(role, tSel); ccState(role).wkSel = wkSel; render(); },
+    cpFrom(role, sid) {
+      const s = slot(sid);
+      if (!cpCan(s, role)) { toast("지금은 복사할 수 없는 수업이에요."); return; }
+      ccUI = null; ccPre = null;
+      const U = ccState(role), tid = cls(s.classId).teacherId;
+      if (role === "c") { U.tSel = tid; U.teacherId = tid; }
+      cpStart(role, s); location.hash = `#/${role}/create`;
+    },
+    // ── v3.09 수업 상세 «회원 추가» ──
+    saAsk(role, sid) { const s = slot(sid); tick(); if (!saCan(s, role) || !seatsToAdd(s, cls(s.classId))) { render(); toast("지금은 회원을 추가할 수 없는 수업이에요."); return; } delete pickers["sa-member"]; saSheet(role, s); },
+    saGo(role, sid) {
+      const s = slot(sid), c = s && cls(s.classId), keys = pkSelected("sa-member");
+      tick();
+      if (!saCan(s, role)) { closeModal(); render(); toast("지금은 회원을 추가할 수 없는 수업이에요."); return; }
+      if (!keys.length) { toast("추가할 회원을 골라 주세요."); return; }
+      const r = seatCheck(role, c, keys, s, s.date);
+      if (r.errs.length) { const e = document.getElementById("sa-err"); if (e) { e.innerHTML = `<div class="banner warn">${icb("alert")}<span>${r.errs.join("<br>")}</span></div>`; e.scrollIntoView({ block: "nearest" }); } return; }
+      const go = () => { const who = seatPut(role, c, s, r); delete pickers["sa-member"]; closeModal(); render(); toast(`${who} 예약했어요. 회원에게 알림을 보냈어요.`); };
+      const mh = r.mids.flatMap((mid) => memberBusyAt(mid, s.date, s.time, c.duration, []));
+      if (mh.length) { overlapAsk([], go, { mHits: mh, back: () => saSheet(role, s) }); return; }
+      go();
     },
     // 일정 탭 «+ 이 날 수업 만들기» — 그 날짜·시각을 프리필한 채 2단계로 직행
     ccFromDay(d) {
@@ -11511,8 +11595,7 @@
       const U = ccState(role);
       const isNew = U.classId === "new" || !cls(U.classId);
       // v2.60: 일시는 1단계에서만 고른다 — 안 고른 채 제출되면 조용히 기본값으로 만들지 않고 1단계로 돌려보낸다.
-      const joining = U.fill === "assign" && !isNew && U.slotSel && U.slotSel !== "new";
-      if (!joining && !U.picked) { toast("언제 할지 먼저 골라 주세요."); U.step = "when"; U.wkSel = U.wkSel || DB.TODAY; render(); return; }
+      if (!U.picked) { toast("언제 할지 먼저 골라 주세요."); U.step = "when"; U.wkSel = U.wkSel || DB.TODAY; render(); return; }
       let c;
       if (isNew) {
         c = ccBuildClass(role); // 아직 DB에 넣지 않는다 — 검증을 모두 통과해야 만들어진다
@@ -11867,7 +11950,9 @@
         : "해야 할 일에 다시 올렸어요.");
     },
     overlapCancel() {
-      overlapPending = null;
+      const back = overlapBack;
+      overlapPending = overlapBack = null;
+      if (back) { back(); return; } // 회원 추가 창으로 돌아간다(고른 회원 그대로)
       closeModal();
       toast("취소했어요. 시간을 바꿔서 다시 진행해 주세요.");
     },

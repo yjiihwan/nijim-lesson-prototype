@@ -1915,3 +1915,27 @@ button.mh-q.cf-open { width: 100%; font: inherit; font-size: var(--fs-body); col
   .cc-tl.in { animation: screen-fade .2s ease; }
   .cc-row:not(.past):active .cc-rb { transform: none; }
 }
+/* ═══ v3.09 수업 상세 회원 추가 · 지난 수업 복사 ═══ */
+.sa-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 60px; padding: 8px 0; border: 0; background: none; font: inherit; font-size: var(--fs-body); color: var(--text); text-align: left; cursor: pointer; }
+.sa-row .grow { flex: 1; min-width: 0; }
+.sa-row b { font-weight: var(--fw-bold); }
+.sa-row .muted { flex: none; }
+.sa-plus { display: flex; align-items: center; justify-content: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-rose); color: var(--cta); transition: transform .16s var(--ease-out); }
+.sa-plus svg { width: 18px; height: 18px; }
+.sa-row:active .sa-plus { transform: scale(.94); }
+.sa-sheet > .muted, .cp-sheet > .muted { margin: 4px 0 12px; }
+.sa-sheet .nb { white-space: nowrap; }
+.modal:has(.sa-sheet) { background: #fff; -webkit-backdrop-filter: none; backdrop-filter: none; }
+/* 회원을 여럿 골라 목록이 길어져도 예약하기 버튼이 창 밖으로 밀리지 않게 */
+.sa-sheet .btn-row { position: sticky; bottom: 0; z-index: 2; margin: 0; padding: 12px 0 2px; background: #fff; }
+.cp-open { margin-bottom: 12px; }
+.cp-on { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 12px; font-size: var(--fs-body); }
+.cp-on .grow { flex: 1; min-width: 0; }
+.cp-on b, .cp-l { display: block; line-height: 1.4; overflow-wrap: anywhere; }
+.cp-l { color: var(--text-muted); }
+.cp-on > .btn { flex: none; width: auto; margin: 0; }
+.cp-bad { display: flex; gap: 6px; flex: 1 0 100%; margin: 0; color: var(--warning); line-height: 1.5; }
+.cp-btn { margin-top: 12px; }
+.cp-out { margin-bottom: 12px; padding: 12px; border-radius: 12px; background: var(--surface-sunken); font-size: var(--fs-body); line-height: 1.5; }
+.cp-out .fp-row { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .sa-row:active .sa-plus { transform: none; } }
