@@ -1,4 +1,7 @@
-/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.10 (2026-12-26 형 12-23 전체 검수 2/4 마무리): 담당이 없는 동안 회원 화면 글을 «담당 선생님 배정 중»으로 통일(HELD_T·mHeld).
+/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.11 (2026-12-26 형 «전부 추천대로ㄱ»): 센터 화면은 어디든 메뉴 한 칸이 켜진다(TAB_OWNER).
+        지난 시간 안내·보고 버튼·매주 수업 링크 문구, 예약자 멤버십 이름 (무기한) 붙임(nbP), 권한 없는 담당 선생님은 이 회차 쉬기 대신 안내(skipMine·canSkipSlot),
+        센터 선생님 목록은 이 센터에서 수업한 선생님만(cbTeachers). 규칙 = handoff/many_items_v307.md 7장, handoff/small_fix_v311.md
+   v3.10 (2026-12-26 형 12-23 전체 검수 2/4 마무리): 담당이 없는 동안 회원 화면 글을 «담당 선생님 배정 중»으로 통일(HELD_T·mHeld).
         그 센터에서 활동하지 않는 선생님의 앞으로의 수업은 회원 화면에서 «선생님 새로 정하는 중»과 빈 사람 그림(mSlotGone·mSlotT·mSlotAv, slotTeacher 는 그대로).
         빈자리 답할 때에 날짜(offerT 화면용, offerAt 저장되는 알림용). 규칙 = handoff/alerts_urgent_v300.md 2·6·7장
    v3.09 (2026-12-26 형 12-23 «수업개설인데 수업수정기능이 들어간 꼴»): 수업 만들기의 «기존 수업에 붙이기»를 없애고 수업 상세 «회원 추가»(sa*)로 옮김.
@@ -3456,7 +3459,9 @@
     c: [["#/c/home", "홈"], ["#/c/classes", "수업"], ["#/c/settlement", "정산"], ["#/c/policy", "설정"]],
   };
   // v2.82: 탭 밖 경로 중 «설정» 탭 소속인 것 — 수업 상세(내 수업에서 들어감)는 설정 탭이 켜진다
-  const TAB_OWNER = { "#/m/alerts": "#/m/home", "#/t/alerts": "#/t/home", "#/c/alerts": "#/c/home", "#/t/class": "#/t/settings", "#/t/members": "#/t/home", "#/m/teacher": "#/m/home", "#/c/assign": "#/c/home", "#/c/find": "#/c/home", "#/c/review": "#/c/home", "#/c/short": "#/c/home", "#/c/leave": "#/c/policy", "#/t/leave": "#/t/settings" };
+  const TAB_OWNER = { "#/m/alerts": "#/m/home", "#/t/alerts": "#/t/home", "#/c/alerts": "#/c/home", "#/t/class": "#/t/settings", "#/t/members": "#/t/home", "#/m/teacher": "#/m/home", "#/c/assign": "#/c/home", "#/c/find": "#/c/home", "#/c/review": "#/c/home", "#/c/short": "#/c/home", "#/c/leave": "#/c/policy", "#/t/leave": "#/t/settings",
+    // v3.11: 센터 화면은 어디든 메뉴 한 칸이 켜진다. 선생님 관리=설정, 할 일·기록에서 들어가는 곳=홈, 수업 만들기·상세=수업
+    "#/c/teachers": "#/c/policy", "#/c/teacher": "#/c/policy", "#/c/confirms": "#/c/home", "#/c/unreported": "#/c/home", "#/c/overlaps": "#/c/home", "#/c/pass": "#/c/home", "#/c/slot": "#/c/classes", "#/c/create": "#/c/classes", "#/c/class": "#/c/classes" };
   const tabOwner = (cur) => TAB_OWNER[cur] || cur;
   // v2.10: 회원 탭 라인 아이콘 → v2.25 ④ 선생님·센터 탭도 같은 아이콘 체계로 통일(라벨 기준 공용 맵)
   const TAB_SVG = {
@@ -4934,7 +4939,7 @@
         : `<div class="banner">${icb("clock")}<span>참석자가 없어 보고할 내용이 없는 수업이에요.</span></div>`)
         : live && unreported.length ? `<button class="btn ghost" onclick="App.reportAsk('${s.id}')">일찍 끝났어요 · 수업 끝 보고</button>
            <p class="muted small mt8" style="text-align:center">${endT(s)}에 끝나면 보고할 수업으로 알려 드려요.</p>`
-        : `<button class="btn ghost" disabled style="color:var(--text-disabled)">${live ? "예약한 회원이 없는 수업이에요" : "수업 종료 후 수업 끝 보고할 수 있어요"}</button>`}
+        : `<button class="btn ghost" disabled style="color:var(--text-disabled)">${live ? "예약한 회원이 없는 수업이에요" : "수업이 시작하면 보고할 수 있어요"}</button>`}
       ${cpBtnHtml(s, "t")}
       ${skipLastHtml(s, "t")}`, { back: true });
   }
@@ -5722,7 +5727,9 @@
     if (at.length === 1) return { ok: true, centerId: at[0] };
     return { ok: false, msg: "어느 센터 수업인지 정할 수 없어요. 자격을 멤버십으로 고르면 그 멤버십의 센터 수업으로 만들어요." };
   }
-  const ccPastAsk = () => modal(`<h3>지난 일시로는 만들 수 없어요</h3><p>수업은 앞으로의 일시로만 만들 수 있어요. 지난 수업 처리(보고 누락 등)는 센터 관리자에게 사유와 함께 요청해 주세요. 모든 예외 처리는 기록으로 남아요.</p>
+  const ccPastAsk = () => modal(`<h3>지난 일시로는 만들 수 없어요</h3><p>수업은 앞으로의 일시로만 만들 수 있어요. ${ccRole() === "c"
+    ? "보고가 빠진 지난 수업은 홈의 <span class=\"nb\">'보고 안 된 수업'에서</span> 확인하고, 이의나 자동 확인된 수업은 홈의 <span class=\"nb\">'수강 확인 기록'에서</span> 처리해 주세요."
+    : "지난 수업 처리(보고 누락 등)는 센터 관리자에게 사유와 함께 요청해 주세요. 모든 예외 처리는 기록으로 남아요."}</p>
     <div class="btn-row"><button class="btn primary" onclick="App.closeModal()">확인</button></div>`);
   // v2.28: 첫 회차를 만든 뒤 «매주 반복» 규칙을 세우고 롤링 8주치를 바로 채운다.
   // 규칙은 첫 회차가 실제로 만들어진 뒤에만 생긴다 — 검증에 걸려 회차가 없는데 규칙만 남는 사고 방지.
@@ -7903,8 +7910,11 @@
   }
   // v3.04 (형 12-23): 드물게 쓰는 «이 회차 쉬기»는 수업 상세 맨 끝 — 단발·반복, 선생님·센터 모두 이 한 곳에서 그린다.
   //   선생님은 담당 선생님만(대강으로 맡은 회차는 담당 선생님 몫). 지난·취소된 회차엔 없다.
-  const canSkipSlot = (sl, role) => sl.status === "scheduled" && !isPast(sl) && (role !== "t" || (cls(sl.classId) || {}).teacherId === DB.me.teacher);
-  const skipLastHtml = (sl, role) => canSkipSlot(sl, role) ? `<div class="card skip-last"><div class="btn-row"><button class="btn sm ghost" onclick="App.recurSkipAsk('${sl.id}','${role}')">이 회차 쉬기</button></div>${role === "t" ? `
+  const skipMine = (sl, role) => sl.status === "scheduled" && !isPast(sl) && (role !== "t" || (cls(sl.classId) || {}).teacherId === DB.me.teacher);
+  // v3.11: 수업 관리 권한이 없는 담당 선생님에겐 누르면 막히는 버튼 대신 안내 한 줄
+  const canSkipSlot = (sl, role) => skipMine(sl, role) && (role !== "t" || classAuth(teacher(DB.me.teacher)).ok);
+  const skipLastHtml = (sl, role) => skipMine(sl, role) && !canSkipSlot(sl, role) ? `<div class="card skip-last"><div class="muted">쉬려면 센터에 말해 주세요</div></div>`
+    : canSkipSlot(sl, role) ? `<div class="card skip-last"><div class="btn-row"><button class="btn sm ghost" onclick="App.recurSkipAsk('${sl.id}','${role}')">이 회차 쉬기</button></div>${role === "t" ? `
         <div class="muted small mt4">이 날 하루만 쉬어요 · 예약한 회원과 센터에 알림이 가요</div>` : ""}</div>` : "";
   // v2.28 ④⑤: 반복 회차의 예외 처리 블록 — 회차 상세(선생님·센터 공용)
   function recurSlotHtml(sl, role) {
@@ -7922,7 +7932,7 @@
         ${isHoli(sl.date) ? `<div class="hint mt8"><b>${esc(holiName(sl.date))}</b> 공휴일이지만 수업은 <b>그대로 진행</b>돼요.${canSkipSlot(sl, role) ? " 쉬려면 맨 아래 '이 회차 쉬기'를 눌러 주세요." : ""}</div>` : ""}
         ${editable && notOwner ? `<div class="hint mt8">이 회차 쉬기·요일·시간 변경·반복 설정은 담당 <b>${esc(tName(c0.teacherId))} 선생님</b>만 할 수 있어요. 바꿔야 하면 담당 선생님이나 센터에 말해 주세요.</div>` : ""}
         ${/* v2.76 X2·H5: 회차엔 «이 회차 쉬기»만(v3.04 화면 맨 끝 skipLastHtml). 반복 전체를 바꾸는 «요일·시간 바꾸기·반복 설정»은 수업 상세로 옮겼고, 반복 설명 3줄은 뺐다. */ ""}
-        ${editable && !notOwner && canClassManage(role, c0) ? `<a class="link-row mt8" href="#/${role}/class/${c0.id}">요일·시간 바꾸기·반복 설정은 수업 상세에서 ›</a>` : ""}
+        ${editable && !notOwner && canClassManage(role, c0) ? `<a class="link-row mt8" href="#/${role}/class/${c0.id}">매주 수업 전체의 요일·시간 바꾸기 ›</a>` : ""}
       </div>`;
   }
   // v2.39 E: 수업 자체엔 날짜가 없다 — 기간 필터의 기준은 «앞으로 가장 가까운 회차»(없으면 마지막 회차)로 잡는다.
@@ -8074,7 +8084,7 @@
       const c = cls(s.classId);
       if (!c || c.status === "closed") return false;
       if (classCenter(c) !== DB.center.id) return false; // v2.67 QA② C-T1·C-T3: 센터 화면은 우리 센터 회차만
-      if (cbUI.teacher !== "all" && c.teacherId !== cbUI.teacher) return false;
+      if (cbUI.teacher !== "all" && c.teacherId !== cbUI.teacher && slotTeacher(s) !== cbUI.teacher) return false; // v3.11: 대신 맡은 회차·퇴사한 선생님의 지난 회차도 그 이름으로 찾는다
       if (cbUI.cls !== "all" && s.classId !== cbUI.cls) return false;
       return true;
     });
@@ -8199,7 +8209,7 @@
       <div class="sec-title">예약자</div>
       <div class="card flat">${seats.length ? seats.map((b) => {
         const bd = bkBadge(b, b.status === "booked" && isPast(s));
-        return `<div class="slot${cbMovable(b) ? " slot2" : ""}">${av("m", b.memberId, "m")}<span class="grow"><b>${seatNameHtml(b)}</b><div class="muted small">${pass(b.passId) ? pass(b.passId).name : "쓸 멤버십이 아직 안 정해졌어요"}</div>${subHtml(bd)}</span>
+        return `<div class="slot${cbMovable(b) ? " slot2" : ""}">${av("m", b.memberId, "m")}<span class="grow"><b>${seatNameHtml(b)}</b><div class="muted small">${pass(b.passId) ? nbP(pass(b.passId).name) : "쓸 멤버십이 아직 안 정해졌어요"}</div>${subHtml(bd)}</span>
           <span class="badge ${bd.badge}">${bd.label}</span>
           ${cbMovable(b) ? `<button class="btn sm ghost" onclick="App.cbMoveAsk('${b.id}')">시간 바꾸기</button>` : ""}
           ${b.status === "booked" && s.status === "scheduled" && !isPast(s) ? `<button class="btn sm ghost" onclick="App.centerCancelAsk('${b.id}')">취소</button>` : ""}</div>`;
@@ -8694,7 +8704,7 @@
     booking_date: "예약하는 날에 유효하면 돼요. 멤버십이 만료된 뒤 날짜의 수업도 미리 예약할 수 있어요.",
   };
   const NOSHOW_ACTOR = [["teacher_report", "선생님 보고 → 자동 확인"], ["center_only", "센터만 판정"]];
-  const polAuthNames = () => (DB.policy.classAuth.memberIds || []).map((mid) => esc((DB.teachers.find((t) => t.memberId === mid) || { name: mid }).name));
+  const polAuthNames = () => { const ts = activeTeachers(); return (DB.policy.classAuth.memberIds || []).map((mid) => ts.find((t) => t.memberId === mid)).filter(Boolean).map((t) => esc(t.name)); }; // v3.11: 이 센터 재직 선생님만
   const polScopedCount = () => activeTeachers().filter((t) => tScope(t.id).mode === "custom").length;
   const POL_SECTIONS = {
     booking: {
@@ -9368,7 +9378,12 @@
   }
   // ══ v3.07 많으면 «검색해서 고르기» ══ 선생님·수업은 10까지, 센터는 3까지 버튼. 넘으면 한 칸 + 창(담당 선생님 고르기와 같은 창·같은 asgFilter).
   //   버튼이냐 칸이냐는 거르기 «전» 개수로 정한다(고를 때마다 모양이 뒤바뀌지 않게).
-  const cbTeachers = () => DB.teachers.filter((t) => DB.classes.some((c) => c.status !== "closed" && c.teacherId === t.id));
+  // v3.11: 이 센터 수업의 담당이거나, 이 센터 회차를 실제로 맡은(대강·퇴사 전 지난 수업) 선생님만. 다른 센터에서만 수업하는 선생님은 빠진다
+  const cbTeachers = () => {
+    const mine = new Set(), here = new Set(cbClasses().map((c) => { mine.add(c.teacherId); return c.id; }));
+    DB.slots.forEach((s) => { if (s.teacherId && here.has(s.classId)) mine.add(s.teacherId); });
+    return DB.teachers.filter((t) => mine.has(t.id));
+  };
   const cbClasses = () => DB.classes.filter((c) => c.status !== "closed" && classCenter(c) === DB.center.id);
   const fpkTeacher = (list, cur, set) => ({ title: "선생님 고르기", all: "선생님 전체", ph: "선생님 이름 찾기", none: "찾는 선생님이 없어요.", icon: "users", cur, set,
     label: (id) => `<i class="cg-dot tone${cgTone(id)}"></i>${av("t", id, "s")}<span class="fpk-n">${esc(tName(id))} 선생님</span>`,
