@@ -4040,7 +4040,7 @@
         <span class="mb-main">
           ${mSlotAv(s, "m")}
           <span class="grow"><span class="t"><span class="fp-time">${t12(s.time)}</span>${esc(c.title)}</span>
-            <div class="muted small">${mSlotT(s, `${slotTeacherName(s)} 선생님${subTag(s)}`)} · ${c.duration}분 · ${past ? "지난 수업" : mine ? "내 예약" : full ? `정원 마감${w ? ` · 대기 ${w}명` : ""}` : `잔여 ${c.capacity - n}자리`}</div>
+            <div class="muted small">${mSlotT(s, `${slotTeacherName(s)} 선생님${subTag(s)}`)} · ${c.duration}분 · ${mSlotGone(s) ? `<span class="nb">` : "<span>"}${past ? "지난 수업" : mine ? "내 예약" : full ? `정원 마감${w ? ` · 대기 ${w}명` : ""}` : `잔여 ${c.capacity - n}자리`}</span></div>
             ${cant ? `<div class="muted small">${g && g.full ? "남은 횟수를 모두 예약했어요" : "이 멤버십으론 못 들어요"}</div>` : ""}
             <div class="mt4 mb-badges"><span class="badge ${c.kind === "private" ? "b-rose" : "b-blue"}">${c.kind === "private" ? "개인 1:1" : `그룹 · 정원 ${c.capacity}명`}</span>${md ? `<span class="badge ${md.badge}">${md.label}</span>` : ""}</div></span>
         </span>
@@ -4238,7 +4238,7 @@
       const pcS = canChange ? changeInFlight(mine.id) : null;
       const chgLine = canChange
         ? (pcS ? `<div class="card flat mt8"><div class="muted small">${pcS.initiator === "member"
-            ? mHeld(pcS) ? `${HELD_T}<br>내 예약의 앞으로 있을 일에서 취소할 수 있어요.`
+            ? mHeld(pcS) ? `${HELD_T}<br>내 예약의 앞으로 있을 일에서 <span class="nb">취소할 수 있어요.</span>`
             : "보낸 변경 요청에 선생님이 답하기를 기다리는 중이에요. 내 예약의 앞으로 있을 일에서 취소할 수 있어요."
             : "선생님이 새 시간을 제안했어요. 내 예약에서 답해 주세요."}</div></div>`
           : `<button class="btn ghost mt8" onclick="App.mchAsk('${mine.id}')">시간 변경 요청하기</button>`)
