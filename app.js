@@ -1,4 +1,6 @@
-/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.11 (2026-12-26 형 «전부 추천대로ㄱ»): 센터 화면은 어디든 메뉴 한 칸이 켜진다(TAB_OWNER).
+/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.12 (2026-12-26 형 «전부 추천대로ㄱ»): 대강이 안 정해져 취소된 오늘 수업은 그 선생님 «해야 할 일»에 남는다(tAckOf),
+        남의 1:1 일정은 주소로도 안 열린다(vMSlot).
+   v3.11 (2026-12-26 형 «전부 추천대로ㄱ»): 센터 화면은 어디든 메뉴 한 칸이 켜진다(TAB_OWNER).
         지난 시간 안내·보고 버튼·매주 수업 링크 문구, 예약자 멤버십 이름 (무기한) 붙임(nbP), 권한 없는 담당 선생님은 이 회차 쉬기 대신 안내(skipMine·canSkipSlot),
         센터 선생님 목록은 이 센터에서 수업한 선생님만(cbTeachers). 규칙 = handoff/many_items_v307.md 7장, handoff/small_fix_v311.md
    v3.10 (2026-12-26 형 12-23 전체 검수 2/4 마무리): 담당이 없는 동안 회원 화면 글을 «담당 선생님 배정 중»으로 통일(HELD_T·mHeld).
@@ -786,7 +788,8 @@
   //   until = 그날이 지나면 할 일에서 빠지고 알림 목록에만 남는다(지난 수업 취소를 며칠 뒤에 확인하라고 하지 않는다)
   const tAckOf = (kind, l) => {
     if (["asg_new", "handover"].includes(kind)) return { info: false, pid: l.length === 1 ? l[0].pid || null : null };
-    if (kind === "bk_cancel" && l.some((x) => (slot(x.slotId) || {}).date === DB.TODAY)) return { info: false, until: DB.TODAY };
+    // v3.12: 회원이 대강을 거절했거나 답이 없어 취소된 «내» 오늘 수업도 같다(slotId 는 그 수업을 하던 선생님 것에만 붙는다)
+    if (["bk_cancel", "sub_closed"].includes(kind) && l.some((x) => (slot(x.slotId) || {}).date === DB.TODAY)) return { info: false, until: DB.TODAY };
     return { info: true };
   };
   function tFlush() {
@@ -2176,7 +2179,7 @@
           releaseBks(DB.bookings.filter((b) => b.slotId === s.id), { by: "center", reason: why, noPromote: true, started: true, quiet: true }).forEach((b) => {
             if (expired || b.memberId !== n.memberId) alertPush(b.memberId, "sub_closed", "수업이 취소됐어요", `${sLine(s)} · ${expired ? "선생님이 바뀌는 것에 답이 없어" : "대강이 정해지지 않아"} 취소됐어요. <b>횟수는 그대로</b>예요.`, { slotId: s.id }); });
           const say = expired ? `${mn} 회원 답이 없어` : `${mn} 회원이 동의하지 않아`;
-          [...new Set([slotTeacher(s), n.teacherId])].forEach((tid) => tTell(tid, "sub_closed", `${sLine(s)} · ${say} 취소됐어요`, { one: "대강이 안 정해져 수업이 취소됐어요", many: (k) => `대강이 안 정해져 취소된 수업 ${k}개`, go: "#/t/schedule", cid: slotCenter(s) }));
+          [...new Set([slotTeacher(s), n.teacherId])].forEach((tid) => tTell(tid, "sub_closed", `${sLine(s)} · ${say} 취소됐어요`, { one: "대강이 안 정해져 수업이 취소됐어요", many: (k) => `대강이 안 정해져 취소된 수업 ${k}개`, go: "#/t/schedule", cid: slotCenter(s), slotId: tid === slotTeacher(s) ? s.id : null }));
           cAlertPush("sub_closed", `${say} 수업이 취소됐어요`, `${sLine(s)} · ${esc(tName(slotTeacher(s)))} → ${esc(tName(n.teacherId))} 선생님 대강${n.declineReason && !expired ? `<br>이유: ${esc(n.declineReason)}` : ""}<br>횟수는 그대로예요.`, `#/c/slot/${s.id}`, "수업 보기", { centerId: slotCenter(s) });
         }
       } else {
@@ -4224,6 +4227,11 @@
     const c = cls(s.classId);
     if (!c) return mGoneToBook("연결된 수업을 찾을 수 없는 수업이에요.");
     if (!myCenterClass(c)) return mGoneToBook(`${esc(centerNameOf(classCenter(c)))} 수업이라 열 수 없어요. 회원님이 등록한 센터의 수업만 볼 수 있어요.`);
+    // v3.12: 남의 1:1 일정은 비공개. 달력에서만 빠지고 주소로는 열리던 것(mbSlotsOn 과 같은 기준). 함께 쓰는 내 멤버십의 기록에서 오는 길은 연다.
+    //   아무도 예약하지 않은 회차는 남의 일정이 아니라서 막지 않는다
+    // [SERVER] 회차 조회 응답도 같은 기준으로 거른다 — 남의 1:1 이면 없는 수업과 같은 404
+    const oneBks = c.schedule !== "fixed" ? DB.bookings.filter((b) => b.slotId === id) : [];
+    if (oneBks.length && !oneBks.some((b) => b.memberId === DB.me.member || (pass(b.passId) || {}).memberId === DB.me.member)) return mGoneToBook("찾을 수 없는 수업이에요.");
     const n = seatHeld(s.id);
     const full = n >= c.capacity;
     const mine = DB.bookings.find((b) => b.slotId === id && b.memberId === DB.me.member && ACTIVE.includes(b.status));
