@@ -1402,6 +1402,7 @@ a.lv-link { text-decoration: none; color: inherit; margin-top: 12px; }
 .role-m .slot:not(:has(> .time)):has(> .badge) > .grow { flex: 1 1 100%; }
 .role-m .slot:not(:has(> .time)):has(> .badge) > :is(.badge, .btn) { margin-top: 0; }
 .role-m .mt8 > .badge + .badge { margin-left: 6px; }
+.role-m .mt8.mb-badges { gap: 6px; } .role-m .mt8.mb-badges > .badge { margin: 0; } /* v3.14 답 기다림 배지: 옆 배지와 같은 크기, 아랫줄과 6px */
 .role-m .slot:not(:has(> .time)):has(> .badge ~ .badge) > .badge:not(.badge ~ .badge) { margin-left: 0; }
 /* 시각이 앞에 있는 줄: 배지를 글 아래로 — 시각·글·› 는 첫 줄 그대로 */
 .role-m .slot:has(> .time):has(> .badge) { flex-wrap: wrap; row-gap: 6px; }
