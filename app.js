@@ -1,4 +1,6 @@
-/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.12 (2026-12-26 형 «전부 추천대로ㄱ»): 대강이 안 정해져 취소된 오늘 수업은 그 선생님 «해야 할 일»에 남는다(tAckOf),
+/* 니짐내짐 레슨 관리 프로토타입 — 해시 라우팅 SPA (빌드 불필요) · v3.13 (2026-12-26 형 «레슨 추천대로ㄱ»): 센터 화면에서 다른 센터 수업은 «다른 센터 수업»과 시간만(otherCtr·slotTitle).
+        회원·수업명·인원·상대 센터 이름을 적지 않고 누를 수도 없다. 겹침 판정·빈칸 수는 그대로. 규칙 = handoff/other_center_v313.md
+   v3.12 (2026-12-26 형 «전부 추천대로ㄱ»): 대강이 안 정해져 취소된 오늘 수업은 그 선생님 «해야 할 일»에 남는다(tAckOf),
         남의 1:1 일정은 주소로도 안 열린다(vMSlot).
    v3.11 (2026-12-26 형 «전부 추천대로ㄱ»): 센터 화면은 어디든 메뉴 한 칸이 켜진다(TAB_OWNER).
         지난 시간 안내·보고 버튼·매주 수업 링크 문구, 예약자 멤버십 이름 (무기한) 붙임(nbP), 권한 없는 담당 선생님은 이 회차 쉬기 대신 안내(skipMine·canSkipSlot),
@@ -401,66 +403,67 @@
        node handoff/regen_index.mjs      (구역·🧮순수·[SERVER] 를 다시 세어 이 블록만 갈아끼운다)
 
    ── 구역 (검색: «[구역 ») ──────────────────────────────────────────────────────
-   494    [구역 01] 부트·공통 유틸
-   609    [구역 02] 멤버십(수강권) — 상태·보유·차감 자격
-   1153   [구역 03] 소속·권한 범위
-   1319   [구역 04] 시간 겹침·예약 자격 관문
-   1587   [구역 05] 원장·정산 금액 계산
-   1743   [구역 06] 일시정지(멤버십 홀딩)
-   1852   [구역 07] 대강·담당 선생님 교체
-   2183   [구역 08] 앞으로의 예약 · 해지 취소
-   2214   [구역 09] 완료 보고 · 수강 확인 · 이의 · 노쇼
-   2374   [구역 10] 대기 승격 · 회차 수명
-   2529   [구역 11] 반복 수업(8주 롤링)
-   2885   [구역 12] UI 기반 — 모션·시트·모달·토스트
-   3049   [구역 13] 배지·알림 문구 SSOT
-   3444   [구역 14] 공통 셸 · 탭 · 해야 할 일
-   3655   [구역 15] 화면 — 회원(vM*)
-   4634   [구역 16] 화면 — 선생님(vT*)
-   4917   [구역 17] 수업 만들기(2단계 · cc*)
-   5700   [구역 18] 선생님 보고·정산 화면
-   5881   [구역 19] 화면 — 센터(vC*)
-   7311   [구역 20] 공통 위젯 — 회원 검색기 · 필터 · 정책 편집
-   8144   [구역 21] 내보내기 · 샐리 전송 경계
-   9009   [구역 22] QR 수강 확인
-   9061   [구역 23] 액션(App) — 화면에서 부르는 모든 동작
-   12429  [구역 24] 라우터 · UI 상태 레지스트리 · 부트
+   511    [구역 01] 부트·공통 유틸
+   626    [구역 02] 멤버십(수강권) — 상태·보유·차감 자격
+   1188   [구역 03] 소속·권한 범위
+   1354   [구역 04] 시간 겹침·예약 자격 관문
+   1624   [구역 05] 원장·정산 금액 계산
+   1780   [구역 06] 일시정지(멤버십 홀딩)
+   1889   [구역 07] 대강·담당 선생님 교체
+   2220   [구역 08] 앞으로의 예약 · 해지 취소
+   2251   [구역 09] 완료 보고 · 수강 확인 · 이의 · 노쇼
+   2411   [구역 10] 대기 승격 · 회차 수명
+   2569   [구역 11] 반복 수업(8주 롤링)
+   2925   [구역 12] UI 기반 — 모션·시트·모달·토스트
+   3092   [구역 13] 배지·알림 문구 SSOT
+   3489   [구역 14] 공통 셸 · 탭 · 해야 할 일
+   3700   [구역 15] 화면 — 회원(vM*)
+   4685   [구역 16] 화면 — 선생님(vT*)
+   4970   [구역 17] 수업 만들기(2단계 · cc*)
+   5867   [구역 18] 선생님 보고·정산 화면
+   6048   [구역 19] 화면 — 센터(vC*)
+   7480   [구역 20] 공통 위젯 — 회원 검색기 · 필터 · 정책 편집
+   8325   [구역 21] 내보내기 · 샐리 전송 경계
+   9194   [구역 22] QR 수강 확인
+   9246   [구역 23] 액션(App) — 화면에서 부르는 모든 동작
+   12687  [구역 24] 라우터 · UI 상태 레지스트리 · 부트
 
    ── 🧮 도메인 순수 함수 / 📐 규칙 (검색: «🧮[순수]» · 입력/출력/불변식 주석이 붙어 있다) ──
    실서버로 옮길 때 «그대로 옮겨도 되는» 계산 로직이다. 화면·DOM 을 읽지 않는다.
-   612    🧮 passState
-   670    🧮 lessonGate
-   1253   🧮 eligiblePasses
-   1335   🧮 overlapSlots
-   1349   🧮 memberBusyAt
-   1449   🧮 bookGuard
-   1617   🧮 calcSettleBase
-   1675   🧮 smallSkip
-   1693   🧮 settleImpact
-   1770   📐 freezeEnd
-   2594   🧮 recurDates
-   5779   🧮 unitGroups
+   629    🧮 passState
+   687    🧮 lessonGate
+   1288   🧮 eligiblePasses
+   1370   🧮 overlapSlots
+   1384   🧮 memberBusyAt
+   1486   🧮 bookGuard
+   1654   🧮 calcSettleBase
+   1712   🧮 smallSkip
+   1730   🧮 settleImpact
+   1807   📐 freezeEnd
+   2634   🧮 recurDates
+   5946   🧮 unitGroups
 
-   ── 🔒 [SERVER] 마커 49곳 (검색: «[SERVER]») ─────────────────────────────
+   ── 🔒 [SERVER] 마커 53곳 (검색: «[SERVER]») ─────────────────────────────
    🔴프론트가 계산·판정하지만 실서버에서는 «서버가 권위» 여야 하는 자리다.
    이 로직을 클라이언트 신뢰 그대로 이식하면 그 자리가 곧 조작 취약점이 된다.
-   607 passState                 629 rpWillDeduct              658 isLessonPass
-   743 PASS_EV                   760 ?                         855 releaseBks
-   1195 classAuth                1206 tScope                   1252 eligiblePasses
-   1284 sharedPassesFor          1334 overlapSlots             1348 memberBusyAt
-   1448 bookGuard                1585 applyLedger              1616 calcSettleBase
-   1632 passSettleBase           1654 makeAdjust               1674 smallSkip
-   1692 settleImpact             1707 applySettleBase          1755 freezeStart
-   1769 freezeEnd                2042 leaveRows                2137 sweepTeacherChange
-   2212 repTx                    2232 confirmTx                2292 nsLate
-   2340 rpLine                   2372 OFFER_MIN                2380 OFFER_MIN
-   2427 promoteWaitlist          2468 aheadOf                  2629 recurGenerate
-   2656 recurRollAll             3930 ?                        8254 pushScope
-   8276 pushBatches              8790 afInviteFormHtml         9007 qrSvg
-   9031 vMQr                     9993 shortDo                  11191 qrStart
-   11208 qrConfirm               12025 _autoAck                12127 _pushOne
-   12189 sallyIntro              12199 subRenew                12260 sallyWithdraw
-   12594 역할 라우트 가드
+   624 passState                 646 rpWillDeduct              675 isLessonPass
+   760 PASS_EV                   777 ?                         873 releaseBks
+   1163 OTHER_CTR                1230 classAuth                1241 tScope
+   1287 eligiblePasses           1319 sharedPassesFor          1369 overlapSlots
+   1383 memberBusyAt             1485 bookGuard                1622 applyLedger
+   1653 calcSettleBase           1669 passSettleBase           1691 makeAdjust
+   1711 smallSkip                1729 settleImpact             1744 applySettleBase
+   1792 freezeStart              1806 freezeEnd                2079 leaveRows
+   2174 sweepTeacherChange       2249 repTx                    2269 confirmTx
+   2329 nsLate                   2377 rpLine                   2409 OFFER_MIN
+   2417 OFFER_MIN                2467 promoteWaitlist          2508 aheadOf
+   2669 recurGenerate            2696 recurRollAll             3975 ?
+   4243 oneBks                   5010 seatsToAdd               8435 pushScope
+   8457 pushBatches              8975 afInviteFormHtml         9192 qrSvg
+   9216 vMQr                     9375 cgToneNo                 10243 shortDo
+   11441 qrStart                 11458 qrConfirm               12283 _autoAck
+   12385 _pushOne                12447 sallyIntro              12457 subRenew
+   12518 sallyWithdraw           12852 역할 라우트 가드
 
    ── 🧭 역할별 라우트 (정본 = 파일 끝 const routes 배열 한 곳) ──────────────────
    회원 #/m/*   home · book · book/mine · class/:id · slot/:id
@@ -1155,6 +1158,12 @@
   const passCenter = (p) => (p && p.centerId) || DB.center.id;
   const classCenter = (c) => (c && c.centerId) || DB.center.id;
   const slotCenter = (s) => classCenter(cls((s || {}).classId));
+  // v3.13: 🔴센터 화면에서 다른 센터 수업은 «시간이 찼다»만 알린다. 회원·수업명·인원·상대 센터 이름을 적지 않는다. 가르는 기준은 수업의 센터 하나(선생님·회원 소속으로 가르지 않는다).
+  //   ⛔겹침 판정·빈칸 수에는 쓰지 마라. 그리는 곳에서만 쓴다. 선생님·회원 화면에서는 늘 false.
+  // [SERVER] 화면에서 감추는 건 표시용이다. 서버가 처음부터 시간과 «다른 센터 수업» 표시만 보내야 한다(handoff/other_center_v313.md)
+  const OTHER_CTR = "다른 센터 수업";
+  const otherCtr = (s) => !!s && /^#\/c(\/|$)/.test(location.hash) && slotCenter(s) !== DB.center.id;
+  const slotTitle = (s) => (otherCtr(s) ? OTHER_CTR : clsTitle(s.classId));
 
   // 회원 센터 소속 인덱스 — centerId → Set(memberId). 2,113명 규모라 회원마다 affils 선형 탐색을 걸면 안 된다.
   // affils는 append-only(행 삭제 없음)이므로 길이 + 상태 변경 카운터로 무효화한다.
@@ -1446,11 +1455,13 @@
     const tl = hits.map((s) => {
       const c = cls(s.classId);
       if (anon) return `선생님은 <b>${slotSpanLabel(s)}</b>에 이미 수업이 있어요.`;
+      if (otherCtr(s)) return `이미 <b>${slotSpanLabel(s)}</b>에 <b>${OTHER_CTR}</b>이 있어요.`;
       const who = attendeeNames(s.id);
       return `이미 <b>${t12(s.time)}</b>에 <b>${who.length ? `${who.join(", ")} 회원` : "예약자 없는"}</b> 수업(${tCtrTxt(classCenter(c))}${esc(c.title)} · ${c.duration}분)이 있어요.`;
     });
     const ml = mh.map((b) => {
       const s = slot(b.slotId), c = cls(s.classId);
+      if (otherCtr(s)) return `${esc(memberName(b.memberId))} 회원은 <b>${slotSpanLabel(s)}</b>에 이미 <b>${OTHER_CTR}</b> 예약이 있어요.`;
       return `${anon ? "회원님은" : `${esc(memberName(b.memberId))} 회원은`} <b>${slotSpanLabel(s)}</b>에 이미 <b>${tCtrTxt(classCenter(c))}${esc(c.title)}</b> 예약이 있어요.`;
     });
     const sum = [hits.length ? `선생님 수업 ${hits.length}건` : "", mh.length ? `회원님 예약 ${mh.length}건` : ""].filter(Boolean).join(" · ");
@@ -5342,6 +5353,7 @@
     if (!U.picked || U.date !== U.wkSel || !c) return "";
     if (slotSame(c, U.date, U.time)) return `${dlabel(U.date)} ${t12(U.time)}에 이 수업이 이미 있어요. ${isPrivateClass(c) ? "다른 시간을 골라 주세요." : "다른 시간을 고르거나, 그대로 가면 그 수업에 회원을 추가할 수 있어요."}`;
     const hit = overlapSlots(ccTeacherId(role), U.date, U.time, c.duration, [])[0];
+    if (otherCtr(hit)) return `${dlabel(U.date)} ${t12(hit.time)}에 선생님의 ${OTHER_CTR}이 있어요. 다른 시간을 골라 주세요.`;
     return hit ? `${dlabel(U.date)} ${t12(hit.time)}에 선생님의 다른 수업(${esc(clsTitle(hit.classId))})이 있어요. 다른 시간을 골라 주세요.` : "";
   }
   function cpTopHtml(role) {
@@ -5459,8 +5471,9 @@
   }
   // 수업 덩어리 속: 1:1 = 얼굴 + 이름 먼저, 여럿 = 수업명 먼저 + 얼굴 4명까지 겹쳐서 +숫자. 사진 제한은 av() 안의 mFaceOk 한 곳.
   function ccEvHtml(s, date, style, cl) {
-    const c = cls(s.classId), ids = seatBk(s.id).map((b) => b.memberId), one = ids.length === 1 && c.kind !== "group";
+    const hid = otherCtr(s), c = cls(s.classId), ids = seatBk(s.id).map((b) => b.memberId), one = ids.length === 1 && c.kind !== "group";
     const when = `<span class="cc-ew">${slotSpanLabel(s).split("\u2013").map((x, i) => `<span class="nb">${i ? "\u2013" : ""}${x}</span>`).join("")}</span>`, carry = s.date !== date ? CARRY_BADGE : "";
+    if (hid) return `<div class="cc-ev${cl}" data-s="${s.id}"${style ? ` style="${style}"` : ""}><span class="cc-et"><b>${OTHER_CTR}</b>${when}${carry}</span></div>`;
     const ctr = tCtrTxt(slotCenter(s)).replace(/ · $/, ""), ctrH = ctr ? `<span class="cc-ec">${ctr}</span>` : "";
     const nm = (id) => esc(memberName(id));
     const faces = ids.length ? `<span class="cc-fs">${ids.slice(0, 4).map((id) => av("m", id, "s")).join("")}${ids.length > 4 ? `<span class="av av-s cc-more">+${ids.length - 4}</span>` : ""}</span>` : "";
@@ -5489,7 +5502,7 @@
     const cells = ccBandTimes(band).map((t, i) => {
       const m = from + i * 30, on = evs.filter((e) => e.a < m + 30 && e.z > m), c = ccCell(role, date, t);
       const st = c.past ? "past" : on.length ? "busy" : c.busy ? "near" : "free", sel = !!picked && m2hm(Math.floor(hm2m(picked) / 30) * 30) === t; // 10:20 처럼 칸 사이 시각을 복사해 오면 그 칸에 표시
-      const say = c.past ? "지난 시간" : on.length ? `수업 있음 · ${on.map((e) => `${esc(clsTitle(e.s.classId))} ${attendeeNames(e.s.id).join(", ") || "예약자 없음"}`).join(" · ")}` : c.busy ? "뒤 수업과 겹침" : "비어 있음";
+      const say = c.past ? "지난 시간" : on.length ? `수업 있음 · ${on.map((e) => otherCtr(e.s) ? `${OTHER_CTR} ${slotSpanLabel(e.s)}` : `${esc(clsTitle(e.s.classId))} ${attendeeNames(e.s.id).join(", ") || "예약자 없음"}`).join(" · ")}` : c.busy ? "뒤 수업과 겹침" : "비어 있음";
       return { tk: c.past && !on.length ? 5 : 8, html: `<button type="button" class="cc-row ${st}${sel ? " on" : ""}" style="grid-row:${i * CC_SLOT_TK + 1}/span ${CC_SLOT_TK}" data-t="${t}"${c.past ? " disabled" : ""} onclick="App.ccPick('${role}','${t}')" aria-pressed="${sel}" aria-label="${t12(t)} · ${say}${sel ? " · 고른 시간" : ""}">
         <span class="cc-rt">${t12(t)}</span><span class="cc-rb">${sel ? `${picked === t ? "" : `${t12(picked)} `}고른 시간${IC.check}` : st === "free" ? IC.plus : st === "near" ? "뒤 수업과 겹쳐요" : ""}</span></button>` };
     });
@@ -5532,7 +5545,7 @@
       <p class="muted" style="margin-bottom:12px">${needT ? "<b>기준 선생님</b>을 고른 다음 날짜와 시간을 골라 주세요." : "날짜를 고르고 <b>비어 있는 시간</b>을 눌러 주세요."}</p>
       ${tPickHtml}
       ${cpTopHtml(r)}
-      ${calOn(r) ? calMonthHtml({ fn: "cc", sel, count: (d) => onDay(d).filter((x) => x.date === d).length, dots: (d) => { const ss = onDay(d); return [...(ss.length ? ["av"] : []), ...(ss.some((x) => slotOverlaps(x).length) ? ["ov"] : []), ...(ss.some(slotNeedsReport) ? ["rp"] : [])]; },
+      ${calOn(r) ? calMonthHtml({ fn: "cc", sel, count: (d) => onDay(d).filter((x) => x.date === d).length, dots: (d) => { const ss = onDay(d); return [...(ss.length ? ["av"] : []), ...(ss.some((x) => slotOverlaps(x).length) ? ["ov"] : []), ...(ss.some((x) => !otherCtr(x) && slotNeedsReport(x)) ? ["rp"] : [])]; },
           legend: `<span><i class="av"></i>수업 있음</span><span><i class="ov"></i>시간 겹침</span><span><i class="rp"></i>보고 필요</span>` }) : `<div class="card mb-cal">
         <div class="mb-head">
           <button class="mb-nav" onclick="App.ccWeek(-1)" aria-label="이전 주">‹</button>
@@ -5544,7 +5557,7 @@
           const ss = onDay(d);
           return `<button type="button" class="mb-day${d === sel ? " on" : ""}${d === DB.TODAY ? " today" : ""}${d < DB.TODAY ? " past" : ""}" onclick="App.ccDay('${d}')" aria-label="${dlabel(d)}${ss.length ? ` · 수업 ${ss.length}건` : ""}">
             <span class="dw">${DOW[dt.getUTCDay()]}</span><span class="dn">${dt.getUTCDate()}</span>
-            <span class="mb-dots">${ss.length ? `<i class="av"></i>` : ""}${ss.some((x) => slotOverlaps(x).length) ? `<i class="ov"></i>` : ""}${ss.some(slotNeedsReport) ? `<i class="rp"></i>` : ""}</span></button>`;
+            <span class="mb-dots">${ss.length ? `<i class="av"></i>` : ""}${ss.some((x) => slotOverlaps(x).length) ? `<i class="ov"></i>` : ""}${ss.some((x) => !otherCtr(x) && slotNeedsReport(x)) ? `<i class="rp"></i>` : ""}</span></button>`;
         }).join("")}</div>
         <div class="mb-legend"><span><i class="av"></i>수업 있음</span><span><i class="ov"></i>시간 겹침</span><span><i class="rp"></i>보고 필요</span></div>
       </div>`}
@@ -7379,7 +7392,7 @@
     if (!p) { location.replace("#/c/home"); return vCHome(); }
     // v2.67 QA② C-P3 🔴: 목록만 센터로 걸러 두고 상세 라우트엔 소유권 검사가 없어, ct1 직원이 ct2 멤버십의
     // 상세를 그대로 열었다. 그래서 상세에도 센터를 건다.
-    if (passCenter(p) !== DB.center.id) { toast(`${centerNameOf(passCenter(p))}에서 산 멤버십이라 여기서는 볼 수 없어요.`); location.replace("#/c/home"); return vCHome(); }
+    if (passCenter(p) !== DB.center.id) { toast(`다른 센터에서 산 멤버십이라 여기서는 볼 수 없어요.`); location.replace("#/c/home"); return vCHome(); }
     const fz = openFreeze(p);
     const fut = futureBookingsOfPass(p);
     const lines = DB.slines.filter((l) => l.passId === p.id && isLesson(l) && l.status !== "removed");
@@ -7859,7 +7872,7 @@
     const c = cls(r.classId);
     if (!c || c.status === "closed") return false;
     if (r.replacedBy) return false; // v2.64 §2-B: 요일 변경으로 «닫힌» 옛 규칙 — 과거 회차 참조용으로만 남는다
-    return role !== "t" || c.teacherId === DB.me.teacher;
+    return role === "t" ? c.teacherId === DB.me.teacher : classCenter(c) === DB.center.id; // v3.13: 센터는 우리 센터 수업의 반복만
   });
   // v2.42: 센터는 «설정» 탭 하위 화면(bare)에서, 선생님은 «내 수업» 인라인에서 같은 패널을 쓴다.
   function recurPanelHtml(role, bare, noTitle) {
@@ -8000,6 +8013,8 @@
     const open = ovPairs(role), ignored = ovPairs(role, true).filter((p) => p.ignored);
     const line = (s) => {
       const c = cls(s.classId) || {};
+      if (otherCtr(s)) return `<div class="ov-line">${avIcon("cal", "s")}<span class="grow"><span class="t"><b>${t12(s.time)}</b> ${OTHER_CTR}</span>
+        <div class="muted small mt4">${slotSpanLabel(s)}</div></span></div>`; // 누를 수 없는 줄
       const who = attendeeNames(s.id);
       return `<button type="button" class="ov-line" onclick="location.hash='#/${role}/slot/${s.id}'">
         ${avSlot(s, "s")}<span class="grow"><span class="t"><b>${t12(s.time)}</b> ${esc(c.title || "-")}</span>
@@ -8020,9 +8035,9 @@
           : `<button class="btn sm ghost" onclick="App.ovIgnore('${p.a.id}','${p.b.id}','1')">이 겹침은 의도한 거예요</button>`}</div></div>`;
     };
     // v2.39 E: 겹침 쌍도 운영이 길어지면 쌓인다 — [처리 필요][의도한 겹침] 두 카테고리 + 검색·기간(전 화면 공통 문법).
-    const pTxt = (x) => { const c = cls(x.a.classId) || {}; const c2 = cls(x.b.classId) || {};
-      const t = teacher(c.teacherId) || {};
-      return `${t.name || ""} ${c.title || ""} ${c2.title || ""} ${dlabel(x.a.date)} ${t12(x.a.time)} ${x.b.time}`; };
+    const pTxt = (x) => { const c = cls(x.a.classId) || {};
+      const t = teacher(otherCtr(x.a) ? slotTeacher(x.a) : c.teacherId) || {};
+      return `${t.name || ""} ${slotTitle(x.a)} ${slotTitle(x.b)} ${dlabel(x.a.date)} ${t12(x.a.time)} ${x.b.time}`; };
     const pIt = (x) => ({ txt: pTxt(x), date: x.a.date || "", html: card(x) });
     const byDate = (x, y) => (x.date || "").localeCompare(y.date || "");
     return shell(role, "시간이 겹친 수업", `
@@ -8054,7 +8069,7 @@
   function vClassManage(role, id) {
     const c = cls(id);
     if (!c) return vClasses(role);
-    if (role === "c" && classCenter(c) !== DB.center.id) { toast(`${centerNameOf(classCenter(c))} 수업이라 여기서는 볼 수 없어요.`); return vClasses(role); } // v2.99
+    if (role === "c" && classCenter(c) !== DB.center.id) { toast(`${OTHER_CTR}이라 여기서는 볼 수 없어요.`); return vClasses(role); } // v2.99
     if (role === "t" && (c.teacherId !== DB.me.teacher || !classAuth(teacher(DB.me.teacher)).ok)) return vClasses(role);
     const future = DB.slots.filter((s) => s.classId === id && s.status === "scheduled" && !isPast(s));
     const affected = future.reduce((a, s) => a + DB.bookings.filter((b) => b.slotId === s.id && ["booked", "waitlisted"].includes(b.status)).length, 0);
@@ -8101,7 +8116,7 @@
     return mArrs().filter((a) => {
       if (negoState(a) !== "pending") return false; // v2.58 QA: 희망일이 지난 요청은 «대기»가 아니다
       const c = cls(a.classId);
-      if (!c) return false;
+      if (!c || classCenter(c) !== DB.center.id) return false; // v3.13: 다른 센터에 보낸 예약 요청은 빼고
       if (cbUI.teacher !== "all" && c.teacherId !== cbUI.teacher) return false;
       if (cbUI.cls !== "all" && a.classId !== cbUI.cls) return false;
       return true;
@@ -8194,7 +8209,7 @@
   function vCSlot(id) {
     const s = slot(id);
     if (!s) { cClsTab = "cal"; return vCClasses(); } // v2.43: 예약 현황 세그로 폴백 (구 vCBookings)
-    if (slotCenter(s) !== DB.center.id) { toast(`${centerNameOf(slotCenter(s))} 수업이라 여기서는 볼 수 없어요.`); cClsTab = "cal"; return vCClasses(); } // v2.99
+    if (slotCenter(s) !== DB.center.id) { toast(`${OTHER_CTR}이라 여기서는 볼 수 없어요.`); cClsTab = "cal"; return vCClasses(); } // v2.99
     const c = cls(s.classId);
     const seats = seatBk(s.id);
     const w = waitBk(s.id);
@@ -8213,7 +8228,7 @@
       })()}
       ${recurSlotHtml(s, "c")}
       ${subPanelHtml(s)}
-      ${ov.length ? `<div class="banner warn">${icb("alert")}<span>${slotTeacherName(s)} 선생님이 같은 시간대에 <b>${ov.map((o) => `${t12(o.time)} ${esc(clsTitle(o.classId))}`).join(", ")}</b> 수업도 맡고 있어요.</span></div>` : ""}
+      ${ov.length ? `<div class="banner warn">${icb("alert")}<span>${slotTeacherName(s)} 선생님이 같은 시간대에 <b>${ov.map((o) => `${t12(o.time)} ${esc(slotTitle(o))}`).join(", ")}</b>${otherCtr(ov[ov.length - 1]) ? "" : " 수업"}도 맡고 있어요.</span></div>` : ""}
       <div class="sec-title">예약자</div>
       <div class="card flat">${seats.length ? seats.map((b) => {
         const bd = bkBadge(b, b.status === "booked" && isPast(s));
@@ -10069,7 +10084,7 @@
         </div>
 
         ${im.clash.length ? `<div class="banner warn">${icb("clock")}<span><b>${esc(newT.name || "")} 선생님 일정과 겹치는 수업이 ${im.clash.length}건 있어요</b><br>
-          ${im.clash.slice(0, 5).map((x) => `${dlabel(x.s.date)} ${t12(x.s.time)} ${esc(newT.name || "")} 선생님의 ${esc(clsTitle(x.hits[0].classId))}${joP(clsTitle(x.hits[0].classId), "과")} 겹침`).join("<br>")}${im.clash.length > 5 ? `<br>… 외 ${im.clash.length - 5}건` : ""}</span></div>
+          ${im.clash.slice(0, 5).map((x) => `${dlabel(x.s.date)} ${t12(x.s.time)} ${esc(newT.name || "")} 선생님의 ${esc(slotTitle(x.hits[0]))}${joP(slotTitle(x.hits[0]), "과")} 겹침`).join("<br>")}${im.clash.length > 5 ? `<br>… 외 ${im.clash.length - 5}건` : ""}</span></div>
           <div class="seg" style="margin-bottom:12px">
             <button class="${tcUI.clashMode === "keep" ? "on" : ""}" onclick="App.tchSet('clashMode','keep')">그대로 두기</button>
             <button class="${tcUI.clashMode === "skip" ? "on" : ""}" onclick="App.tchSet('clashMode','skip')">이 회차 쉬기</button>

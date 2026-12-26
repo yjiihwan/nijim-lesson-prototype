@@ -671,7 +671,7 @@ button.stat:active { transform: scale(.97); }
   transition: background .15s ease;
 }
 .ov-line:last-child { border-bottom: 0; }
-.ov-line:active { background: var(--surface-sunken); }
+button.ov-line:active { background: var(--surface-sunken); }
 .ov-line .grow { min-width: 0; }
 .ov-line .t { display: block; font-size: var(--fs-body, 14px); font-weight: var(--fw-bold, 600); line-height: var(--lh-body, 1.35); }
 .ov-line .chev { flex-shrink: 0; font-size: var(--fs-title, 17px); font-weight: var(--fw-bold, 700); color: var(--text-disabled); line-height: 1; }
