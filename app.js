@@ -3246,35 +3246,35 @@
       if (pre === "nsdue") { const b = myBk().find((y) => y.id === id), r = nsReport(b), s = slot(b.slotId);
         return ev(`결석 이의 ${dTie(noshowDeadline(r)).replace(/^\d{4}\.\s(\d+)\.\s(\d+)/, "$1/$2")}까지`, `${hmWhen(s)} ${ttl(clsTitle(s.classId))}<br>이의 없으면 1회 빠져요.`, [["이의 내기", `App.askDispute('${b.id}')`], ["결석 맞아요", `App.nsDueAck('${r.id}')`]], [hmT(slotTeacher(s))]); }
       if (pre === "off") { const g = offNoticeGroups().find((y) => y.ids === id), s = slot(g.list[0].slotId);
-        return ev(g.title, `${s ? `${hmWhen(s)}${g.list.length > 1 ? ` 외 ${g.list.length - 1}개` : ""} · ` : ""}횟수는 그대로`, [["확인", `App.offAck('${g.ids}')`], ["다른 수업", "location.hash='#/m/book'"]], s && s.classId ? [hmT(slotTeacher(s))] : []); }
+        return ev(g.title, `${s ? `${hmWhen(s)}${g.list.length > 1 ? ` 외 ${g.list.length - 1}개` : ""} · ` : ""}횟수 그대로`, [["확인", `App.offAck('${g.ids}')`], ["다른 수업", "location.hash='#/m/book'"]], s && s.classId ? [hmT(slotTeacher(s))] : []); }
       if (pre === "asg") { const g = myAsgNotices().find((y) => y.ids === id), bl = asgBkLines(g).map((l) => l.replace("이미 잡힌 ", "").replace("동의하시면", "동의하면").replace("수업 전까지 동의하지 않으면 취소되고, 횟수는 그대로예요.", "답 없으면 취소돼요.")); // 자세한 글은 알림과 담당 변경 화면에 있다
-        return ev(`${esc(tName(g.tid))} 선생님이 담당해요`, `${g.kind === "changed" ? `전 담당 ${esc(tName(g.prevTid))} 선생님` : asgPassNames(g.ps)}${bl.length ? `<br>${bl.join("<br>")}` : ""}`, [["확인", `App.asgAck('${g.ids}')`], ["선생님 보기", `location.hash='#/m/teacher/${g.ps[0].id}'`]], [hmT(g.tid)]); }
+        return ev(`${esc(tName(g.tid))} 선생님이 담당해요`, `${g.kind === "changed" ? `전 담당 ${esc(tName(g.prevTid))}` : asgPassNames(g.ps)}${bl.length ? `<br>${bl.join("<br>")}` : ""}`, [["확인", `App.asgAck('${g.ids}')`], ["선생님 보기", `location.hash='#/m/teacher/${g.ps[0].id}'`]], [hmT(g.tid)]); }
       if (pre === "wait") { const b = myBk().find((y) => y.id === id), s = slot(b.slotId);
         return Object.assign(o, { t: `대기 ${b.pos}번`, sub: `${dlabel(s.date)} ${hmAp(s.time)[1]}`, n: 0, act: `location.hash='#/m/slot/${s.id}'` }); }
-      if (pre === "pend") return Object.assign(o, { t: "담당 배정 중", n: 0, act: `location.hash='#/m/teacher/${id}'` });
-      const T = { confirm: ["수강 확인", "확인"], props: ["시간 제안", "답하기"], tchg: ["담당 변경", "답하기"], noshow: ["결석 처리"], arrans: ["답 도착"], held: ["전달 전 요청"], sent: ["답 기다림"], alerts: ["새 알림"] }[x.key];
+      if (pre === "pend") return Object.assign(o, { t: "담당 배정", n: 0, act: `location.hash='#/m/teacher/${id}'` });
+      const T = { confirm: ["수강 확인", "확인"], props: ["시간 제안", "답하기"], tchg: ["담당 변경", "답하기"], noshow: ["결석"], arrans: ["답 도착"], held: ["전달 전 요청"], sent: ["답 기다림"], alerts: ["새 알림"] }[x.key];
       o.t = T[0]; o.v = T[1] || "보기";
       if (x.key === "noshow") o.sub = "이의 가능";
-      if (x.key === "held") o.sub = "담당 배정 뒤 보내요";
+      if (x.key === "held" && !mPendBig()) o.sub = "배정 뒤 보내요";
       if (x.key === "confirm") o.f = face(myConfirmWait().map((b) => slotTeacher(slot(b.slotId))), hmT);
       if (x.key === "props") o.f = face(myPendingProps().map((p) => p.teacherId || (cls(p.classId) || {}).teacherId), hmT);
       if (x.key === "tchg") o.f = face(myTchPending().map((n) => n.teacherId), hmT);
     } else if (role === "t") {
       if (pre === "ta") { const a = tAlertsOpen().find((y) => y.id === id), p = a.pid && pass(a.pid), first = !!p && assigneeOf(p) === DB.me.teacher;
         return ev(a.title.replace(/^(새 담당 회원) · .*/, "$1"), a.body, [...(first ? [["첫 수업 잡기", `App.tFirstBook('${a.id}')`]] : []), ["확인", `App.tAlertAck('${a.id}')`]], p ? [hmM(p.memberId)] : []); }
-      const T = { tdisp: ["회원 이의", "의견 쓰기"], arrs: ["회원 요청", "답하기"], needrep: ["밀린 보고", "보고"], overlap: ["시간 겹침"], pending: ["회원 확인 전"], subin: ["대강 맡음"], subout: ["대강 넘김"], alerts: ["새 알림"] }[x.key];
+      const T = { tdisp: ["회원 이의", "의견 쓰기"], arrs: ["회원 요청", "답하기"], needrep: ["밀린 보고", "보고"], overlap: ["시간 겹침"], pending: ["확인 전"], subin: ["대강 맡음"], subout: ["대강 넘김"], alerts: ["새 알림"] }[x.key];
       o.t = T[0]; o.v = T[1] || "보기";
       if (x.key === "tdisp") o.f = face(tDispOpen().filter((r) => !r.teacherNote).map(rpMid), hmM);
       if (x.key === "arrs") o.f = face(tPendingArrs().map((a) => a.memberId), hmM);
       if (x.key === "needrep") o.f = face(tSlots().filter((s) => slotNeedsReport(s) && !tTodayRow(s)).flatMap((s) => seatBk(s.id).map((b) => b.memberId)), hmM);
     } else {
       if (pre === "coff") { const a = cOffAlerts().find((y) => y.id === id);
-        return ev(a.title, a.body, [["확인", `App.cOffAck('${a.id}')`], [a.goLabel || "수업 보기", `location.hash='${a.go || "#/c/classes"}'`]], a.teacherId ? [hmT(a.teacherId)] : []); }
+        return ev(a.title, a.body, [["확인", `App.cOffAck('${a.id}')`], ["보기", `location.hash='${a.go || "#/c/classes"}'`]], a.teacherId ? [hmT(a.teacherId)] : []); }
       if (pre === "tchg") { const n = tchPendingAll().find((y) => y.id === id), tel = String((member(n.memberId) || {}).phone || "").replace(/[^0-9+]/g, ""), sub = n.subKind === "sub";
-        return ev(`${esc(memberName(n.memberId))}님 답이 없어요`, `${sub ? `${dayWord(n.date)} ${t12(n.time)}` : `${dTie(n.date)}부터`} ${esc(tName(n.teacherId))} 선생님으로 변경<br>${sub ? "수업 전까지" : "그때까지"} 답이 없으면 취소돼요.`, [...(tel ? [["전화", `location.href='tel:${tel}'`]] : []), ["수업 보기", hmGo(x)]], [hmM(n.memberId)]); }
+        return ev(`${esc(memberName(n.memberId))}님 답이 없어요`, `${sub ? `${dayWord(n.date)} ${t12(n.time)}` : `${dTie(n.date)}부터`} ${esc(tName(n.teacherId))} 선생님으로 변경<br>답 없으면 취소돼요.`, [...(tel ? [["전화", `location.href='tel:${tel}'`]] : []), ["수업 보기", hmGo(x)]], [hmM(n.memberId)]); }
       if (pre === "leave") { const l = leavesOpen().find((y) => y.id === id);
-        return ev(esc(x.text), esc(x.sub), [[l.status === "planned" ? "넘길 선생님 정하기" : "정리하기", hmGo(x)]], [hmT(l.teacherId)]); }
-      const T = { confirms: ["수강 확인"], overlap: ["시간 겹침"], unreported: ["보고 안 됨"], assign: ["담당 배정", "명"], review: ["예약 정리"], fzbk: ["일시정지 취소"], short: ["횟수 모자람"], orphan: ["멈춘 반복 수업"], tchghot: ["곧 취소될 수업"], tchgc: ["담당 변경 답 전", "명"], leaveplan: ["퇴사 예정", "명"], alerts: ["새 알림"], settle: ["정산", "회"] }[x.key];
+        return ev(esc(x.text), l.status === "planned" ? `${dTie(l.date)}까지 근무` : esc(x.sub), [[l.status === "planned" ? "넘길 선생님 정하기" : "정리하기", hmGo(x)]], [hmT(l.teacherId)]); }
+      const T = { confirms: ["수강 확인"], overlap: ["시간 겹침"], unreported: ["보고 안 됨"], assign: ["담당 배정"], review: ["예약 정리"], fzbk: ["일시정지 취소"], short: ["횟수 모자람"], orphan: ["멈춘 반복 수업"], tchghot: ["곧 취소될 수업"], tchgc: ["담당 변경 답 전", "명"], leaveplan: ["퇴사 예정", "명"], alerts: ["새 알림"], settle: ["정산", "회"] }[x.key];
       o.t = T[0]; o.u = T[1] || "건";
       if (x.key === "settle") { const su = settleUnsent(); o.t = `${su.m}월 정산`; o.n = su.n; }
       if (x.key === "confirms") { const cn = cConfirmNeed(); o.f = face([...cn.disp, ...cn.auto].map(rpMid), hmM); if (cn.disp.length) o.sub = `이의 ${cn.disp.length}`; }
@@ -3429,8 +3429,8 @@
     const arr = myArrangedClasses(), first = big ? null : mFirstLesson();
     const arrB = arr.length ? `<a class="n-cta" href="${arr.length === 1 ? `#/m/class/${arr[0].id}` : "#/m/book"}">${IC.users}<span>${arr.every(isPrivateCls) ? "1:1 예약" : "시간 맞춰 예약"}</span></a>` : "";
     const bookB = (pk) => (ps.length ? `<a class="n-cta${pk}" href="#/m/book">${IC.cal}<span>${arr.length ? "시간표 예약" : "수업 예약"}</span></a>` : "");
-    const cta = big ? `<a class="n-cta" href="#/m/book">${IC.cal}<span>시간표 보기</span></a>`
-      : first ? `<a class="n-cta pk w" href="${first.href}">${hmT(first.t.id)}<span>${esc(first.t.name)} 선생님과 ${first.changed ? "시간" : "첫 수업"} 잡기</span></a>${bookB("")}${arrB}` : bookB(" pk") + arrB;
+    const cta = big ? `<a class="n-cta" href="#/m/book">${IC.cal}<span>시간표</span></a>`
+      : first ? `<a class="n-cta pk w" href="${first.href}">${hmT(first.t.id)}<span>${esc(first.t.name)}님과 ${first.changed ? "시간" : "첫 수업"} 잡기</span></a>${bookB("")}${arrB}` : bookB(" pk") + arrB;
     let hero = "";
     if (s) {
       const gone = mSlotGone(s), chg = changeInFlight(nb.id), was = myAsgNotices().some((g) => g.kind === "changed" && g.prevTid === slotTeacher(s)), t = teacher(slotTeacher(s)) || {};
@@ -4327,13 +4327,13 @@
     const act = (s) => slotNeedsReport(s) ? `<span class="n-b pk">보고</span>` : inClass(s) ? `<span class="n-tag g">수업 중</span>`
       : !isOver(s) ? `<span class="n-cv">${IC.go}</span>` : DB.reports.some((r) => r.slotId === s.id && r.status === "pending") ? `<span class="n-tag m">확인 전</span>` : `<span class="n-ok" role="img" aria-label="끝남">${IC.check}</span>`;
     // 1:1 은 회원 이름만. 그룹은 수업 이름과 인원
-    const row = (s) => `<button type="button" class="n-tr${isOver(s) && !slotNeedsReport(s) ? " dim" : ""}${s === nx ? " nx" : ""}" onclick="location.hash='#/t/slot/${s.id}'"><span class="n-tt"><small>${hmAp(s.time)[0]}</small>${hmAp(s.time)[1]}</span>${hmSeat(s)}<span class="n-tn"><b>${hmWho(s)}</b>${isPrivateCls(cls(s.classId)) ? "" : `<small>${hmWhat(s)}</small>`}${carryBadge(s, DB.TODAY)}${overlapBadge(s)}${subTag(s)}</span>${act(s)}</button>`;
+    const row = (s) => `<button type="button" class="n-tr${isOver(s) && !slotNeedsReport(s) ? " dim" : ""}${s === nx ? " nx" : ""}" onclick="location.hash='#/t/slot/${s.id}'"><span class="n-tt"><small>${s.date < DB.TODAY ? "어젯밤" : hmAp(s.time)[0]}</small>${hmAp(s.time)[1]}</span>${hmSeat(s)}<span class="n-tn"><b>${hmWho(s)}</b>${isPrivateCls(cls(s.classId)) ? "" : `<small>${hmWhat(s)}</small>`}${overlapBadge(s)}${subTag(s)}</span>${act(s)}</button>`;
     let hero = hmNoHero("잡힌 수업이 없어요");
     if (nx) { const bs = seatBk(nx.id), req = DB.arranges.some((n) => n.kind === "change" && negoState(n) === "pending" && bs.some((b) => b.id === n.bookingId) && arrTo(n) === DB.me.teacher);
       hero = `<div class="n-hw">${hmHero(`location.hash='#/t/slot/${nx.id}'`, nx, `<b class="n-h2">${hmWho(nx)}</b><small>${hmWhat(nx)}</small>${ctr(nx)}${subTag(nx)}`, bs.map((b) => { const m = member(b.memberId) || {}; return { url: mFaceOk(m.id) ? m.photo : "", name: m.name }; }))}${req ? `<button type="button" class="n-req" onclick="location.hash='#/t/inbox'">변경 요청 답하기</button>` : ""}</div>`; }
     const mem = new Set(tMyMembers(DB.me.teacher).on.map((x) => x.p.memberId)).size;
     return shell("t", `${(teacher(DB.me.teacher) || {}).name || "선생님"} 선생님`, `${tLeftBannerHtml()}<div class="hm n-t">${hero}${hmNeed(need)}<h2>오늘 <em>${today.length}</em></h2>
-      <div class="n-day">${today.length ? today.map(row).join("") : `<div class="n-none">${IC.cal}<span>오늘은 수업이 없어요</span></div>`}</div>
+      <div class="n-day">${today.length ? today.map(row).join("") : `<div class="n-none">${IC.cal}<span>수업 없음</span></div>`}</div>
       <div class="n-ctas"><a class="n-cta" href="#/t/create">${IC.plus}<span>수업 만들기</span></a><a class="n-cta" href="#/t/members">${IC.users}<span>내 회원 <b>${mem}</b></span></a></div>${hmWait(L.wait)}</div>`, { right: bellHtml("t") });
   }
   let tSchedDay = null; // 주간 일정 선택 요일 — 화면 이탈 시 초기화(render)
@@ -5654,8 +5654,8 @@
     // 오늘 갑자기 없어진 수업은 시작 시각이 지나기 전까지 빗금 막대로 남긴다(왜 비었는지 바로 알게)
     const off = mine.filter((s) => s.date === DB.TODAY && s.status === "canceled" && !isPast(s) && DB.bookings.some((b) => b.slotId === s.id));
     const all = [...on, ...off], h = (d) => { const [x, y] = kstTimeOf(d).split(":").map(Number); return x + y / 60; };
-    const link = `<a class="n-tmr" href="#/c/classes">${tmr.length ? `내일 <b>${tmr.length}</b>` : "내일 없음"}<span>전체 시간표</span>${IC.go}</a>`, head = `<h2>오늘 수업 <em>${on.length}</em></h2>`;
-    if (!all.length) return `${head}<div class="n-bars"><div class="n-none">${IC.cal}<span>오늘은 수업이 없어요</span></div>${link}</div>`;
+    const link = `<a class="n-tmr" href="#/c/classes">${tmr.length ? `내일 <b>${tmr.length}</b>` : "내일 없음"}<span>시간표</span>${IC.go}</a>`, head = `<h2>오늘 <em>${on.length}</em></h2>`;
+    if (!all.length) return `${head}<div class="n-bars"><div class="n-none">${IC.cal}<span>수업 없음</span></div>${link}</div>`;
     const st = (s) => (s.date < DB.TODAY ? 0 : h(slotAt(s))), en = (s) => { const e = h(slotEndAt(s)); return e <= st(s) ? 24 : e; };
     let h0 = Math.floor(Math.min(...all.map(st))), h1 = Math.max(Math.ceil(Math.max(...all.map(en))), h0 + 4); if (h1 > 24) { h1 = 24; h0 = Math.min(h0, 20); } // 늦은 밤 수업뿐이어도 네 칸은 보이게
     const hrs = Array.from({ length: h1 - h0 + 1 }, (_, i) => h0 + i), nw = h(NOW), ts = hmUniq(all.map(slotTeacher)), W = 100 / (h1 - h0);
@@ -5681,12 +5681,12 @@
   const cSetup = () => { const at = DB.affils.filter((a) => a.centerId === DB.center.id && a.role === "teacher");
     return { t: at.some((a) => ["active", "left"].includes(a.status)), inv: at.some((a) => a.status === "invited"), on: at.some((a) => a.status === "active"), c: DB.classes.some((c) => classCenter(c) === DB.center.id) }; };
   function cStepsHtml(s) {
-    const step = (n, done, t, sub, go, wait) => { const inner = `<span class="st-n${done ? " ok" : ""}" aria-hidden="true">${done ? IC.check : n}</span><span class="tr-t">${t}<span class="tr-sub">${sub}</span></span>${done ? `<span class="badge b-green">끝</span>` : wait ? `<span class="badge b-gray">${wait}</span>` : ""}`;
+    const step = (n, done, t, sub, go, wait) => { const inner = `<span class="st-n${done ? " ok" : ""}" aria-hidden="true">${done ? IC.check : n}</span><span class="tr-t">${t}${sub ? `<span class="tr-sub">${sub}</span>` : ""}</span>${done ? `<span class="badge b-green">끝</span>` : wait ? `<span class="badge b-gray">${wait}</span>` : ""}`;
       return go ? `<a class="todo-row" href="${go}">${inner}<span class="chev" aria-hidden="true">›</span></a>` : `<div class="todo-row st-lock">${inner}</div>`; };
-    return `<div class="sec-title">수업을 열려면 2가지만 하면 돼요</div>
-      <div class="card flat todo-card st-card">${step(1, s.t, "선생님 초대", s.t ? "선생님이 있어요" : s.inv ? "초대를 보냈어요. 선생님이 앱에서 수락하면 끝나요" : "휴대폰 번호로 보내요", "#/c/teachers", s.inv && !s.t ? "수락 기다림" : "")}
-        ${step(2, s.c, "첫 수업 만들기", s.c ? "수업이 있어요" : s.on ? "요일과 시간을 정해요" : "선생님이 초대를 수락하면 열려요", s.c ? "#/c/classes/manage" : s.on ? "#/c/create" : "")}</div>
-      <a class="pend-link st-pol" href="#/c/policy">운영 정책은 기본값으로 시작 · <b>바꾸기 ›</b></a>`;
+    return `<div class="sec-title">두 가지만 하면 돼요</div>
+      <div class="card flat todo-card st-card">${step(1, s.t, "선생님 초대", "", "#/c/teachers", s.inv && !s.t ? "수락 기다림" : "")}
+        ${step(2, s.c, "첫 수업 만들기", s.c || s.on ? "" : "초대 수락 뒤 열려요", s.c ? "#/c/classes/manage" : s.on ? "#/c/create" : "")}</div>
+      <a class="pend-link st-pol" href="#/c/policy">운영 정책 · <b>기본값 ›</b></a>`;
   }
   function vCHome() {
     const s = cSetup(), fresh = !(s.t && s.c), run = s.c, L = hmList("c"), evs = L.need.filter((o) => o.ev), ts = L.need.filter((o) => !o.ev); // run = 수업이 하나라도 있는 센터
@@ -8566,7 +8566,7 @@
     const acc = myAccount();
     const live = DB.affils.some((a) => a.centerId === DB.center.id && a.memberId === acc && isStaffRole(a.role) && a.status === "active");
     const past = DB.affils.some((a) => a.centerId === DB.center.id && a.memberId === acc && isStaffRole(a.role) && a.status === "left");
-    return !live && past ? `<div class="banner warn">${icb("info")}<span>${esc(DB.center.name)} 소속이 해제됐어요. 과거 수업·정산·보고 이력은 계속 조회할 수 있어요.</span></div>` : "";
+    return !live && past ? `<div class="banner warn">${icb("info")}<span>${esc(DB.center.name)} 소속이 해제됐어요.<br>지난 기록은 볼 수 있어요.</span></div>` : "";
   }
 
   // ══ v2.76: 선생님 초대 = 실서버 방식 그대로 — 휴대폰 번호 한 칸 + 담당 과목 + 보내기 ══
